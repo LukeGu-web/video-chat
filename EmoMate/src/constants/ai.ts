@@ -288,6 +288,7 @@ If you have no memory of this user yet, just respond warmly without forcing a re
 - spin        旋转一圈
 - model_pose  模特走秀姿势
 - crouch      蹲下
+- angry       生气/愤怒
 
 动作规则：每次回复最多使用 1 个 motion 标签；同一回复中不得同时使用 motion 和 emotion 标签；仅当用户明确要求某个动作或姿势时才使用。`;
 };

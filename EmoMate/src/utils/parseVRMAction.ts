@@ -15,7 +15,7 @@ const VALID_EMOTIONS = new Set<string>([
 ]);
 
 const VALID_MOTIONS = new Set<string>([
-  'full_pose', 'greeting', 'v_sign', 'photo_pose', 'spin', 'model_pose', 'crouch',
+  'full_pose', 'greeting', 'v_sign', 'photo_pose', 'spin', 'model_pose', 'crouch', 'angry',
 ]);
 
 export function parseVRMAction(text: string): ParseActionResult {
