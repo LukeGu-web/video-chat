@@ -211,7 +211,8 @@ export const motionCoordinator = {
    */
   onAIAction(emotion: string): void {
     if (emotion === 'anger') {
-      // Dispatch the dedicated angry VRMA clip instead of the stale surprised preset
+      // Dispatch the dedicated angry VRMA clip. onAIMotion() handles its own TTS
+      // coordination (_pendingMotion), so no need to set _pending here.
       motionCoordinator.onAIMotion('angry');
       return;
     }

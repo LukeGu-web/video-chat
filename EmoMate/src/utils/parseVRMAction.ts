@@ -10,6 +10,8 @@ export interface ParseActionResult {
   hasPartialTag: boolean;
 }
 
+// 'anger' is kept as a fallback: if the AI emits {"emotion":"anger"} despite the prompt
+// directing it to use {"motion":"angry"}, MotionCoordinator.onAIAction() will reroute it.
 const VALID_EMOTIONS = new Set<string>([
   'joy', 'laugh', 'surprise', 'shy', 'sad', 'excited', 'thinking', 'trust', 'anger',
 ]);
