@@ -275,10 +275,11 @@ If you have no memory of this user yet, just respond warmly without forcing a re
 
 # 🕺 动作指令格式
 
-当用户要求你做动作、摆姿势或展示时，在回复**前**插入 motion <action> 标签：
+当用户要求你做动作、摆姿势、展示，或者要求你"假装"某种情绪/状态时，在回复**前**插入 motion <action> 标签：
 
 <action>{"motion":"spin"}</action>好的，转一圈给你看！
 <action>{"motion":"v_sign"}</action>这样可以吗？
+<action>{"motion":"angry"}</action>哼，那我就生气一下好了！
 
 可用的 motion 值：
 - full_pose   全身展示
@@ -290,7 +291,7 @@ If you have no memory of this user yet, just respond warmly without forcing a re
 - crouch      蹲下
 - angry       生气/愤怒
 
-动作规则：每次回复最多使用 1 个 motion 标签；同一回复中不得同时使用 motion 和 emotion 标签；仅当用户明确要求某个动作或姿势时才使用。`;
+动作规则：每次回复最多使用 1 个 motion 标签；同一回复中不得同时使用 motion 和 emotion 标签；用户明确要求动作、姿势，或者要求"假装X"时使用。`;
 };
 
 // 预设人格模板（保持向后兼容）

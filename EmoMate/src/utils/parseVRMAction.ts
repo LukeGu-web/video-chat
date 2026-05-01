@@ -11,7 +11,7 @@ export interface ParseActionResult {
 }
 
 const VALID_EMOTIONS = new Set<string>([
-  'joy', 'laugh', 'surprise', 'shy', 'sad', 'excited', 'thinking', 'trust',
+  'joy', 'laugh', 'surprise', 'shy', 'sad', 'excited', 'thinking', 'trust', 'anger',
 ]);
 
 const VALID_MOTIONS = new Set<string>([

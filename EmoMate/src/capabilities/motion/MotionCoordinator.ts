@@ -210,6 +210,11 @@ export const motionCoordinator = {
    * If idle, plays immediately.
    */
   onAIAction(emotion: string): void {
+    if (emotion === 'anger') {
+      // Dispatch the dedicated angry VRMA clip instead of the stale surprised preset
+      motionCoordinator.onAIMotion('angry');
+      return;
+    }
     if (isTTSActive(_state) || _state === 'Thinking') {
       _pending = emotion;
     } else {
