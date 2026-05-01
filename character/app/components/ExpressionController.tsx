@@ -143,6 +143,12 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
   const vrmaPlayer = useRef<VRMAPlayer | null>(null);
   const vrmaClips = useRef<Map<string, THREE.AnimationClip>>(new Map());
   const currentPriority = useRef(0);
+  const vrmaReturn = useRef<{
+    fromBones: BoneMap;
+    toBones: BoneMap;
+    elapsed: number;
+    duration: number;
+  } | null>(null);
 
   // ─── setValue helpers (no em.update — called once at end of frame) ──────────
 
@@ -197,6 +203,19 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
     return result;
   };
 
+  const captureCurrentBones = (): BoneMap => {
+    const humanoid = vrm.humanoid;
+    if (!humanoid) return {};
+    const result: Record<string, { x: number; y: number; z: number }> = {};
+    for (const name of Object.keys(BONE_NAME_MAP)) {
+      const bone = humanoid.getNormalizedBoneNode(name as any);
+      if (bone) {
+        result[name] = { x: bone.rotation.x, y: bone.rotation.y, z: bone.rotation.z };
+      }
+    }
+    return result as BoneMap;
+  };
+
   // ─── Bridge message handler ────────────────────────────────────────────────
 
   useEffect(() => {
@@ -223,6 +242,7 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
           break;
 
         case 'playPose': {
+          vrmaReturn.current = null;
           if (cmd.data.blendShapes) {
             state.targetBlendShapes = cmd.data.blendShapes;
           }
@@ -264,6 +284,7 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
         }
 
         case 'playPreset': {
+          vrmaReturn.current = null;
           if (CMD_PRIORITY.playPreset < currentPriority.current) break; // blocked by higher priority
           const newPresetDef = MOTION_PRESETS[cmd.data.name];
           if (newPresetDef) {
@@ -290,6 +311,7 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
         }
 
         case 'stopAll':
+          vrmaReturn.current = null;
           presetState.current = { name: 'idle', elapsed: 0, loop: true };
           vrmaPlayer.current?.stop();   // stop any in-progress VRMA clip
           state.targetBlendShapes = {};
@@ -303,9 +325,19 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
           const motionData = cmd.data as { name: VRMAMotionName };
           const clip = vrmaClips.current.get(motionData.name);
           if (!clip || !vrmaPlayer.current) break;
+          vrmaReturn.current = null; // cancel any in-progress return transition
           presetState.current = { name: null, elapsed: 0, loop: false };
           vrmaPlayer.current.play(clip, () => {
-            presetState.current = { name: 'idle', elapsed: 0, loop: true };
+            // After stopAllAction(), bones still hold the VRMA final-frame values.
+            // Start a smooth interpolation to idle instead of snapping.
+            const toBones = (MOTION_PRESETS.idle.keyframes[0].bones ?? {}) as BoneMap;
+            vrmaReturn.current = {
+              fromBones: captureCurrentBones(),
+              toBones,
+              elapsed: 0,
+              duration: 0.5,
+            };
+            presetState.current = { name: null, elapsed: 0, loop: false };
           });
           break;
         }
@@ -381,6 +413,18 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
       if (t >= 1) {
         blinkPhase.current = 'idle';
         blinkPhaseTimer.current = 0;
+      }
+    }
+
+    // ── VRMA → idle smooth return ─────────────────────────────────────────
+    if (vrmaReturn.current) {
+      const tr = vrmaReturn.current;
+      tr.elapsed += delta;
+      const t = easings.easeInOut(Math.min(tr.elapsed / tr.duration, 1));
+      applyBones(lerpBones(tr.fromBones, tr.toBones, t));
+      if (t >= 1) {
+        vrmaReturn.current = null;
+        presetState.current = { name: 'idle', elapsed: 0, loop: true };
       }
     }
 
