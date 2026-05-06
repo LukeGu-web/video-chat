@@ -48,7 +48,7 @@ export interface ChatAIConfig {
   modelType?: 'haiku' | 'sonnet';
   apiKey?: string;
   enableTTS?: boolean; // 是否启用语音合成
-  voiceId?: string; // ElevenLabs 语音 ID
+  voiceId?: string; // TTS provider voice ID
   userEmotion?: string; // 用户当前情绪状态
   backgroundStory?: string; // 背景故事上下文
   objectRecognitionContext?: string; // 物体识别结果上下文（高优先级，带强调标记）

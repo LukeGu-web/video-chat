@@ -19,7 +19,7 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 
 **Provider 层**：两个实现：
 
-- `ElevenLabsProvider` — 主用，高质量网络 TTS
+- `FishAudioProvider` — 主用，高质量网络 TTS
 - `ExpoSpeechProvider` — 后备，设备本地 TTS
 
 **缓存层**（`AudioCache`）：将合成结果缓存为本地音频文件，相同文本无需重复合成。
@@ -34,18 +34,18 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 
 关键参数：
 
-- 最多 2 个并发合成（避免触发 ElevenLabs rate limit）
+- 最多 2 个并发合成（避免触发 TTS API rate limit）
 - 失败自动重试，最多 3 次，间隔 1 秒
 - 支持 `cancel()`（用户打断时立即停止）
 - 支持 `waitForCompletion()`（等待当前语音播放完毕）
 
 ---
 
-## ElevenLabs 配置
+## TTS Provider 配置
 
 **语音 ID**：`hkfHEbBvdQFNX4uWHqRF`（专为兰兰优化）
 
-**情绪感知参数**：根据检测到的用户情绪动态调整语音风格：
+**情绪感知参数**：根据检测到的用户情绪动态调整语音风格（参数因 provider 而异）：
 
 | 情绪 | stability | similarity_boost | style |
 |------|-----------|-----------------|-------|
@@ -58,7 +58,7 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 
 ## App 启动预热
 
-`App.tsx` 在启动时执行 TTS 预热：向 ElevenLabs 发送一个极短的测试请求（"嗯"），预建立 HTTPS 连接并验证 API key，避免第一句话出现明显延迟。预热失败不影响 App 正常启动。
+`App.tsx` 在启动时执行 TTS 预热：向 TTS 服务发送一个极短的测试请求（"嗯"），预建立 HTTPS 连接并验证 API key，避免第一句话出现明显延迟。预热失败不影响 App 正常启动。
 
 同时在启动时调用 `initializeTTSCache()` 确保本地缓存目录存在。
 
@@ -87,9 +87,9 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 | 文件 | 职责 |
 |------|------|
 | `capabilities/speak/queue/TTSQueue.ts` | 队列管理核心 |
-| `capabilities/speak/providers/ElevenLabsProvider.ts` | ElevenLabs 合成 |
+| `capabilities/speak/providers/FishAudioProvider.ts` | 网络 TTS 主 provider |
 | `capabilities/speak/providers/ExpoSpeechProvider.ts` | 本地 TTS 后备 |
 | `capabilities/speak/cache/AudioCache.ts` | 音频文件缓存 |
-| `capabilities/speak/elevenLabsAPI.ts` | API 封装 |
+| `capabilities/speak/fishAudioAPI.ts` | API 封装 |
 | `capabilities/speak/sentenceDetector.ts` | SSE 流切句 |
 | `constants/speak.ts` | 语音相关常量 |

@@ -14,7 +14,7 @@ AI（兰兰）需要知道自己具备哪些能力，才能在对话中自然地
 | 能力 ID | 名称 | 技术支撑 |
 |---------|------|---------|
 | `text_conversation` | 文字对话 | Claude API |
-| `voice_synthesis` | 语音合成 | ElevenLabs |
+| `voice_synthesis` | 语音合成 | Cloud TTS API |
 | `voice_recognition` | 语音识别 | Device STT |
 | `emotional_support` | 情感支持 | Claude |
 | `facial_recognition` | 面部识别 | MLKit |

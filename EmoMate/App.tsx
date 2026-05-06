@@ -62,7 +62,7 @@ async function configureAudioSession(): Promise<void> {
 
 /**
  * Warmup TTS service with a test synthesis
- * Phase 3 Optimization: Pre-establish connection to ElevenLabs
+ * Phase 3 Optimization: Pre-establish connection to TTS service
  */
 async function warmupTTS(): Promise<void> {
   try {

@@ -10,7 +10,7 @@ EmoMate is a React Native mobile application built with Expo that serves as an e
 
 - **Core Features**: ✅ Complete (Voice chat, AI integration, emotion detection, VRM)
 - **Architecture**: ✅ Production-ready with TypeScript and modern patterns
-- **AI Integration**: ✅ Advanced multi-provider system (Claude + ElevenLabs)
+- **AI Integration**: ✅ Advanced multi-provider system (Claude + Cloud TTS)
 - **Emotion Detection**: ✅ Multi-modal system (facial + text analysis, 5 emotions)
 - **VRM Integration**: ✅ VRM avatar with motions + emotion mapping
 - **Testing & Deployment**: 🔄 Ready for implementation
@@ -21,9 +21,9 @@ EmoMate is a React Native mobile application built with Expo that serves as an e
 - **Multi-Modal Emotion Detection**: MLKit facial recognition + text analysis (5 emotions, 60fps)
 - **VRM Character Integration**: VRM avatar with automatic emotion + motion mapping
 - **AI Capability Management**: Dynamic multi-service integration system
-- **Hybrid TTS**: ElevenLabs premium quality with Expo Speech fallback
+- **Hybrid TTS**: Cloud TTS premium quality with Expo Speech fallback
 - **Modern Architecture**: TypeScript, Zustand + Immer, component-driven design
-- **Custom Voice**: Using ElevenLabs voice ID `hkfHEbBvdQFNX4uWHqRF` for personalized experience
+- **Custom Voice**: Cloud TTS voice ID `hkfHEbBvdQFNX4uWHqRF` for personalized experience
 - **Advanced AI Personality**: 兰兰 (LanLan) - 温柔姐姐型 AI character with contextual awareness
 - **Intelligent Conversation**: Dynamic response length and proactive interaction system (3-stage)
 
@@ -302,19 +302,18 @@ src/
 
 - **`useChatAI.ts`** - Claude AI integration hook with hybrid TTS support
 - **`useTTS.ts`** - Text-to-speech functionality using expo-speech (fallback)
-- **`useElevenLabsTTS.ts`** - High-quality TTS using ElevenLabs API
-- **`useHybridTTS.ts`** - Smart TTS provider switching (ElevenLabs + Expo fallback)
+- **`useHybridTTS.ts`** - Smart TTS provider switching (primary + Expo fallback)
 - **`useSpeechToText.ts`** - Speech recognition using expo-speech-recognition
 - **`permissions.ts`** - Camera and microphone permission utilities
 
 ### AI Configuration (constants/ai.ts)
 
 - **`CLAUDE_API_CONFIG`** - API endpoints, models, and dynamic token settings
-- **`ELEVENLABS_CONFIG`** - ElevenLabs TTS API configuration with emotion-based voice settings
+- **`FISH_AUDIO_CONFIG`** - TTS API configuration with emotion-based voice settings
 - **`PERSONALITY_PROMPTS`** - Pre-defined AI personality templates
 - **`AI_CHARACTERS`** - Character configurations with avatars
 - **`getClaudeApiKey()`** - Secure Claude API key retrieval function
-- **`getElevenLabsApiKey()`** - Secure ElevenLabs API key retrieval function
+- **`getFishAudioApiKey()`** - Secure TTS API key retrieval function
 
 ### Advanced AI Personality System (constants/personality.ts)
 
@@ -351,7 +350,7 @@ src/
 #### Current AI Capabilities
 
 - **Text Conversation** (Claude) - Intelligent dialogue with dynamic response length
-- **Voice Synthesis** (ElevenLabs) - Emotion-aware natural text-to-speech conversion
+- **Voice Synthesis** (Cloud TTS) - Emotion-aware natural text-to-speech conversion
 - **Voice Recognition** (Device) - Speech-to-text input processing
 - **Emotional Support** (Claude) - Context-aware empathetic companion interactions
 - **Proactive Engagement** - Smart conversation continuation with topic awareness
@@ -420,7 +419,7 @@ If discussing personal topics: "嗯…还想说什么吗？"
 
 ### Advanced Voice System
 
-#### ElevenLabs Integration
+#### TTS Provider Integration
 
 - **Voice ID**: `hkfHEbBvdQFNX4uWHqRF` (专为兰兰优化)
 - **Emotion-Aware Settings**: Dynamic voice parameters based on user emotion
@@ -507,7 +506,7 @@ User: "今天心情不好"
 - **State Management**: Zustand + Immer with immutable updates
 - **AI Chat Integration**: Claude API with conversation history
 - **Voice Recognition**: expo-speech-recognition with Chinese support
-- **TTS System**: Hybrid ElevenLabs + Expo Speech with auto-fallback
+- **TTS System**: Hybrid Cloud TTS + Expo Speech with auto-fallback
 - **UI Components**: 10 production-ready components with Tailwind CSS
 - **Error Handling**: Comprehensive error management with user feedback
 - **Environment Config**: Secure API key management with Expo Constants
@@ -515,7 +514,7 @@ User: "今天心情不好"
 ### 🎯 Advanced Features Implemented
 
 - **AI Capability Management**: Dynamic service detection and capability awareness
-- **Multi-Provider TTS**: ElevenLabs (voice ID: `hkfHEbBvdQFNX4uWHqRF`) with emotion-aware settings
+- **Multi-Provider TTS**: Cloud TTS (voice ID: `hkfHEbBvdQFNX4uWHqRF`) with emotion-aware settings
 - **Voice-First UX**: Complete speech recognition → AI response → TTS pipeline with natural prosody
 - **Real-time UI States**: Loading, generating, speaking, listening indicators
 - **Chat History**: Persistent conversation storage with message bubbles
@@ -573,7 +572,7 @@ User: "今天心情不好"
 1. **Advanced AI Integration**: Claude API with capability-aware system prompts and dynamic response adaptation
 2. **Sophisticated Character System**: 兰兰 personality with complete behavioral patterns and emotional intelligence
 3. **Intelligent Conversation Management**: Context-aware topic tracking and proactive engagement system
-4. **Hybrid Audio System**: ElevenLabs + Expo Speech with emotion-based voice parameter optimization
+4. **Hybrid Audio System**: Cloud TTS + Expo Speech with emotion-based voice parameter optimization
 5. **Voice-First UX**: Complete speech → AI → voice response pipeline with natural prosody
 6. **Dynamic Response System**: Adaptive conversation length based on content type (simple/normal/detailed/storytelling)
 7. **Real-time State Management**: Dynamic UI states for all voice/AI operations
@@ -675,7 +674,7 @@ Root Level Documentation:
 1. ✅ 语音对话系统 (`useChatAI.ts`, 410 lines)
 2. ✅ 表情识别系统 (`BasicEmotionDetector.tsx`, 17 KB, 5 emotions)
 3. ✅ 动画交互系统 (`CharacterWebView.tsx`, 11 motions)
-4. ✅ 语音合成系统 (`useHybridTTS.ts`, ElevenLabs + Expo)
+4. ✅ 语音合成系统 (`useHybridTTS.ts`, Cloud TTS + Expo)
 5. ✅ 语音识别系统 (`useSpeechToText.ts`, 145 lines)
 6. ✅ 人格系统 (`personality.ts`, 兰兰角色)
 7. ✅ 情绪分析系统 (`emotionAnalysis.ts`, 114 lines)

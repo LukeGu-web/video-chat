@@ -32,7 +32,7 @@
 
 | 文档 | 内容 |
 |------|------|
-| [TTS_FEATURES.md](./TTS_FEATURES.md) | TTSQueue 并行合成 + 顺序播放架构，ElevenLabs 情绪参数 |
+| [TTS_FEATURES.md](./TTS_FEATURES.md) | TTSQueue 并行合成 + 顺序播放架构，情绪感知语音参数 |
 
 ---
 
