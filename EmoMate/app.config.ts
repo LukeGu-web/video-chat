@@ -40,7 +40,6 @@ export default ({ config }: ConfigContext): any => ({
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#ffffff',
     },
-    edgeToEdgeEnabled: true,
     permissions: [
       'android.permission.RECORD_AUDIO',
       'android.permission.MODIFY_AUDIO_SETTINGS',
@@ -51,22 +50,13 @@ export default ({ config }: ConfigContext): any => ({
   },
   plugins: [
     'expo-audio',
-    [
-      'react-native-vision-camera',
-      {
-        cameraPermissionText: '$(PRODUCT_NAME) needs access to your Camera.',
-
-        // optionally, if you want to record audio:
-        enableMicrophonePermission: true,
-        microphonePermissionText:
-          '$(PRODUCT_NAME) needs access to your Microphone.',
-      },
-    ],
+    // react-native-vision-camera v5 has no config plugin; camera and
+    // microphone permissions come from ios.infoPlist above.
     [
       'expo-build-properties',
       {
         ios: {
-          deploymentTarget: '15.5',
+          deploymentTarget: '16.4',
         },
       },
     ],

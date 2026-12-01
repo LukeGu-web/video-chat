@@ -143,11 +143,11 @@ window.handleNativeMessage = function(jsonStr) {
 </html>`;
 
 export function AmplifiedAudioPlayer() {
-  const webViewRef = useRef<WebView>(null);
+  const webViewRef = useRef<WebView<object>>(null);
 
   return (
     <View style={styles.container} pointerEvents="none">
-      <WebView
+      <WebView<object>
         ref={webViewRef}
         source={{ html: HTML }}
         javaScriptEnabled

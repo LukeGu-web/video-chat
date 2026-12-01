@@ -11,9 +11,9 @@
 
 ### 面部情绪检测（capabilities/vision/faceDetection/）
 
-MLKit 通过 react-native-vision-camera 在 Reanimated worklet 独立线程中处理相机帧，保持 60fps 不阻塞主线程。
+MLKit 通过 react-native-vision-camera v5 的相机输出（Camera Output）处理相机帧：`useFaceDetection` 创建 face detector 输出并通过 `<Camera outputs={[...]}>` 挂到相机上，检测在原生侧运行，结果回调到 JS 线程。
 
-**检测配置**：性能模式 fast、分类模式 all（启用情绪概率）、最小面部尺寸 0.15。
+**检测配置**：性能模式 accurate，开启分类（情绪概率）、关键点和轮廓，最小面部尺寸 0.15（见 `useFaceDetection.ts` 的 `DEFAULT_DETECTION_OPTIONS`）。
 
 **情绪推断算法**：
 
@@ -73,19 +73,19 @@ MLKit 面部检测目前能区分其中 4 种（joy/sadness/anger/surprise），
 
 | 库 | 版本 | 用途 |
 |----|------|------|
-| react-native-vision-camera | ^4.7.2 | 高性能相机 |
-| react-native-vision-camera-face-detector | 1.9.0 | MLKit 面部检测 |
-| react-native-worklets-core | ^1.6.2 | Reanimated worklet 通信 |
+| react-native-vision-camera | ^5 | 相机与输出管线（Nitro Modules） |
+| react-native-vision-camera-face-detector | ^2 | MLKit 面部检测输出 |
+| react-native-nitro-modules / react-native-nitro-image | 见 package.json | vision-camera 5 的依赖 |
 
-Babel 配置中插件顺序必须正确：`worklets-core/plugin` 在前，`reanimated/plugin` 在后（最后）。
+vision-camera 5 没有 Expo config 插件，相机和麦克风权限说明直接写在 `app.config.ts` 的 `ios.infoPlist` 中。
 
 ### 实现关键点
 
-1. **不使用包装的 Camera 组件**：直接使用 `react-native-vision-camera` 的 `Camera`，加上 `useFaceDetector` hook 获取 `detectFaces` 函数，手动在 `useFrameProcessor` 中调用。
-
-2. **Worklet 通信**：Frame Processor 运行在独立 JS 线程，不能直接调用 React 状态更新。必须用 `Worklets.createRunOnJS(callback)` 将回调转换为 worklet 兼容函数再调用。
-
-3. **检测间隔节流**：每帧调用检测开销较大，用 `lastDetection.current` 记录时间戳，只在达到配置间隔（默认 3 秒）且置信度 > 0.6 时才更新情绪状态。
+1. **使用相机输出而不是 Frame Processor**：v4 的 `useFrameProcessor` 在 v5 中已变成 `useFrameOutput`；本项目不手写帧处理，而是用 face-detector 提供的 `createFaceDetectorOutput`，传给 `Camera` 的 `outputs` 属性。
+2. **不使用库自带的 `useFaceDetectorOutput` hook**：它内部的 `useMemo` 依赖每次渲染新建的对象，会导致输出被反复重建；`useFaceDetection` 自己用 `useMemo` 缓存输出，回调通过 ref 读取最新值。
+3. **拍照**：场景理解用 `usePhotoOutput()` 的 `capturePhoto`，再 `saveToTemporaryFileAsync()` 得到路径，用完必须调用 `photo.dispose()`。
+4. **检测间隔节流**：用 `lastMLKitDetection` 记录时间戳，达到配置间隔且置信度超过阈值才更新情绪；另有稳定性门槛（连续 N 次相同情绪才上报）。
+5. **权限**：`VisionCamera.requestCameraPermission()` 返回 boolean，`VisionCamera.cameraPermissionStatus` 的已授权值是 `'authorized'`。
 
 ### 配置参数
 

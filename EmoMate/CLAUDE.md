@@ -10,9 +10,9 @@ EmoMate is a React Native (Expo) voice-first AI companion app. The user talks to
 
 ## Stack (verify against `package.json`)
 
-- Expo SDK 55, React Native 0.83, React 19, TypeScript (strict)
+- Expo SDK 58, React Native 0.88, React 19.3, TypeScript 6 (strict)
 - Zustand + Immer, react-native-mmkv, expo-sqlite
-- react-native-vision-camera + MLKit face detector (needs a **development build**, Expo Go does not work)
+- react-native-vision-camera 5 + MLKit face detector 2 (needs a **development build**, Expo Go does not work; no Expo config plugin, permissions are in `ios.infoPlist`)
 - expo-speech-recognition (STT), expo-audio, Fish Audio TTS (`expo-speech` as fallback)
 - Claude API called directly from the client (Sonnet/Haiku, SSE streaming, prompt caching)
 - Native iOS project lives in `ios/`; there is no `android/` directory
@@ -80,7 +80,7 @@ src/
 
 ## Known issues and open work
 
-- EAS Build for iOS is failing (worklets / expo-modules-core related); local debugging notes are in the project memory.
+- iOS builds must go through EAS (local Xcode 16.1 is too old for Expo SDK 55+). The SDK 58 upgrade is code-complete (type check, `expo-doctor` and a JS export pass) but has not been run on a device yet.
 - MotionCoordinator has not had a full manual smoke test yet.
 - No automated tests, no linter, no CI.
 - Hand-written keyframe presets look mechanical; VRMA clips are the preferred direction.

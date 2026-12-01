@@ -95,8 +95,8 @@ video-chat/
 
 **Technology Stack**:
 
-- React Native 0.83 with Expo SDK 55
-- React 19.2 / TypeScript 5.9
+- React Native 0.88 with Expo SDK 58
+- React 19.3 / TypeScript 6
 - Zustand + Immer (state management)
 - react-native-mmkv (MMKV key-value storage)
 - expo-sqlite (SQLite database for memory)
@@ -295,4 +295,4 @@ The video-chat repository is a **multi-modal AI companion** with:
 - **VRM character animation** (emotion-responsive)
 - Capabilities-based TypeScript architecture
 
-**Current Status**: core features implemented; no automated tests; EAS iOS build was failing at the last check (see project notes).
+**Current Status**: core features implemented; no automated tests; iOS builds go through EAS.

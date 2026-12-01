@@ -1,4 +1,4 @@
-import { Camera } from 'react-native-vision-camera';
+import { VisionCamera } from 'react-native-vision-camera';
 import { AudioModule } from 'expo-audio';
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 
@@ -18,7 +18,7 @@ export interface PermissionStatus {
 export const requestCameraAndMicrophonePermissions = async (): Promise<PermissionStatus> => {
   try {
     // Request camera permission using react-native-vision-camera
-    const cameraResult = await Camera.requestCameraPermission();
+    const cameraResult = await VisionCamera.requestCameraPermission();
 
     // Request microphone permission
     const microphonePermission = await AudioModule.requestRecordingPermissionsAsync();
@@ -26,7 +26,7 @@ export const requestCameraAndMicrophonePermissions = async (): Promise<Permissio
     // Request speech recognition permission
     const speechRecognitionPermission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
 
-    const cameraGranted = cameraResult === 'granted';
+    const cameraGranted = cameraResult;
     const microphoneGranted = microphonePermission.granted;
     const speechRecognitionGranted = speechRecognitionPermission.granted;
 
@@ -56,7 +56,7 @@ export const requestCameraAndMicrophonePermissions = async (): Promise<Permissio
 export const checkCameraAndMicrophonePermissions = async (): Promise<PermissionStatus> => {
   try {
     // Check camera permission using react-native-vision-camera
-    const cameraStatus = Camera.getCameraPermissionStatus();
+    const cameraStatus = VisionCamera.cameraPermissionStatus;
 
     // Check microphone permission
     const microphonePermission = await AudioModule.getRecordingPermissionsAsync();
@@ -64,7 +64,7 @@ export const checkCameraAndMicrophonePermissions = async (): Promise<PermissionS
     // Check speech recognition permission
     const speechRecognitionPermission = await ExpoSpeechRecognitionModule.getPermissionsAsync();
 
-    const cameraGranted = cameraStatus === 'granted';
+    const cameraGranted = cameraStatus === 'authorized';
     const microphoneGranted = microphonePermission.granted;
     const speechRecognitionGranted = speechRecognitionPermission.granted;
 
