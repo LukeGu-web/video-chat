@@ -20,6 +20,23 @@ const VALID_MOTIONS = new Set<string>([
   'full_pose', 'greeting', 'v_sign', 'photo_pose', 'spin', 'model_pose', 'crouch', 'angry',
 ]);
 
+const OPEN_TAG = '<action>';
+const CLOSE_TAG = '</action>';
+
+/**
+ * Returns the index where an incomplete action tag begins, or -1.
+ * Covers an unclosed `<action>` block and a chunk that ends mid-way through
+ * the opening tag itself (e.g. "<act"), which would otherwise leak into TTS.
+ */
+export function findPartialTagStart(text: string): number {
+  const open = text.lastIndexOf(OPEN_TAG);
+  if (open !== -1 && text.indexOf(CLOSE_TAG, open) === -1) return open;
+  for (let len = OPEN_TAG.length - 1; len >= 1; len--) {
+    if (text.endsWith(OPEN_TAG.slice(0, len))) return text.length - len;
+  }
+  return -1;
+}
+
 export function parseVRMAction(text: string): ParseActionResult {
   let intent: ActionIntent | null = null;
 
@@ -37,14 +54,12 @@ export function parseVRMAction(text: string): ParseActionResult {
       // malformed JSON — discard tag but still strip it from text
     }
   }
-  let cleanText = text.replace(/<action>[\s\S]*?<\/action>/g, '').trim();
+  let stripped = text.replace(/<action>[\s\S]*?<\/action>/g, '');
 
-  let hasPartialTag = false;
-  const partialStart = cleanText.lastIndexOf('<action>');
-  if (partialStart !== -1) {
-    hasPartialTag = true;
-    cleanText = cleanText.slice(0, partialStart).trim();
-  }
+  const partialStart = findPartialTagStart(stripped);
+  const hasPartialTag = partialStart !== -1;
+  if (hasPartialTag) stripped = stripped.slice(0, partialStart);
+  const cleanText = stripped.trim();
 
   return { intent, cleanText, hasPartialTag };
 }

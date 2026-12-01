@@ -26,7 +26,7 @@ import {
 import { debugLog } from '../utils/debug'; // Debug logging utilities
 import { executeRAG, type RAGResult } from '../capabilities/retrieval'; // RAG system (Phase 1: Retrieval-Augmented Generation)
 import { textToViseme } from '../capabilities/speak/textToViseme';
-import { parseVRMAction } from '../utils/parseVRMAction';
+import { parseVRMAction, findPartialTagStart } from '../utils/parseVRMAction';
 import { motionCoordinator } from '../capabilities/motion';
 import { useEmotionStore } from '../store';
 import { TTSSynthesisOptions } from '../types/speak';
@@ -270,7 +270,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
               // Keep only unprocessed raw text in rawBuffer
               rawBuffer = hasPartialTag
-                ? rawBuffer.slice(rawBuffer.lastIndexOf('<action>'))
+                ? rawBuffer.slice(findPartialTagStart(rawBuffer))
                 : '';
 
               // Feed clean text into sentence buffer
