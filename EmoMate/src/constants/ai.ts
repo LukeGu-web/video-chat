@@ -448,13 +448,13 @@ export const FISH_AUDIO_CONFIG = {
     happy: {
       temperature: 0.85,
       top_p: 0.8,
-      textPrefix: '(excited)',
+      textPrefix: '[excited]',
       prosody: { speed: 1.0 },
     },
     caring: {
       temperature: 0.7,
       top_p: 0.7,
-      textPrefix: '(sad)',
+      textPrefix: '[sad]',
       prosody: { speed: 0.88 },
     },
     shy: {
