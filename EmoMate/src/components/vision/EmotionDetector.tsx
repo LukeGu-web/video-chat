@@ -47,6 +47,7 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     detectionInterval = 1000,
     onFrameCaptured, // For scene understanding integration
     frameCaptureInterval = 30000,
+    captureNowRef,
   } = props;
 
   // Camera ref for scene capture integration
@@ -83,10 +84,10 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     );
 
     // Periodic photo capture for scene understanding
-    const capturePhoto = async () => {
+    const capturePhoto = async (): Promise<string | null> => {
       if (!isActive) {
         console.log('[EmotionDetector] Camera inactive, skipping capture');
-        return;
+        return null;
       }
 
       try {
@@ -132,10 +133,15 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
 
         // Call the callback with base64 and timestamp
         onFrameCaptured(base64, Date.now());
+        return base64;
       } catch (error) {
         console.error('[EmotionDetector] Failed to capture photo:', error);
+        return null;
       }
     };
+
+    // Let callers (object recognition) grab a frame from the currently active camera on demand
+    if (captureNowRef) captureNowRef.current = capturePhoto;
 
     // Initial capture after a short delay
     const initialTimeout = setTimeout(() => {
@@ -150,8 +156,9 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     return () => {
       clearTimeout(initialTimeout);
       clearInterval(interval);
+      if (captureNowRef) captureNowRef.current = null;
     };
-  }, [onFrameCaptured, isActive, hasPermission, frameCaptureInterval, photoOutput]);
+  }, [onFrameCaptured, isActive, hasPermission, frameCaptureInterval, photoOutput, captureNowRef]);
 
   // Render permission request UI
   if (!hasPermission) {

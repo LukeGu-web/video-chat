@@ -72,6 +72,8 @@ export interface AIConversationFlowConfig {
 
   // Captured frame provider
   getCapturedFrame: () => string | null;
+  // Optional: take a fresh photo from the active camera (used for voice-triggered object recognition)
+  captureFreshFrame?: () => Promise<string | null>;
 
   // Small talk support (for voice-triggered recognition)
   smallTalkTTS?: {
@@ -114,6 +116,7 @@ export const useAIConversationFlow = (
     setCurrentScene,
     setToast,
     getCapturedFrame,
+    captureFreshFrame,
     smallTalkTTS,
     setLooking,
     setThinking,
@@ -157,11 +160,15 @@ export const useAIConversationFlow = (
 
         // Step 2: Handle object recognition (if keyword detected)
         // Note: User message will be added by sendMessage with isVoiceMessage flag
-        const capturedFrame = getCapturedFrame();
-
         // Check if object keyword is detected for small talk
         const objectKeyword = detectObjectKeywords(inputText);
         const hasObjectKeyword = !!objectKeyword;
+
+        // Object questions need what the camera sees now, not a frame up to 5s old
+        const capturedFrame =
+          hasObjectKeyword && captureFreshFrame
+            ? await captureFreshFrame()
+            : getCapturedFrame();
 
         // Start small talk if object keyword detected and small talk is enabled
         if (hasObjectKeyword && smallTalkTTS && setLooking && setThinking) {
@@ -300,6 +307,7 @@ export const useAIConversationFlow = (
       setCurrentScene,
       setToast,
       getCapturedFrame,
+      captureFreshFrame,
       smallTalkTTS,
       setLooking,
       setThinking,

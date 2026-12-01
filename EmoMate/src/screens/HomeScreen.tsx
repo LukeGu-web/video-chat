@@ -122,6 +122,13 @@ const HomeScreen: React.FC = () => {
     );
   }, []);
 
+  // Takes a photo from the active camera right now; falls back to the last cached frame
+  const captureNowRef = useRef<(() => Promise<string | null>) | null>(null);
+  const captureFreshFrame = useCallback(async () => {
+    const fresh = await captureNowRef.current?.();
+    return fresh ?? lastCapturedFrameRef.current;
+  }, []);
+
   // Stable callback to get captured frame
   const getCapturedFrame = useCallback(() => {
     return lastCapturedFrameRef.current;
@@ -179,11 +186,6 @@ const HomeScreen: React.FC = () => {
 
   // Handle object recognition (button triggered - no small talk needed)
   const handleRecognizeObject = async () => {
-    if (!lastCapturedFrameRef.current) {
-      showError('请等待摄像头捕获画面');
-      return;
-    }
-
     if (isRecognizing || objectRecognition.isLoading) {
       return;
     }
@@ -193,10 +195,17 @@ const HomeScreen: React.FC = () => {
     debugLog('HomeScreen', 'Starting button-triggered object recognition');
 
     try {
+      // Use a fresh frame so the flipped camera and the current view are what gets recognized
+      const frame = await captureFreshFrame();
+      if (!frame) {
+        showError('请等待摄像头捕获画面');
+        return;
+      }
+
       // Call Vision API directly (no small talk for button trigger)
       setThinking(true);
       const response = await objectRecognition.recognizeObject(
-        lastCapturedFrameRef.current,
+        frame,
         '识别这个物品'
       );
       setThinking(false);
@@ -303,6 +312,7 @@ const HomeScreen: React.FC = () => {
     setCurrentScene,
     setToast,
     getCapturedFrame,
+    captureFreshFrame,
     // Small talk support for voice-triggered recognition
     smallTalkTTS,
     setLooking,
@@ -391,6 +401,7 @@ const HomeScreen: React.FC = () => {
         <EmotionDetector
           onEmotionDetected={setFacialEmotion}
           onFrameCaptured={handleFrameCaptured}
+          captureNowRef={captureNowRef}
           isActive={isFocused} // Stop detection when screen loses focus
           {...EMOTION_DETECTOR_CONFIG}
         />
