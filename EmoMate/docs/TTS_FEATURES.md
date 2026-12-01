@@ -1,6 +1,6 @@
 # TTS 语音合成系统
 
-**状态**: ✅ 生产就绪
+**状态**: ✅ 已实现
 **架构版本**: v2.0（TTSQueue + 并行合成）
 
 ---
@@ -43,16 +43,21 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 
 ## TTS Provider 配置
 
-**语音 ID**：`hkfHEbBvdQFNX4uWHqRF`（专为兰兰优化）
+**服务**：Fish Audio（模型 `s2-pro`），配置在 `src/constants/ai.ts` 的 `FISH_AUDIO_CONFIG`。2026-04 从 ElevenLabs 迁移而来。
 
-**情绪感知参数**：根据检测到的用户情绪动态调整语音风格（参数因 provider 而异）：
+**语音**：兰兰使用 `FISH_AUDIO_CONFIG.voices.lanlan` 指定的参考音色，不要在代码里硬编码语音 ID。
 
-| 情绪 | stability | similarity_boost | style |
-|------|-----------|-----------------|-------|
-| gentle（默认） | 0.4 | 0.7 | 0.25 |
-| happy | 0.3 | 0.65 | 0.4 |
-| caring | 0.6 | 0.8 | 0.2 |
-| shy | 0.45 | 0.75 | 0.35 |
+**情绪感知参数**：根据检测到的情绪动态调整语音风格。每种情绪包含 `temperature`、`top_p`、语速（`prosody.speed`）和可选的文本前缀（`textPrefix`，如 `(excited)`）：
+
+| 情绪 | temperature | top_p | 语速 | textPrefix |
+|------|-------------|-------|------|-----------|
+| gentle（默认） | 0.78 | 0.75 | 0.93 | 无 |
+| happy | 0.85 | 0.8 | 1.0 | `(excited)` |
+| caring | 0.7 | 0.7 | 0.88 | `(sad)` |
+| shy | 0.72 | 0.72 | 0.9 | 无 |
+| thinking | 0.68 | 0.7 | 0.95 | 无 |
+
+具体数值以 `FISH_AUDIO_CONFIG.emotionalSettings` 为准。
 
 ---
 

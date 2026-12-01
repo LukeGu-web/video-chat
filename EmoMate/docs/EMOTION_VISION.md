@@ -1,6 +1,6 @@
 # 情绪与视觉系统
 
-**状态**: ✅ 生产就绪
+**状态**: ✅ 已实现
 **最后更新**: 2026-02-19
 
 ---
@@ -40,9 +40,9 @@ MLKit 通过 react-native-vision-camera 在 Reanimated worklet 独立线程中�
 
 MLKit 面部检测目前能区分其中 4 种（joy/sadness/anger/surprise），其余主要来自文本分析。
 
-### 情绪 → Live2D 动作映射
+### 情绪 → VRM 动作映射
 
-情绪检测结果最终驱动 Hiyori 的动作。映射逻辑在 `capabilities/motion/motionMapper.ts`，详见本文档第三节（视觉能力）之后的 `LIVE2D.md`。
+情绪检测结果最终驱动 VRM 角色的表情和动作。`motionMapper.ts` 把情绪转成 VRM 命令，`MotionCoordinator.ts` 根据 TTS、思考和摄像头状态决定播放哪个预设或 VRMA 动画，详见 `VRMA_ANIMATION_GUIDE.md` 和 `../../character/CLAUDE.md`。
 
 ### 相关文件
 

@@ -1,507 +1,85 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working in the `character` project.
 
-## Project Overview
+## Overview
 
-The **Character** project is a Remix-based web application that displays VRM models for the AI companion character (兰兰). It serves as the WebView content for the EmoMate React Native application, providing an interactive VRM character display with JavaScript Bridge communication.
+`character` is a Remix web app that renders the VRM avatar of 兰兰 (LanLan). It is loaded inside a WebView by the EmoMate React Native app (`../EmoMate`) and is controlled entirely through a message bridge. It has a single route (`app/routes/_index.tsx`) that mounts `VRMAvatar`.
 
-### Current Development Status: 🚀 **Production-Ready**
+The renderer is **three.js + @pixiv/three-vrm via @react-three/fiber**. (Earlier versions used PIXI.js + Live2D; that is gone.)
 
-- **VRM Integration**: ✅ Complete with VRM avatar support
-- **JavaScript Bridge**: ✅ Full React Native communication system
-- **Motion Control**: ✅ Comprehensive animation system
-- **Performance**: ✅ Optimized loading and rendering
+## Stack (verify against `package.json`)
 
-## Development Commands
+- Remix 2.16 + Vite 6, React 18, TypeScript
+- three 0.183, @react-three/fiber 8, @react-three/drei 9
+- @pixiv/three-vrm and @pixiv/three-vrm-animation (VRMA clips)
+- Tailwind CSS
+- Vercel preset (`vercel.json`, `@vercel/remix`)
+
+## Commands
 
 ```bash
-# Start development server (production mode)
-npm run dev
-
-# Start development server with debug mode
-SHOW_TEST_COMPONENTS=true npm run dev
-
-# Build for production
+npm run dev          # Vite dev server on 0.0.0.0:5174 (reachable from the phone)
 npm run build
-
-# Start production server
-npm start
-
-# Type checking
+npm start            # remix-serve ./build/server/index.js
 npm run typecheck
-
-# Linting
 npm run lint
 ```
 
-## Debug Mode System
+EmoMate reaches the page through `HIYORI_VIEW_URL` (legacy variable name) in `../EmoMate/.env`. Phone and computer must be on the same network for local development.
 
-### Overview
-
-The character project implements a comprehensive debug mode system that allows developers to view detailed logs, performance metrics, and status panels during development while keeping the production build clean.
-
-### Environment Variable Configuration
-
-Debug mode is controlled via the `SHOW_TEST_COMPONENTS` environment variable:
-
-```bash
-# Production mode (default) - No debug output
-npm run dev
-
-# Debug mode - Shows all debug information
-SHOW_TEST_COMPONENTS=true npm run dev
-```
-
-### Configuration Files
-
-- **`vite.config.ts`**: Defines environment variables and injects them into the build
-- **`app/components/VRMAvatar.tsx`**: Main component with debug logic
-
-### Debug Features
-
-#### 1. Debug Status Panel
-
-Visual status panel showing initialization progress:
-
-- **DOM Ready**: ✓/⧗
-- **VRM Ready**: ✓/⧗  
-- **Model Ready**: ✓/⧗
-- **Bridge Ready**: ✓/⧗
-- **All Ready**: ✓/⧗
-- **Load Times**: Performance metrics in milliseconds
-
-#### 2. Console Logging
-
-Comprehensive logging system with component prefixes:
-
-- **🌟 [AvatarBridge]**: Bridge initialization and API calls
-- **🎭 [AvatarBridge]**: Motion execution and results
-- **💓 [Heartbeat]**: Connection health monitoring
-- **📋 [AvatarBridge]**: Status checks and information
-- **🔍 [AvatarBridge]**: Detailed debugging information
-
-#### 3. Performance Monitoring
-
-Detailed timing metrics:
-
-- DOM load time
-- VRM core load time
-- Model load time
-- Total initialization time
-- Motion execution response time
-
-#### 4. Error Reporting
-
-Enhanced error reporting with:
-
-- Detailed error messages
-- Component stack traces
-- Initialization stage identification
-- Recovery suggestions
-
-### Debug Mode Implementation
-
-#### Environment Variable Setup
-
-```typescript
-// vite.config.ts
-export default defineConfig({
-  // ... other config
-  define: {
-    'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || 'development'),
-    'process.env.SHOW_TEST_COMPONENTS': JSON.stringify(process.env.SHOW_TEST_COMPONENTS || 'false'),
-  },
-});
-```
-
-#### Component Debug Logic
-
-```typescript
-// VRMAvatar.tsx
-const isDebugMode = process.env.SHOW_TEST_COMPONENTS === 'true';
-
-const debugLog = (stage: string, message: string, data?: any) => {
-  if (!isDebugMode) return;
-  const timestamp = Date.now() - startTime.current;
-  console.log(`[Avatar ${stage}][${timestamp}ms] ${message}`, data || '');
-};
-
-// Debug panel rendering
-{isDebugMode && (
-  <div className="debug-status-panel">
-    {/* Status indicators */}
-  </div>
-)}
-```
-
-### Usage Guidelines
-
-#### For Development
-
-1. **Regular Development**: Use `npm run dev` for normal development
-2. **Debug Mode**: Use `SHOW_TEST_COMPONENTS=true npm run dev` when:
-   - Debugging initialization issues
-   - Monitoring performance
-   - Investigating bridge communication
-   - Testing motion execution
-
-#### For Production
-
-- Production builds automatically exclude all debug code
-- Environment variables are not included in production bundles
-- Clean user interface without debug elements
-
-### Network Configuration with Debug
-
-When debugging network issues:
-
-```bash
-# Start with debug mode and check console for connection details
-SHOW_TEST_COMPONENTS=true npm run dev
-```
-
-Debug logs will show:
-
-- Server binding status (0.0.0.0:5174)
-- WebView connection attempts
-- Bridge initialization progress
-- Motion command execution
-
-### Best Practices
-
-1. **Development Workflow**:
-   - Use regular mode for normal development
-   - Enable debug mode only when investigating issues
-   - Monitor console for detailed operation logs
-
-2. **Performance Testing**:
-   - Check initialization times in debug mode
-   - Monitor motion execution latency
-   - Verify bridge communication efficiency
-
-3. **Error Debugging**:
-   - Enable debug mode when errors occur
-   - Check both browser console and status panel
-   - Use performance metrics to identify bottlenecks
-
-## Architecture Overview
-
-### Tech Stack
-
-- **Remix 2.16.8** with React 18.2.0
-- **TypeScript** in strict mode for type safety
-- **Vite 6.0.0** for fast development and building
-- **Tailwind CSS 3.4.4** for styling
-- **PIXI.js 7.4.3** for WebGL rendering
-- **@pixiv/three-vrm** for VRM model support
-
-### Key Features
-
-- **VRM Model Display**: VRM avatar character with full animation support
-- **React Native Bridge**: Bi-directional communication with mobile app
-- **Motion System**: 11+ predefined motions with real-time control
-- **Interactive Controls**: Click/touch interaction with the character
-- **Performance Monitoring**: Load time tracking and debugging support
-- **Multi-stage Initialization**: DOM → VRM → Model → Bridge → Ready
-
-## Project Structure
+## Source layout
 
 ```
-character/
-├── app/
-│   ├── components/
-│   │   ├── VRMAvatar.tsx        # Main VRM avatar component
-│   │   └── LipSyncController.tsx    # Lip sync control
-│   ├── routes/
-│   │   ├── _index.tsx           # Main route with VRMAvatar
-│   │   ├── test.tsx            # Test routes for development
-│   │   └── test2.tsx
-│   ├── types/
-│   │   └── vrm.d.ts            # VRM type definitions
-│   ├── entry.client.tsx        # Client-side entry point
-│   ├── entry.server.tsx        # Server-side entry point
-│   └── root.tsx                # Root layout component
-├── public/
-│   └── assets/
-│       └── vrm/
-│           └── avatar/         # VRM model files and animations
-├── vite.config.ts              # Vite configuration with network settings
-├── package.json                # Dependencies and scripts
-└── tailwind.config.ts          # Tailwind CSS configuration
+app/
+├── components/
+│   ├── VRMAvatar.tsx          # Canvas, model loading, bridge messages, heartbeat
+│   ├── ExpressionController.tsx # blend shapes, bones, presets, VRMA, priority guard
+│   ├── LipSyncController.tsx  # viseme playback (text-driven, Chinese TTS)
+│   ├── VRMAPlayer.ts          # AnimationMixer wrapper for .vrma clips
+│   ├── motionPresets.ts       # hand-written keyframe presets
+│   └── vrmaManifest.ts        # VRMA clip name → file path
+├── types/vrm-bridge.ts        # command and data types
+└── routes/_index.tsx
+public/assets/
+├── vrm/lanlan.vrm             # the model (stored as plain binary, not Git LFS)
+└── vrma/                      # VRMA_01..07.vrma (VRoid free pack) + angry.vrma
 ```
 
-## Core Components
+## Bridge protocol
 
-### VRMAvatar.tsx - Main Character Component
+Commands arrive as JSON strings through the window `message` event (sent by EmoMate via `injectJavaScript`/`postMessage`). Types are in `app/types/vrm-bridge.ts`:
 
-**Purpose**: Displays and controls the VRM avatar with full React Native communication.
+| Command | Purpose |
+|---|---|
+| `playPreset {name, loop?}` | hand-written keyframe preset |
+| `setExpression {blendShapes, duration?, holdDuration?}` | facial expression |
+| `playPose {blendShapes?, bones?, duration?, easing?}` | direct pose, auto-returns to idle |
+| `playVRMA {name}` | play a VRMA clip |
+| `prepareVisemes` / `playVisemes` / `stopVisemes` | lip sync |
+| `stopAll`, `ping` | control |
 
-#### Key Features
+Presets: `idle, speaking, thinking, wave, shy, excited, surprised, happy, laugh, sleepy`.
+VRMA clips: `full_pose, greeting, v_sign, photo_pose, spin, model_pose, crouch, angry`.
 
-- **Multi-stage Initialization**: DOM → VRM Core → Model → Bridge → Ready
-- **JavaScript Bridge**: Full bi-directional communication with React Native WebView
-- **Motion Control**: 11 predefined motions (Idle, Happy, Surprised, Shy, Wave, Dance, Laugh, Thinking, Speaking, Excited, Sleepy)
-- **Heart Beat System**: 5-second status updates to React Native
-- **Performance Metrics**: Detailed load time tracking
-- **Debug Support**: Console logging and visual status panel
-- **Error Handling**: Comprehensive error reporting and recovery
+Messages sent to React Native (`sendToRN`): `vrmReady`, `heartbeat` (every 5 s), `initError`, `cleanup`.
 
-#### State Management
+## Behavior notes
 
-```typescript
-interface ReadinessState {
-  domReady: boolean;         // DOM loaded
-  vrmReady: boolean;         // VRM core loaded
-  modelReady: boolean;       // VRM avatar model loaded
-  bridgeReady: boolean;      // JavaScript Bridge initialized
-  allReady: boolean;         // All systems ready
-}
-```
+- **Priority guard:** `setExpression` (0) < `playPose` (1) < `playPreset` (2). A lower-priority command is ignored while a higher one is playing.
+- **Idle return:** after a VRMA clip ends, bones are interpolated back to the idle pose over 0.5 s.
+- **Bone clamping:** pose rotations are clamped; tested value ranges for the arms are in the project memory notes (e.g. `rightUpperArm` z: -1.5 hangs down, 1.57 is vertical).
+- The model is scaled down and framed upper-body with a transparent background for the mobile layout.
+- Orchestration (which command to send when) lives in EmoMate's `MotionCoordinator`, not here.
 
-#### JavaScript Bridge API
+## Adding things
 
-```typescript
-window.AvatarBridge = {
-  playMotion: (motionName: string) => any;
-  getAvailableMotions: () => string[];
-  isModelLoaded: () => boolean;
-  getReadinessState: () => ReadinessState;
-  getPerformanceMetrics: () => PerformanceMetrics;
-  sendHeartbeat: () => void;
-}
-```
+- **New preset:** add keyframes in `motionPresets.ts`, add the name to `PresetName` in `types/vrm-bridge.ts`, and to the mapping in EmoMate's `motionMapper.ts` / `MotionCoordinator.ts`.
+- **New VRMA clip:** put the file in `public/assets/vrma/`, register it in `vrmaManifest.ts`, add the name to `VRMAMotionName` in `../EmoMate/src/types/vrm.ts`, and to the AI prompt rules in `../EmoMate/src/constants/ai.ts`. Making clips from Mixamo: `../EmoMate/docs/VRMA_ANIMATION_GUIDE.md`.
+- After replacing the `.vrm` file, increment the `?v=N` query parameter on the model URL in `app/routes/_index.tsx` (Vercel serves `public/` assets as immutable).
 
-#### Message Protocol
+## Conventions
 
-All communication uses structured JSON messages:
-
-```typescript
-interface BridgeMessage {
-  id: string;           // Unique message ID
-  type: string;         // Message type
-  timestamp: number;    // Unix timestamp
-  data?: any;          // Message payload
-  error?: string;      // Error information
-}
-```
-
-#### Supported Message Types
-
-- `domReady`: DOM initialization complete
-- `readinessUpdate`: Incremental state updates
-- `modelReady`: Full system ready
-- `heartbeat`: Periodic status update (every 5s)
-- `motionResult`: Animation execution result
-- `userInteraction`: User click/touch events
-- `initError`: Initialization errors
-- `cleanup`: Component cleanup complete
-
-## VRM Integration
-
-### Model Configuration
-
-- **Character**: VRM avatar (兰兰)
-- **File**: `/assets/vrm/avatar/avatar.vrm`
-- **Scaling**: 0.12x (optimized for mobile display)
-- **Position**: Centered with slight vertical offset
-- **Parts Management**: Automatic arm visibility control
-
-### Motion System
-
-Available motions mapped to emotions and actions:
-
-```typescript
-const availableMotions = [
-  'Idle',      // Default state
-  'Happy',     // Positive emotion
-  'Surprised', // Reaction
-  'Shy',       // Emotion
-  'Wave',      // Greeting
-  'Dance',     // Celebration
-  'Laugh',     // Joy
-  'Thinking',  // Contemplation
-  'Speaking',  // Communication
-  'Excited',   // High energy
-  'Sleepy'     // Tired state
-];
-```
-
-### Performance Optimization
-
-- **Async Loading**: Non-blocking initialization
-- **Resource Management**: Proper cleanup on unmount
-- **Memory Efficiency**: Optimized PIXI application settings
-- **Error Recovery**: Graceful fallback handling
-
-## React Native Integration
-
-### Communication Flow
-
-1. **Initialization**: React Native WebView loads character app
-2. **Handshake**: WebView signals readiness to React Native
-3. **Bi-directional**: Both sides can send commands and receive responses
-4. **Heartbeat**: Regular status updates maintain connection health
-
-### Network Configuration
-
-```typescript
-// vite.config.ts
-server: {
-  host: '0.0.0.0',    // Listen on all interfaces
-  port: 5174,         // Development port
-}
-```
-
-### Development Setup
-
-- Server runs on `http://192.168.31.28:5174/` for mobile access
-- CORS enabled for cross-origin requests
-- Hot reload supported for development
-
-## Debugging and Monitoring
-
-### Console Logging
-
-Comprehensive logging system with emoji prefixes:
-
-- `🌟 [AvatarBridge]`: Bridge initialization
-- `🎭 [AvatarBridge]`: Motion execution
-- `💓 [Heartbeat]`: Status updates
-- `📋 [AvatarBridge]`: API calls
-- `🔍 [AvatarBridge]`: Status checks
-
-### Visual Debug Panel
-
-Development-only status panel showing:
-
-- DOM Ready: ✓/⧗
-- VRM Ready: ✓/⧗  
-- Model Ready: ✓/⧗
-- Bridge Ready: ✓/⧗
-- All Ready: ✓/⧗
-- Load Times: XXXms
-
-### Performance Metrics
-
-```typescript
-interface PerformanceMetrics {
-  domLoadTime: number;      // DOM ready time
-  vrmLoadTime: number;      // VRM core load time
-  modelLoadTime: number;    // Model load time
-  totalLoadTime: number;    // Total initialization time
-}
-```
-
-## Error Handling
-
-### Initialization Errors
-
-- **Timeout Protection**: 10-second maximum wait for VRM libraries
-- **Graceful Degradation**: Error UI with retry options
-- **Detailed Reporting**: Specific error messages for debugging
-
-### Runtime Errors
-
-- **Motion Failures**: Logged and reported to React Native
-- **Bridge Errors**: Automatic error reporting via message system
-- **Resource Cleanup**: Proper disposal of PIXI resources
-
-## Development Workflow
-
-### Hot Reload Development
-
-1. Start development server: `npm run dev`
-2. Server accessible at `http://localhost:5174/` and `http://192.168.31.28:5174/`
-3. React Native WebView connects to network IP for testing
-4. Changes automatically reload in both browser and mobile app
-
-### Testing
-
-- **Browser Testing**: Direct access via localhost for quick iteration
-- **Mobile Testing**: React Native WebView integration
-- **Debug Console**: All logs visible in browser developer tools
-- **Network Testing**: Verify mobile device connectivity
-
-### Production Build
-
-```bash
-npm run build        # Build optimized bundle
-npm start           # Start production server
-```
-
-## Recent Achievements
-
-### 🎯 Completed Features
-
-- **Full VRM Integration**: VRM avatar with 11 motion types
-- **React Native Bridge**: Bi-directional communication system
-- **Multi-stage Initialization**: Robust loading sequence
-- **Performance Monitoring**: Detailed metrics and debugging
-- **Error Recovery**: Comprehensive error handling
-- **Heart Beat System**: Connection health monitoring
-- **Interactive Controls**: Click/touch response system
-
-### 🔧 Technical Improvements
-
-- **TypeScript Integration**: Full type safety with VRM types
-- **Modern Build System**: Vite 6.0 with optimized bundling
-- **Network Configuration**: Mobile-friendly development setup
-- **Debug Infrastructure**: Comprehensive logging and status reporting
-- **Memory Management**: Proper resource cleanup and disposal
-
-### 📱 Mobile Optimization
-
-- **Network Accessibility**: Server binds to 0.0.0.0 for mobile access
-- **Touch Interaction**: Optimized for mobile touch events
-- **Performance**: Smooth 60fps rendering on mobile devices
-- **Error Handling**: Mobile-specific error reporting
-
-## Integration Status
-
-### EmoMate Integration: ✅ **Fully Functional**
-
-- React Native WebView successfully loads character app
-- Motion commands execute correctly
-- Status updates work reliably
-- Error handling provides user feedback
-- Performance is smooth on mobile devices
-
-### Communication Protocol: ✅ **Stable**
-
-- Message format standardized and tested
-- Bi-directional communication working
-- Error recovery mechanisms in place
-- Heartbeat system maintains connection health
-
-## Development Guidelines
-
-### Adding New Motions
-
-1. Add motion name to `availableMotions` array
-2. Ensure motion exists in VRM avatar model files
-3. Test motion execution via React Native interface
-4. Update documentation with new motion
-
-### Modifying Bridge API
-
-1. Update `AvatarBridge` interface definition
-2. Implement new methods in `setupJavaScriptBridge()`
-3. Add corresponding message handlers
-4. Update React Native side to handle new messages
-
-### Performance Optimization
-
-1. Monitor `performanceMetrics` for initialization times
-2. Use browser developer tools for runtime profiling
-3. Test on actual mobile devices for real-world performance
-4. Optimize PIXI application settings as needed
-
-### Debugging Issues
-
-1. Check browser console for detailed logs
-2. Verify React Native logs for communication issues
-3. Use debug status panel for visual state confirmation
-4. Test network connectivity between devices
-
-The character project is currently in a production-ready state with full VRM integration, robust React Native communication, and comprehensive debugging support.
+- Reply to the user in Chinese; write code comments in English.
+- Do not add "completion percentage" or "production-ready" claims to docs.
+- `vite.config.ts` still defines `process.env.SHOW_TEST_COMPONENTS`, but no component reads it any more (the old debug panel was removed with the Live2D code).

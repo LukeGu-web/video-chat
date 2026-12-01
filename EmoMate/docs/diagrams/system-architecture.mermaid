@@ -35,16 +35,16 @@ graph TB
             MotMap["motionMapper\n优先级 0–4"]
         end
 
-        Bridge["HiyoriWebView\nJavaScript Bridge"]
+        Bridge["CharacterWebView\nJavaScript Bridge"]
     end
 
-    subgraph CharApp["🌐 character/ — Remix + PIXI.js"]
-        Live2D["Hiyori Live2D\n11 种动作"]
+    subgraph CharApp["🌐 character/ — Remix + three-vrm"]
+        Avatar["VRM Avatar\n10 预设 + 8 VRMA"]
     end
 
     subgraph ExtSvc["☁️ 外部服务"]
         ClaudeAPI["Claude API\nSonnet · Haiku"]
-        ElevenLabs["ElevenLabs TTS"]
+        FishAudio["Fish Audio TTS"]
         MLKit["MLKit\nOn-device"]
     end
 
@@ -70,9 +70,9 @@ graph TB
     SentDet --> TTSQ
     SentDet --> EmoAna
 
-    TTSQ -->|"文本"| ElevenLabs
-    ElevenLabs -->|"🔊 音频"| User
+    TTSQ -->|"文本"| FishAudio
+    FishAudio -->|"🔊 音频"| User
 
     EmoAna --> MotMap
     MotMap -->|"playMotion"| Bridge
-    Bridge <-->|"JSON messages"| Live2D
+    Bridge <-->|"JSON messages"| Avatar
