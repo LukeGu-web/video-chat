@@ -15,6 +15,7 @@ import {
 } from '../../types/scene';
 import { compressBase64Image, formatByteSize } from './imageCompression';
 import { debugLog, debugWarn, debugError } from '../../utils/debug';
+import { getClaudeModelFor } from '../../constants/ai';
 
 /**
  * Claude API configuration
@@ -24,8 +25,8 @@ const CLAUDE_API_CONFIG = {
   endpoint: 'https://api.anthropic.com/v1/messages',
 
   // Model to use for vision analysis
-  // claude-haiku-5-5  $0.10 / $0.50 per MTok (prompts <= 100K tokens)
-  model: 'claude-haiku-5-5',
+  // Configured in constants/ai-model-config.json (usage.vision)
+  model: getClaudeModelFor('vision'),
 
   // Maximum tokens for response
   maxTokens: 1024,

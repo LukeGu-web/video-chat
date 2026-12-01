@@ -15,6 +15,7 @@ EmoMate is a React Native (Expo) voice-first AI companion app. The user talks to
 - react-native-vision-camera 5 + MLKit face detector 2 (needs a **development build**, Expo Go does not work; no Expo config plugin, permissions are in `ios.infoPlist`)
 - expo-speech-recognition (STT), expo-audio, Fish Audio TTS (`expo-speech` as fallback)
 - Claude API called directly from the client (Sonnet/Haiku, SSE streaming, prompt caching)
+- AI model IDs (Claude Haiku/Sonnet, per-feature choice, Fish Audio TTS version) are configured in `src/constants/ai-model-config.json`
 - Native iOS project lives in `ios/`; there is no `android/` directory
 
 ## Commands

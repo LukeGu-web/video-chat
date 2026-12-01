@@ -1,5 +1,5 @@
 import { EmotionType, FaceData } from '../../types/emotion';
-import { CLAUDE_API_CONFIG, getClaudeApiKey, getThinkingOff } from '../../constants/ai';
+import { CLAUDE_API_CONFIG, getClaudeApiKey, getClaudeModelFor, getThinkingOff } from '../../constants/ai';
 import { debugLog } from '../../utils/debug';
 
 export function getEmotionFromFace(face: FaceData): EmotionType {
@@ -113,9 +113,9 @@ export async function analyzeTextEmotion(text: string): Promise<EmotionType> {
         'anthropic-version': CLAUDE_API_CONFIG.version
       },
       body: JSON.stringify({
-        model: CLAUDE_API_CONFIG.models.haiku,
+        model: getClaudeModelFor('emotionAnalysis'),
         max_tokens: 16,
-        thinking: getThinkingOff(CLAUDE_API_CONFIG.models.haiku),
+        thinking: getThinkingOff(getClaudeModelFor('emotionAnalysis')),
         messages: [{
           role: 'user',
           content: `Analyze the emotion in this text and respond with only one word from Plutchik's emotions: joy, sadness, anger, fear, surprise, disgust, trust, anticipation, neutral

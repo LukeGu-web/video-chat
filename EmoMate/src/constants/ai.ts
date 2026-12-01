@@ -1,19 +1,24 @@
 import Constants from 'expo-constants';
 import { AI_PERSONALITY } from './personality';
 import { getCurrentDateTime } from '../utils/timeFormat';
+import aiModelConfig from './ai-model-config.json';
 
-// Claude API 配置
-// Model pricing (input / output per MTok):
+// Model IDs and per-feature model choice live in ./ai-model-config.json.
+// Pricing reference (input / output per MTok):
 // claude-sonnet-5-5  $2 / $10
 // claude-haiku-5-5   $0.10 / $0.50 (prompts <= 100K tokens)
+type ClaudeModelKey = keyof typeof aiModelConfig.claude.models;
+type ClaudeUsageKey = keyof typeof aiModelConfig.claude.usage;
+
+// Claude API 配置
 export const CLAUDE_API_CONFIG = {
   baseURL: 'https://api.anthropic.com/v1/messages',
   models: {
-    haiku: 'claude-haiku-5-5',
-    sonnet: 'claude-sonnet-5-5',
+    haiku: aiModelConfig.claude.models.haiku.id,
+    sonnet: aiModelConfig.claude.models.sonnet.id,
   },
   maxTokens: 300, // 增加token数量以支持深度对话
-  defaultModel: 'haiku' as const,
+  defaultModel: aiModelConfig.claude.usage.chat as ClaudeModelKey,
   version: '2023-06-01',
 
   // Speech-content token budget (excludes action tag overhead).
@@ -36,8 +41,14 @@ export const CLAUDE_API_CONFIG = {
  * The 5.5 models think by default, which would consume the small max_tokens
  * budgets used here. Sonnet 5.5 rejects "disabled", so it uses "between_tools".
  */
-export const getThinkingOff = (model: string): { type: 'disabled' | 'between_tools' } =>
-  model.includes('sonnet') ? { type: 'between_tools' } : { type: 'disabled' };
+export const getThinkingOff = (model: string): { type: 'disabled' | 'between_tools' } => {
+  const entry = Object.values(aiModelConfig.claude.models).find((m) => m.id === model);
+  return { type: (entry?.thinkingOff ?? 'disabled') as 'disabled' | 'between_tools' };
+};
+
+/** Model ID configured for a feature in ai-model-config.json ("usage" section). */
+export const getClaudeModelFor = (usage: ClaudeUsageKey): string =>
+  CLAUDE_API_CONFIG.models[aiModelConfig.claude.usage[usage] as ClaudeModelKey];
 
 // 获取 API Key
 export const getClaudeApiKey = (): string | undefined => {
@@ -430,7 +441,7 @@ export const TTS_CONFIG = {
 // Fish Audio configuration - optimized for 兰兰 (gentle older sister)
 export const FISH_AUDIO_CONFIG = {
   baseURL: 'https://api.fish.audio/v1',
-  version: 's2.1-pro' as const,
+  version: aiModelConfig.fishAudio.version,
   voices: {
     lanlan: 'fbe02f8306fc4d3d915e9871722a39d5',
     default: 'fbe02f8306fc4d3d915e9871722a39d5',

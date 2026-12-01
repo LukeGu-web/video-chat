@@ -282,7 +282,6 @@ export const useAIConversationFlow = (
         // Note: Small talk TTS has been stopped in the finally block above
         // This ensures no audio conflict between small talk and main AI response
         await sendMessage(inputText, {
-          modelType: 'haiku',
           enableTTS: true,
           backgroundStory: combinedContext || undefined,
           objectRecognitionContext: objectResult.context || undefined, // Separate object recognition context with HIGH PRIORITY

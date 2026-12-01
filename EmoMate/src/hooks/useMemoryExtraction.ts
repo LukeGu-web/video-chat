@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { getClaudeApiKey, CLAUDE_API_CONFIG, getThinkingOff } from '../constants/ai';
+import { getClaudeApiKey, getClaudeModelFor, getThinkingOff } from '../constants/ai';
 import { ExtractionResult } from '../types/memory';
 import { ChatMessage } from '../store/chatStore';
 import { useMemoryStore } from '../store/memoryStore';
@@ -13,7 +13,7 @@ function isExtractionResult(val: unknown): val is ExtractionResult {
 }
 
 // Use haiku for extraction — cheap and fast
-const EXTRACTION_MODEL = CLAUDE_API_CONFIG.models.haiku;
+const EXTRACTION_MODEL = getClaudeModelFor('memoryExtraction');
 
 const EXTRACTION_SYSTEM_PROMPT = `You extract memory information from conversations between a user and an AI companion called LanLan.
 Return ONLY valid JSON matching this exact structure. No explanation, no markdown, just JSON.`;
