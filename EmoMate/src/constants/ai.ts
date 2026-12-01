@@ -430,7 +430,7 @@ export const TTS_CONFIG = {
 // Fish Audio configuration - optimized for 兰兰 (gentle older sister)
 export const FISH_AUDIO_CONFIG = {
   baseURL: 'https://api.fish.audio/v1',
-  version: 's2-pro' as const,
+  version: 's2.1-pro' as const,
   voices: {
     lanlan: 'fbe02f8306fc4d3d915e9871722a39d5',
     default: 'fbe02f8306fc4d3d915e9871722a39d5',
