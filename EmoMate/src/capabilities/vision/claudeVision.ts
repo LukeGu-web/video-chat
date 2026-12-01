@@ -24,9 +24,8 @@ const CLAUDE_API_CONFIG = {
   endpoint: 'https://api.anthropic.com/v1/messages',
 
   // Model to use for vision analysis
-  // claude-sonnet-4-5-20250929 $3 / MTok
-  // claude-haiku-4-5-20251001  $1 / MTok
-  model: 'claude-haiku-4-5-20251001',
+  // claude-haiku-5-5  $0.10 / $0.50 per MTok (prompts <= 100K tokens)
+  model: 'claude-haiku-5-5',
 
   // Maximum tokens for response
   maxTokens: 1024,
@@ -377,6 +376,7 @@ export async function analyzeSceneWithClaude(
       body: JSON.stringify({
         model: CLAUDE_API_CONFIG.model,
         max_tokens: CLAUDE_API_CONFIG.maxTokens,
+        thinking: { type: 'disabled' },
         messages: [
           {
             role: 'user',
@@ -638,6 +638,7 @@ export async function recognizeObjectWithClaude(
       body: JSON.stringify({
         model: CLAUDE_API_CONFIG.model,
         max_tokens: CLAUDE_API_CONFIG.maxTokens,
+        thinking: { type: 'disabled' },
         messages: [
           {
             role: 'user',

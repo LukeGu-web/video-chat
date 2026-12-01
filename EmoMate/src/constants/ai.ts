@@ -3,16 +3,14 @@ import { AI_PERSONALITY } from './personality';
 import { getCurrentDateTime } from '../utils/timeFormat';
 
 // Claude API 配置
-// Model 价格参考：
-// claude-sonnet-4-5-20250929 $3 / MTok
-// claude-haiku-4-5-20251001  $1 / MTok
-// claude-3-5-haiku-20241022  $0.80 / MTok
-// claude-3-haiku-20240307    $0.25 / MTok
+// Model pricing (input / output per MTok):
+// claude-sonnet-5-5  $2 / $10
+// claude-haiku-5-5   $0.10 / $0.50 (prompts <= 100K tokens)
 export const CLAUDE_API_CONFIG = {
   baseURL: 'https://api.anthropic.com/v1/messages',
   models: {
-    haiku: 'claude-haiku-4-5-20251001',
-    sonnet: 'claude-sonnet-4-5-20250929',
+    haiku: 'claude-haiku-5-5',
+    sonnet: 'claude-sonnet-5-5',
   },
   maxTokens: 300, // 增加token数量以支持深度对话
   defaultModel: 'haiku' as const,
@@ -21,16 +19,25 @@ export const CLAUDE_API_CONFIG = {
   // Speech-content token budget (excludes action tag overhead).
   // maxTokens sent to API = dynamicTokens[type] + actionOverhead.
   dynamicTokens: {
-    simple: 60,          // ~5-15 chars of speech
-    normal: 80,          // ~15-35 chars
-    detailed: 130,       // ~40-80 chars
-    storytelling: 280,   // ~80-150 chars
+    // Budgets include ~30% headroom because the 5.5 tokenizer counts more tokens per text.
+    simple: 80,          // ~5-15 chars of speech
+    normal: 105,         // ~15-35 chars
+    detailed: 170,       // ~40-80 chars
+    storytelling: 365,   // ~80-150 chars
   },
 
   // Tokens reserved for one <action>{"emotion":"..."}</action> tag per reply.
   // Adjust here if the action format changes (e.g. multiple actions, richer payload).
-  actionOverhead: 20,
+  actionOverhead: 26,
 };
+
+/**
+ * Thinking setting that turns reasoning off for latency-sensitive calls.
+ * The 5.5 models think by default, which would consume the small max_tokens
+ * budgets used here. Sonnet 5.5 rejects "disabled", so it uses "between_tools".
+ */
+export const getThinkingOff = (model: string): { type: 'disabled' | 'between_tools' } =>
+  model.includes('sonnet') ? { type: 'between_tools' } : { type: 'disabled' };
 
 // 获取 API Key
 export const getClaudeApiKey = (): string | undefined => {

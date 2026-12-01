@@ -1,5 +1,5 @@
 import { EmotionType, FaceData } from '../../types/emotion';
-import { CLAUDE_API_CONFIG, getClaudeApiKey } from '../../constants/ai';
+import { CLAUDE_API_CONFIG, getClaudeApiKey, getThinkingOff } from '../../constants/ai';
 import { debugLog } from '../../utils/debug';
 
 export function getEmotionFromFace(face: FaceData): EmotionType {
@@ -109,12 +109,13 @@ export async function analyzeTextEmotion(text: string): Promise<EmotionType> {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-        'anthropic-version': '2023-06-01'
+        'x-api-key': apiKey,
+        'anthropic-version': CLAUDE_API_CONFIG.version
       },
       body: JSON.stringify({
-        model: 'claude-3-haiku-20240307',
-        max_tokens: 10,
+        model: CLAUDE_API_CONFIG.models.haiku,
+        max_tokens: 16,
+        thinking: getThinkingOff(CLAUDE_API_CONFIG.models.haiku),
         messages: [{
           role: 'user',
           content: `Analyze the emotion in this text and respond with only one word from Plutchik's emotions: joy, sadness, anger, fear, surprise, disgust, trust, anticipation, neutral
@@ -129,7 +130,7 @@ Text: "${text}"`
     }
 
     const data = await response.json();
-    const emotionResult = data.content?.[0]?.text?.trim().toLowerCase();
+    const emotionResult = data.content?.find((b: { type?: string }) => b.type === 'text')?.text?.trim().toLowerCase();
 
     // Validate the response is a valid emotion (Plutchik's 8 + neutral)
     const validEmotions: EmotionType[] = ['joy', 'sadness', 'anger', 'fear', 'surprise', 'disgust', 'trust', 'anticipation', 'neutral'];

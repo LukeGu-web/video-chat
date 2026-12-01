@@ -6,6 +6,7 @@ import {
   validateAndOptimizeResponse,
   detectConversationType,
   FISH_AUDIO_CONFIG,
+  getThinkingOff,
 } from '../constants/ai';
 import { parseSSEChunk } from '../capabilities/speak/sentenceDetector'; // Phase 2: 句子检测
 import { TTSQueue } from '../capabilities/speak'; // Phase 2: TTS队列管理 - NEW ARCHITECTURE
@@ -189,6 +190,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const requestBody = {
       model: apiConfig.model,
       max_tokens: apiConfig.lengthConfig.maxTokens,
+      thinking: getThinkingOff(apiConfig.model),
       system: apiConfig.systemMessage, // Can be string or array of CacheableSystemBlock
       messages: apiConfig.contextMessages,
       stop_sequences: ['用户:', 'User:', '---'],
