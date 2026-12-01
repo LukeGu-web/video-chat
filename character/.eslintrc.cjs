@@ -35,6 +35,13 @@ module.exports = {
         "plugin:react-hooks/recommended",
         "plugin:jsx-a11y/recommended",
       ],
+      rules: {
+        // react-three-fiber elements use Three.js props that DOM-oriented linting does not know
+        "react/no-unknown-property": [
+          "error",
+          { ignore: ["intensity", "position", "args", "rotation", "scale"] },
+        ],
+      },
       settings: {
         react: {
           version: "detect",

@@ -1,5 +1,12 @@
 // character/app/types/vrm-bridge.ts
 
+// React Native WebView injects this object into the page's window
+declare global {
+  interface Window {
+    ReactNativeWebView?: { postMessage: (message: string) => void };
+  }
+}
+
 export interface BlendShapeMap {
   joy?: number;
   angry?: number;
