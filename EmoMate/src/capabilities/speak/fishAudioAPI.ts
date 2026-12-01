@@ -164,7 +164,8 @@ async function makeFishAudioRequest(
           if (audioBytes.length === 0) {
             throw new Error('Received empty audio data from Fish Audio');
           }
-          file.write(audioBytes);
+          // expo-file-system 58: File.write is async, wait for it before resolving
+          await file.write(audioBytes);
           resolve(file.uri);
         } catch (error) {
           await safeDeleteFile(file.uri);

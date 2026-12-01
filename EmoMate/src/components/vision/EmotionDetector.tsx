@@ -11,9 +11,13 @@
  * - No redundant code
  */
 
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
-import { Camera } from 'react-native-vision-camera';
+import {
+  usePhotoOutput,
+  type CameraOutput,
+  type CameraRef,
+} from 'react-native-vision-camera';
 import { EmotionDetectorProps } from '../../types/emotion';
 import { useFaceDetection } from '../../capabilities/vision/faceDetection';
 import {
@@ -43,19 +47,30 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     detectionInterval = 1000,
     onFrameCaptured, // For scene understanding integration
     frameCaptureInterval = 30000,
+    captureNowRef,
   } = props;
 
   // Camera ref for scene capture integration
-  const cameraRef = useRef<Camera | null>(null);
+  const cameraRef = useRef<CameraRef | null>(null);
+  // Photo output used for periodic scene capture
+  const photoOutput = usePhotoOutput();
 
   // Use capability hooks
   const { hasPermission, requestPermission } = useCameraPermissions();
-  const { device, switchCamera } = useCamera('front');
-  const { frameProcessor, faceDetected } = useFaceDetection({
+  const { device, position, switchCamera } = useCamera('front');
+  const { faceDetectorOutput, faceDetected } = useFaceDetection({
     isActive: isActive && hasPermission,
+    cameraFacing: position,
     detectionInterval,
     onEmotionDetected,
   });
+
+  // Photo output is only attached when scene capture is needed
+  const outputs = useMemo<CameraOutput[]>(
+    () =>
+      onFrameCaptured ? [faceDetectorOutput, photoOutput] : [faceDetectorOutput],
+    [faceDetectorOutput, photoOutput, onFrameCaptured]
+  );
 
   // Scene understanding integration - Photo capture timer
   useEffect(() => {
@@ -69,27 +84,31 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     );
 
     // Periodic photo capture for scene understanding
-    const capturePhoto = async () => {
-      if (!cameraRef.current || !isActive) {
-        console.log(
-          '[EmotionDetector] Camera not ready or inactive, skipping capture'
-        );
-        return;
+    const capturePhoto = async (): Promise<string | null> => {
+      if (!isActive) {
+        console.log('[EmotionDetector] Camera inactive, skipping capture');
+        return null;
       }
 
       try {
         console.log('[EmotionDetector] Attempting to capture photo...');
-        const photo = await cameraRef.current.takePhoto({
-          flash: 'off',
-        });
+        // VisionCamera v5: capture in memory, save to a temp file, then
+        // dispose the Photo to release native resources.
+        const photo = await photoOutput.capturePhoto({}, {});
+        let photoPath: string;
+        try {
+          photoPath = await photo.saveToTemporaryFileAsync();
+        } finally {
+          photo.dispose();
+        }
 
         console.log(
           '[EmotionDetector] Photo captured successfully:',
-          photo.path
+          photoPath
         );
 
         // Convert photo to base64
-        const base64 = await fetch(`file://${photo.path}`)
+        const base64 = await fetch(`file://${photoPath}`)
           .then((res) => res.blob())
           .then(
             (blob) =>
@@ -114,10 +133,15 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
 
         // Call the callback with base64 and timestamp
         onFrameCaptured(base64, Date.now());
+        return base64;
       } catch (error) {
         console.error('[EmotionDetector] Failed to capture photo:', error);
+        return null;
       }
     };
+
+    // Let callers (object recognition) grab a frame from the currently active camera on demand
+    if (captureNowRef) captureNowRef.current = capturePhoto;
 
     // Initial capture after a short delay
     const initialTimeout = setTimeout(() => {
@@ -132,8 +156,9 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     return () => {
       clearTimeout(initialTimeout);
       clearInterval(interval);
+      if (captureNowRef) captureNowRef.current = null;
     };
-  }, [onFrameCaptured, isActive, hasPermission, frameCaptureInterval]);
+  }, [onFrameCaptured, isActive, hasPermission, frameCaptureInterval, photoOutput, captureNowRef]);
 
   // Render permission request UI
   if (!hasPermission) {
@@ -184,16 +209,15 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
       <VisionCamera
         device={device}
         isActive={isActive && hasPermission}
-        frameProcessor={frameProcessor}
+        outputs={outputs}
         showFaceIndicator={true}
         faceDetected={faceDetected}
         onSwitchCamera={switchCamera}
         cameraRef={cameraRef}
-        enablePhoto={!!onFrameCaptured} // Enable photo mode if scene capture is needed
       />
     </DraggableCameraView>
   );
 };
 
 // Export camera ref type for parent components that need scene capture
-export type EmotionDetectorRef = React.RefObject<Camera>;
+export type EmotionDetectorRef = React.RefObject<CameraRef>;

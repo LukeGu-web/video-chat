@@ -1,36 +1,54 @@
 import Constants from 'expo-constants';
 import { AI_PERSONALITY } from './personality';
 import { getCurrentDateTime } from '../utils/timeFormat';
+import aiModelConfig from './ai-model-config.json';
+
+// Model IDs and per-feature model choice live in ./ai-model-config.json.
+// Pricing reference (input / output per MTok):
+// claude-sonnet-5-5  $2 / $10
+// claude-haiku-5-5   $0.10 / $0.50 (prompts <= 100K tokens)
+type ClaudeModelKey = keyof typeof aiModelConfig.claude.models;
+type ClaudeUsageKey = keyof typeof aiModelConfig.claude.usage;
 
 // Claude API 配置
-// Model 价格参考：
-// claude-sonnet-4-5-20250929 $3 / MTok
-// claude-haiku-4-5-20251001  $1 / MTok
-// claude-3-5-haiku-20241022  $0.80 / MTok
-// claude-3-haiku-20240307    $0.25 / MTok
 export const CLAUDE_API_CONFIG = {
   baseURL: 'https://api.anthropic.com/v1/messages',
   models: {
-    haiku: 'claude-haiku-4-5-20251001',
-    sonnet: 'claude-sonnet-4-5-20250929',
+    haiku: aiModelConfig.claude.models.haiku.id,
+    sonnet: aiModelConfig.claude.models.sonnet.id,
   },
   maxTokens: 300, // 增加token数量以支持深度对话
-  defaultModel: 'haiku' as const,
+  defaultModel: aiModelConfig.claude.usage.chat as ClaudeModelKey,
   version: '2023-06-01',
 
   // Speech-content token budget (excludes action tag overhead).
   // maxTokens sent to API = dynamicTokens[type] + actionOverhead.
   dynamicTokens: {
-    simple: 60,          // ~5-15 chars of speech
-    normal: 80,          // ~15-35 chars
-    detailed: 130,       // ~40-80 chars
-    storytelling: 280,   // ~80-150 chars
+    // Budgets include ~30% headroom because the 5.5 tokenizer counts more tokens per text.
+    simple: 80,          // ~5-15 chars of speech
+    normal: 105,         // ~15-35 chars
+    detailed: 170,       // ~40-80 chars
+    storytelling: 365,   // ~80-150 chars
   },
 
   // Tokens reserved for one <action>{"emotion":"..."}</action> tag per reply.
   // Adjust here if the action format changes (e.g. multiple actions, richer payload).
-  actionOverhead: 20,
+  actionOverhead: 26,
 };
+
+/**
+ * Thinking setting that turns reasoning off for latency-sensitive calls.
+ * The 5.5 models think by default, which would consume the small max_tokens
+ * budgets used here. Sonnet 5.5 rejects "disabled", so it uses "between_tools".
+ */
+export const getThinkingOff = (model: string): { type: 'disabled' | 'between_tools' } => {
+  const entry = Object.values(aiModelConfig.claude.models).find((m) => m.id === model);
+  return { type: (entry?.thinkingOff ?? 'disabled') as 'disabled' | 'between_tools' };
+};
+
+/** Model ID configured for a feature in ai-model-config.json ("usage" section). */
+export const getClaudeModelFor = (usage: ClaudeUsageKey): string =>
+  CLAUDE_API_CONFIG.models[aiModelConfig.claude.usage[usage] as ClaudeModelKey];
 
 // 获取 API Key
 export const getClaudeApiKey = (): string | undefined => {
@@ -423,7 +441,7 @@ export const TTS_CONFIG = {
 // Fish Audio configuration - optimized for 兰兰 (gentle older sister)
 export const FISH_AUDIO_CONFIG = {
   baseURL: 'https://api.fish.audio/v1',
-  version: 's2-pro' as const,
+  version: aiModelConfig.fishAudio.version,
   voices: {
     lanlan: 'fbe02f8306fc4d3d915e9871722a39d5',
     default: 'fbe02f8306fc4d3d915e9871722a39d5',
@@ -448,13 +466,13 @@ export const FISH_AUDIO_CONFIG = {
     happy: {
       temperature: 0.85,
       top_p: 0.8,
-      textPrefix: '(excited)',
+      textPrefix: '[excited]',
       prosody: { speed: 1.0 },
     },
     caring: {
       temperature: 0.7,
       top_p: 0.7,
-      textPrefix: '(sad)',
+      textPrefix: '[sad]',
       prosody: { speed: 0.88 },
     },
     shy: {

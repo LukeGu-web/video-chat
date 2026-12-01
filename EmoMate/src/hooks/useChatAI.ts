@@ -6,6 +6,7 @@ import {
   validateAndOptimizeResponse,
   detectConversationType,
   FISH_AUDIO_CONFIG,
+  getThinkingOff,
 } from '../constants/ai';
 import { parseSSEChunk } from '../capabilities/speak/sentenceDetector'; // Phase 2: 句子检测
 import { TTSQueue } from '../capabilities/speak'; // Phase 2: TTS队列管理 - NEW ARCHITECTURE
@@ -26,7 +27,7 @@ import {
 import { debugLog } from '../utils/debug'; // Debug logging utilities
 import { executeRAG, type RAGResult } from '../capabilities/retrieval'; // RAG system (Phase 1: Retrieval-Augmented Generation)
 import { textToViseme } from '../capabilities/speak/textToViseme';
-import { parseVRMAction } from '../utils/parseVRMAction';
+import { parseVRMAction, findPartialTagStart } from '../utils/parseVRMAction';
 import { motionCoordinator } from '../capabilities/motion';
 import { useEmotionStore } from '../store';
 import { TTSSynthesisOptions } from '../types/speak';
@@ -189,6 +190,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const requestBody = {
       model: apiConfig.model,
       max_tokens: apiConfig.lengthConfig.maxTokens,
+      thinking: getThinkingOff(apiConfig.model),
       system: apiConfig.systemMessage, // Can be string or array of CacheableSystemBlock
       messages: apiConfig.contextMessages,
       stop_sequences: ['用户:', 'User:', '---'],
@@ -270,7 +272,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
               // Keep only unprocessed raw text in rawBuffer
               rawBuffer = hasPartialTag
-                ? rawBuffer.slice(rawBuffer.lastIndexOf('<action>'))
+                ? rawBuffer.slice(findPartialTagStart(rawBuffer))
                 : '';
 
               // Feed clean text into sentence buffer

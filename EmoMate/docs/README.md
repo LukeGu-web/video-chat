@@ -1,6 +1,6 @@
 # EmoMate 文档索引
 
-**最后更新**: 2026-02-19
+**最后更新**: 2026-12-01
 
 ---
 
@@ -36,11 +36,13 @@
 
 ---
 
-## Live2D 角色
+## VRM 角色
 
 | 文档 | 内容 |
 |------|------|
-| [LIVE2D.md](./LIVE2D.md) | Hiyori WebView 集成、Bridge 协议、11 种动作、上下文感知动作选择、动作循环播放 |
+| [VRMA_ANIMATION_GUIDE.md](./VRMA_ANIMATION_GUIDE.md) | 用 Mixamo + Blender 制作自定义 VRMA 动画并集成 |
+| `../../character/CLAUDE.md` | VRM 网页应用、Bridge 协议、预设与 VRMA 列表 |
+| [superpowers/specs/](./superpowers/specs/) | 动作协调器、VRMA 动画等设计文档 |
 
 ---
 
@@ -62,6 +64,6 @@
 
 ## 快速导航
 
-- 了解项目整体状态 → 查阅根目录 `PROJECT_EXPLORATION_REPORT.md`
-- 了解各系统集成方式 → 查阅根目录 `CLAUDE.md`
+- 了解项目整体状态 → 查阅根目录 `CLAUDE.md`
+- 了解助手方向的目标 → `superpowers/specs/2026-12-01-assistant-v1-goals.md`
 - 了解特定功能实现 → 查阅本目录对应文档

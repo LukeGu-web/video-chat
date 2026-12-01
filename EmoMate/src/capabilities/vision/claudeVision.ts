@@ -15,6 +15,7 @@ import {
 } from '../../types/scene';
 import { compressBase64Image, formatByteSize } from './imageCompression';
 import { debugLog, debugWarn, debugError } from '../../utils/debug';
+import { getClaudeModelFor } from '../../constants/ai';
 
 /**
  * Claude API configuration
@@ -24,9 +25,8 @@ const CLAUDE_API_CONFIG = {
   endpoint: 'https://api.anthropic.com/v1/messages',
 
   // Model to use for vision analysis
-  // claude-sonnet-4-5-20250929 $3 / MTok
-  // claude-haiku-4-5-20251001  $1 / MTok
-  model: 'claude-haiku-4-5-20251001',
+  // Configured in constants/ai-model-config.json (usage.vision)
+  model: getClaudeModelFor('vision'),
 
   // Maximum tokens for response
   maxTokens: 1024,
@@ -377,6 +377,7 @@ export async function analyzeSceneWithClaude(
       body: JSON.stringify({
         model: CLAUDE_API_CONFIG.model,
         max_tokens: CLAUDE_API_CONFIG.maxTokens,
+        thinking: { type: 'disabled' },
         messages: [
           {
             role: 'user',
@@ -638,6 +639,7 @@ export async function recognizeObjectWithClaude(
       body: JSON.stringify({
         model: CLAUDE_API_CONFIG.model,
         max_tokens: CLAUDE_API_CONFIG.maxTokens,
+        thinking: { type: 'disabled' },
         messages: [
           {
             role: 'user',

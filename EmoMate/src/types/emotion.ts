@@ -84,6 +84,9 @@ export interface EmotionDetectorProps {
   detectionInterval?: number; // milliseconds, default 1000
   onFrameCaptured?: (base64: string, timestamp: number) => void; // Scene understanding frame capture
   frameCaptureInterval?: number; // milliseconds, default 30000 (30 seconds)
+  // Filled by EmotionDetector with a function that takes a photo right now
+  // (from the camera that is currently active) and resolves to base64, or null on failure.
+  captureNowRef?: { current: (() => Promise<string | null>) | null };
 }
 
 export interface EmotionState {

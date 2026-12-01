@@ -6,7 +6,7 @@ import {
   useImperativeHandle,
   Suspense,
 } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { VRMLoaderPlugin, VRM, VRMUtils } from '@pixiv/three-vrm';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ExpressionController } from './ExpressionController';
@@ -18,19 +18,19 @@ interface BridgeMessage {
   id: string;
   type: string;
   timestamp: number;
-  data?: any;
+  data?: unknown;
   error?: string;
 }
 
-const sendToRN = (type: string, data?: any) => {
-  if (typeof window !== 'undefined' && (window as any).ReactNativeWebView) {
+const sendToRN = (type: string, data?: unknown) => {
+  if (typeof window !== 'undefined' && window.ReactNativeWebView) {
     const msg: BridgeMessage = {
       id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
       type,
       timestamp: Date.now(),
       data,
     };
-    (window as any).ReactNativeWebView.postMessage(JSON.stringify(msg));
+    window.ReactNativeWebView.postMessage(JSON.stringify(msg));
   }
 };
 
@@ -54,7 +54,7 @@ function VRMScene({ modelPath, onReady, onError }: VRMSceneProps) {
     loader.load(
       modelPath,
       (gltf) => {
-        const vrm: VRM = (gltf as any).userData.vrm;
+        const vrm: VRM = gltf.userData.vrm;
         if (!vrm) {
           onError('VRM data not found in GLTF');
           return;

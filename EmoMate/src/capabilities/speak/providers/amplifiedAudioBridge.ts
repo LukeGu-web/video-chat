@@ -14,11 +14,11 @@ type PlayCallbacks = {
 };
 
 class AmplifiedAudioBridge {
-  private webviewRef: WebView | null = null;
+  private webviewRef: WebView<object> | null = null;
   private pendingCallbacks = new Map<string, PlayCallbacks>();
   private currentPlayId: string | null = null;
 
-  register(ref: WebView | null) {
+  register(ref: WebView<object> | null) {
     this.webviewRef = ref;
   }
 

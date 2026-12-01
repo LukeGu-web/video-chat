@@ -2,10 +2,10 @@
 
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { VRM, VRMExpressionPresetName } from '@pixiv/three-vrm';
+import { VRM, VRMExpressionPresetName, VRMHumanBoneName } from '@pixiv/three-vrm';
 import * as THREE from 'three';
 import { VRMBridgeCommand, BlendShapeMap, BoneMap, EasingType } from '../types/vrm-bridge';
-import { MOTION_PRESETS, Keyframe } from './motionPresets';
+import { MOTION_PRESETS } from './motionPresets';
 import { VRMAPlayer } from './VRMAPlayer';
 import { VRMA_MANIFEST, VRMAMotionName } from './vrmaManifest';
 
@@ -169,7 +169,7 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
     for (const [boneName, rotation] of Object.entries(bones)) {
       const vrmBoneName = BONE_NAME_MAP[boneName];
       if (!vrmBoneName || !rotation) continue;
-      const bone = humanoid.getNormalizedBoneNode(vrmBoneName as any);
+      const bone = humanoid.getNormalizedBoneNode(vrmBoneName as VRMHumanBoneName);
       if (!bone) continue;
       if (rotation.x !== undefined) bone.rotation.x = rotation.x;
       if (rotation.y !== undefined) bone.rotation.y = rotation.y;
@@ -184,7 +184,7 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
     for (const key of Object.keys(to) as Array<keyof BlendShapeMap>) {
       const fromVal = from[key] ?? 0;
       const toVal = to[key] ?? 0;
-      (result as any)[key] = fromVal + (toVal - fromVal) * t;
+      result[key] = fromVal + (toVal - fromVal) * t;
     }
     return result;
   };
@@ -194,7 +194,7 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
     for (const boneName of Object.keys(to) as Array<keyof BoneMap>) {
       const fromRot = from[boneName] ?? {};
       const toRot = to[boneName] ?? {};
-      (result as any)[boneName] = {
+      result[boneName] = {
         x: THREE.MathUtils.lerp(fromRot.x ?? 0, toRot.x ?? 0, t),
         y: THREE.MathUtils.lerp(fromRot.y ?? 0, toRot.y ?? 0, t),
         z: THREE.MathUtils.lerp(fromRot.z ?? 0, toRot.z ?? 0, t),
@@ -208,7 +208,7 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
     if (!humanoid) return {};
     const result: Record<string, { x: number; y: number; z: number }> = {};
     for (const name of Object.keys(BONE_NAME_MAP)) {
-      const bone = humanoid.getNormalizedBoneNode(name as any);
+      const bone = humanoid.getNormalizedBoneNode(name as VRMHumanBoneName);
       if (bone) {
         result[name] = { x: bone.rotation.x, y: bone.rotation.y, z: bone.rotation.z };
       }
@@ -349,19 +349,25 @@ export function ExpressionController({ vrm }: ExpressionControllerProps) {
       window.removeEventListener('message', handleMessage);
       if (idleReturnTimer.current) clearTimeout(idleReturnTimer.current);
     };
+    // The listener is registered once per mount on purpose: re-registering it on
+    // every render could drop bridge messages. The closure only reads `vrm`,
+    // which is fixed for the lifetime of this component instance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const player = new VRMAPlayer(vrm);
     vrmaPlayer.current = player;
+    // Keep a reference to the Map so the cleanup clears the same instance
+    const clips = vrmaClips.current;
     Object.entries(VRMA_MANIFEST).forEach(([name, url]) => {
       player.load(url)
-        .then(clip => { vrmaClips.current.set(name, clip); })
+        .then(clip => { clips.set(name, clip); })
         .catch(err => { console.error(`[VRMAPlayer] Failed to load "${name}":`, err); });
     });
     return () => {
       player.dispose();
-      vrmaClips.current.clear();
+      clips.clear();
     };
   }, [vrm]);
 

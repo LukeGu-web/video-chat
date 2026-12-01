@@ -1,0 +1,17 @@
+{
+  "claude": {
+    "models": {
+      "haiku": { "id": "claude-haiku-5-5", "thinkingOff": "disabled" },
+      "sonnet": { "id": "claude-sonnet-5-5", "thinkingOff": "between_tools" }
+    },
+    "usage": {
+      "chat": "haiku",
+      "memoryExtraction": "haiku",
+      "emotionAnalysis": "haiku",
+      "vision": "haiku"
+    }
+  },
+  "fishAudio": {
+    "version": "s2.1-pro"
+  }
+}

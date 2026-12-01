@@ -25,8 +25,8 @@ flowchart TD
 
     subgraph Output["输出"]
         Mapper["motionMapper\n优先级 0–4\nAI状态 · 对话场景 · 基础情绪"]
-        Live2D["Hiyori Live2D\n动作触发"]
-        TTSParam["ElevenLabs 语音参数\nstability · similarity_boost · style"]
+        Avatar["VRM Avatar\n动作触发"]
+        TTSParam["Fish Audio 语音参数\ntemperature · top_p · prosody"]
     end
 
     Camera --> Worklet --> MLKit --> FaceAlgo --> Throttle --> FaceEmo
@@ -40,5 +40,5 @@ flowchart TD
     FaceEmo --> Rule
     TextEmo --> Rule
     Rule --> Combined
-    Combined --> Mapper --> Live2D
+    Combined --> Mapper --> Avatar
     Combined --> TTSParam

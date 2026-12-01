@@ -7,9 +7,9 @@ sequenceDiagram
     participant Claude as Claude API
     participant Sent as sentenceDetector
     participant Queue as TTSQueue
-    participant EL as ElevenLabs
+    participant EL as Fish Audio
     participant Emo as emotionAnalysis
-    participant Live2D as Hiyori Live2D
+    participant Avatar as VRM Avatar
 
     User->>STT: 🎤 语音输入
     STT->>ChatAI: 文本 + 语言检测
@@ -37,7 +37,7 @@ sequenceDiagram
                 EL-->>Queue: 音频文件
             end
 
-            Emo->>Live2D: motionMapper → playMotion
+            Emo->>Avatar: motionMapper → playMotion
         end
     end
 

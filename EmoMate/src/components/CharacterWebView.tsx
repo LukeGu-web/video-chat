@@ -49,7 +49,7 @@ const getCharacterViewUrl = (): string | undefined => {
 
 const CharacterWebView = React.forwardRef<any, CharacterWebViewProps>(
   ({ style, onModelReady, onMotionResult }, ref) => {
-    const webViewRef = useRef<WebView>(null);
+    const webViewRef = useRef<WebView<object>>(null);
     const timeoutRef = useRef<NodeJS.Timeout | null>(null);
     const pendingMessages = useRef<PendingMessage[]>([]);
     const checkingModel = useRef<boolean>(false);
@@ -624,7 +624,7 @@ const CharacterWebView = React.forwardRef<any, CharacterWebViewProps>(
 
     return (
       <View className='flex-1' style={style}>
-        <WebView
+        <WebView<object>
           ref={webViewRef}
           source={{ uri: getCharacterViewUrl() || 'about:blank' }}
           onMessage={handleWebViewMessage}

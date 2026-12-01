@@ -5,7 +5,12 @@
 
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
-import { Camera, type CameraDevice } from 'react-native-vision-camera';
+import {
+  Camera,
+  type CameraDevice,
+  type CameraOutput,
+  type CameraRef,
+} from 'react-native-vision-camera';
 
 /**
  * Vision camera props
@@ -15,8 +20,8 @@ export interface VisionCameraProps {
   device: CameraDevice | undefined;
   /** Whether camera is active */
   isActive: boolean;
-  /** Optional frame processor for face detection */
-  frameProcessor?: any;
+  /** Camera outputs (face detector output, photo output, ...) */
+  outputs?: CameraOutput[];
   /** Whether to show face detection indicator */
   showFaceIndicator?: boolean;
   /** Whether a face is currently detected */
@@ -25,10 +30,8 @@ export interface VisionCameraProps {
   onCameraReady?: () => void;
   /** Callback when camera switch is pressed */
   onSwitchCamera?: () => void;
-  /** Optional camera ref for taking snapshots */
-  cameraRef?: React.RefObject<Camera | null>;
-  /** Enable photo mode for snapshots */
-  enablePhoto?: boolean;
+  /** Optional camera ref */
+  cameraRef?: React.RefObject<CameraRef | null>;
 }
 
 /**
@@ -46,12 +49,11 @@ export interface VisionCameraProps {
 export const VisionCamera: React.FC<VisionCameraProps> = ({
   device,
   isActive,
-  frameProcessor,
+  outputs = [],
   showFaceIndicator = false,
   faceDetected = false,
   onSwitchCamera,
   cameraRef,
-  enablePhoto = true,
 }) => {
   if (!device) {
     return (
@@ -69,8 +71,7 @@ export const VisionCamera: React.FC<VisionCameraProps> = ({
         style={{ width: '100%', height: '100%' }}
         device={device}
         isActive={isActive}
-        frameProcessor={frameProcessor}
-        photo={enablePhoto}
+        outputs={outputs}
       />
 
       {/* Drag Indicator */}

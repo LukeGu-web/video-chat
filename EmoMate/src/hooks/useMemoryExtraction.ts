@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { getClaudeApiKey, CLAUDE_API_CONFIG } from '../constants/ai';
+import { getClaudeApiKey, getClaudeModelFor, getThinkingOff } from '../constants/ai';
 import { ExtractionResult } from '../types/memory';
 import { ChatMessage } from '../store/chatStore';
 import { useMemoryStore } from '../store/memoryStore';
@@ -13,7 +13,7 @@ function isExtractionResult(val: unknown): val is ExtractionResult {
 }
 
 // Use haiku for extraction — cheap and fast
-const EXTRACTION_MODEL = CLAUDE_API_CONFIG.models.haiku;
+const EXTRACTION_MODEL = getClaudeModelFor('memoryExtraction');
 
 const EXTRACTION_SYSTEM_PROMPT = `You extract memory information from conversations between a user and an AI companion called LanLan.
 Return ONLY valid JSON matching this exact structure. No explanation, no markdown, just JSON.`;
@@ -74,6 +74,7 @@ async function callExtractionAPI(messages: ChatMessage[]): Promise<ExtractionRes
     body: JSON.stringify({
       model: EXTRACTION_MODEL,
       max_tokens: 1024,
+      thinking: getThinkingOff(EXTRACTION_MODEL),
       system: EXTRACTION_SYSTEM_PROMPT,
       messages: [{ role: 'user', content: buildExtractionPrompt(messages) }],
     }),
@@ -83,8 +84,8 @@ async function callExtractionAPI(messages: ChatMessage[]): Promise<ExtractionRes
     throw new Error(`Extraction API error: ${response.status}`);
   }
 
-  const data = await response.json() as { content?: Array<{ text?: string }> };
-  const text = data.content?.[0]?.text;
+  const data = await response.json() as { content?: Array<{ type?: string; text?: string }> };
+  const text = data.content?.find((b) => b.type === 'text')?.text;
   if (!text) throw new Error('Empty extraction response');
 
   const parsed = JSON.parse(text) as unknown;
