@@ -6,3 +6,4 @@ export * from './visualMomentMachine';
 export * from './observationLog';
 export * from './visionPrompt';
 export * from './photoStorage';
+export * from './withTimeout';
