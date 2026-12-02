@@ -34,6 +34,15 @@ const Header: React.FC = () => {
         navigation.navigate('SceneHistory');
       },
     },
+    {
+      id: 'apiKeys',
+      label: 'API Key',
+      icon: '🔑',
+      onPress: () => {
+        setIsModalVisible(false);
+        navigation.navigate('ApiKeys', { mode: 'edit' });
+      },
+    },
   ];
 
   const handleSettingsPress = () => {
