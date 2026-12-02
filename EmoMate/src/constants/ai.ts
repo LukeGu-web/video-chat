@@ -1,4 +1,4 @@
-import Constants from 'expo-constants';
+import { getClaudeApiKey, getFishAudioApiKey } from '../capabilities/apiKeys/keyStore';
 import { AI_PERSONALITY } from './personality';
 import { getCurrentDateTime } from '../utils/timeFormat';
 import aiModelConfig from './ai-model-config.json';
@@ -50,15 +50,9 @@ export const getThinkingOff = (model: string): { type: 'disabled' | 'between_too
 export const getClaudeModelFor = (usage: ClaudeUsageKey): string =>
   CLAUDE_API_CONFIG.models[aiModelConfig.claude.usage[usage] as ClaudeModelKey];
 
-// 获取 API Key
-export const getClaudeApiKey = (): string | undefined => {
-  return Constants.expoConfig?.extra?.claudeApiKey;
-};
-
-// Get Fish Audio API Key
-export const getFishAudioApiKey = (): string | undefined => {
-  return Constants.expoConfig?.extra?.fishAudioApiKey;
-};
+// API keys are entered by the user and held by the key store (Keychain-backed).
+// Imported from the file, not the barrel: the barrel re-exports validateKeys, which imports this module.
+export { getClaudeApiKey, getFishAudioApiKey };
 
 // 基于角色设定的系统提示
 export const createPersonalitySystemPrompt = (

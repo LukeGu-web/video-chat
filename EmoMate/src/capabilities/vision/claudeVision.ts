@@ -16,6 +16,7 @@ import {
 import { compressBase64Image, formatByteSize } from './imageCompression';
 import { debugLog, debugWarn, debugError } from '../../utils/debug';
 import { getClaudeModelFor } from '../../constants/ai';
+import { reportKeyRejected } from '../apiKeys/keyRejection';
 
 /**
  * Claude API configuration
@@ -401,6 +402,7 @@ export async function analyzeSceneWithClaude(
     });
 
     // Check if response is OK
+    if (response.status === 401) reportKeyRejected('claude');
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw new Error(
@@ -663,6 +665,7 @@ export async function recognizeObjectWithClaude(
     });
 
     // Check if response is OK
+    if (response.status === 401) reportKeyRejected('claude');
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw new Error(

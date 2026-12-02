@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import Constants from 'expo-constants';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -9,7 +10,9 @@ import {
   HomeScreen,
   ChatHistoryScreen,
   SceneHistoryScreen,
+  ApiKeysScreen,
 } from './src/screens';
+import { hydrateApiKeys } from './src/capabilities/apiKeys';
 import { AmplifiedAudioPlayer } from './src/components/AmplifiedAudioPlayer';
 import { initializeTTSCache, TTSQueue } from './src/capabilities/speak'; // Phase 3: TTS 预热 + 缓存 - NEW ARCHITECTURE
 import { RootStackParamList } from './src/types/navigation';
@@ -86,6 +89,18 @@ async function warmupTTS(): Promise<void> {
 }
 
 export default function App() {
+  // Load API keys from the Keychain before the first render (sync, so no splash is needed).
+  // Development builds may pre-fill keys from .env; release builds never carry them.
+  useState(() => {
+    const extra = Constants.expoConfig?.extra;
+    hydrateApiKeys(
+      __DEV__
+        ? { claude: extra?.claudeApiKey, fish: extra?.fishAudioApiKey }
+        : undefined
+    );
+    return true;
+  });
+
   // Memory system: hydrate user profile + preferences from MMKV on app launch
   const loadFromStorage = useMemoryStore((s) => s.loadFromStorage);
   useEffect(() => {
@@ -133,6 +148,12 @@ export default function App() {
           <Stack.Screen name='Home' component={HomeScreen} />
           <Stack.Screen name='ChatHistory' component={ChatHistoryScreen} />
           <Stack.Screen name='SceneHistory' component={SceneHistoryScreen} />
+          <Stack.Screen
+            name='ApiKeys'
+            component={ApiKeysScreen}
+            // Setup cannot be dismissed; edit mode can be left with the swipe gesture
+            options={({ route }) => ({ gestureEnabled: route.params?.mode === 'edit' })}
+          />
         </Stack.Navigator>
         <StatusBar style='auto' />
       </NavigationContainer>

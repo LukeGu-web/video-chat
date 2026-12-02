@@ -1,6 +1,7 @@
 import { EmotionType, FaceData } from '../../types/emotion';
 import { CLAUDE_API_CONFIG, getClaudeApiKey, getClaudeModelFor, getThinkingOff } from '../../constants/ai';
 import { debugLog } from '../../utils/debug';
+import { reportKeyRejected } from '../apiKeys/keyRejection';
 
 export function getEmotionFromFace(face: FaceData): EmotionType {
   const {
@@ -125,6 +126,7 @@ Text: "${text}"`
       })
     });
 
+    if (response.status === 401) reportKeyRejected('claude');
     if (!response.ok) {
       throw new Error(`Claude API error: ${response.status}`);
     }

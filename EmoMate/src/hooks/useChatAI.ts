@@ -40,6 +40,7 @@ import {
 import { useChatStore, ChatMessage } from '../store/chatStore'; // Chat history persistence
 import { useUserStore } from '../store/userStore'; // User preferences and language state
 import { detectLanguage } from '../utils/languageDetection'; // Language detection
+import { reportKeyRejected } from '../capabilities/apiKeys/keyRejection'; // Key rejected (401) notification
 
 // Re-export ChatMessage for convenience
 export type { ChatMessage };
@@ -354,6 +355,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
             reject(new Error(`Response processing failed: ${error}`));
           }
         } else {
+          if (xhr.status === 401) reportKeyRejected('claude');
           reject(
             new Error(`${AI_ERROR_MESSAGES.API_CALL_FAILED}: ${xhr.status}`)
           );

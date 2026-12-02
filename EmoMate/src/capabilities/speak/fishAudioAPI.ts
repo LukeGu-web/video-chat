@@ -4,6 +4,7 @@ import { File, Paths } from 'expo-file-system';
 import { FISH_AUDIO_CONFIG, getFishAudioApiKey } from '../../constants/ai';
 import { safeDeleteFile } from '../../utils/fileSystemHelpers';
 import { TTSSynthesisOptions, TTSSynthesisResult } from '../../types/speak';
+import { reportKeyRejected } from '../apiKeys/keyRejection';
 
 /**
  * Strip action / emotion descriptions enclosed in parentheses.
@@ -172,6 +173,7 @@ async function makeFishAudioRequest(
           reject(new Error(`Failed to save audio file: ${error}`));
         }
       } else {
+        if (xhr.status === 401) reportKeyRejected('fish');
         let errorMessage = `Fish Audio API error: ${xhr.status}`;
         try {
           const errorText = new TextDecoder().decode(

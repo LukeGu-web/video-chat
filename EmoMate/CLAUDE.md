@@ -27,9 +27,11 @@ npm run ios               # expo start --ios
 npm run package:check     # expo install --check
 npx tsc --noEmit          # type check (currently clean)
 npm run build:dev         # eas build --platform ios --profile development
+npm test                  # jest (jest-expo + React Native Testing Library)
+npm run test:watch        # jest --watch
 ```
 
-No test runner and no linter are configured.
+Tests live next to the code as `*.test.ts(x)`. `expo-secure-store` is mocked by `__mocks__/expo-secure-store.ts`. No linter is configured.
 
 ## Environment
 
@@ -39,13 +41,14 @@ Copy `.env.example` to `.env` (git-ignored). Variables read by `app.config.ts`:
 - `HIYORI_VIEW_URL` — URL of the character web app (legacy name, it is the VRM character page). Local dev uses the LAN address of `../character` on port 5174.
 - `SHOW_TEST_COMPONENTS=true` — enables debug panels and logs (`src/utils/debug.ts`)
 
-Known risk: API keys are injected through `expo.extra`, so they are bundled into the app binary.
+**API keys are entered by each user in the app** (setup screen on first launch, "API Key" item in the settings menu) and stored in the iOS Keychain via `expo-secure-store` (`src/capabilities/apiKeys/`). Both the Claude and the Fish Audio key are required. `CLAUDE_API_KEY` / `FISH_AUDIO_API_KEY` in `.env` only pre-fill keys for local and `development` EAS builds (`resolveKeyExtra` in `app.config.ts`); `preview` and `production` builds never carry them.
 
 ## Source layout
 
 ```
 src/
 ├── capabilities/     # domain modules, each with an index.ts barrel
+│   ├── apiKeys/      # user-supplied API keys: Keychain store, validation, key-rejected event
 │   ├── emotion/      # text emotion analysis + emotion state
 │   ├── listen/       # speech-to-text
 │   ├── motion/       # MotionCoordinator (state machine) + motionMapper
@@ -83,7 +86,7 @@ src/
 
 - iOS builds must go through EAS (local Xcode 16.1 is too old for Expo SDK 55+). The SDK 58 upgrade is code-complete (type check, `expo-doctor` and a JS export pass) but has not been run on a device yet.
 - MotionCoordinator has not had a full manual smoke test yet.
-- No automated tests, no linter, no CI.
+- Unit tests cover pure logic only (parseVRMAction, model config, API key store/validation, key screen); no linter, no CI.
 - Hand-written keyframe presets look mechanical; VRMA clips are the preferred direction.
 - Diagrams in `docs/diagrams/` do not yet show MotionCoordinator.
 

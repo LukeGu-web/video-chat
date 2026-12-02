@@ -7,6 +7,7 @@ import {
   PermissionStatus,
 } from '../utils';
 import { WelcomeScreenNavigationProp } from '../types/navigation';
+import { hasRequiredKeys } from '../capabilities/apiKeys';
 
 interface Props {
   navigation: WelcomeScreenNavigationProp;
@@ -47,7 +48,8 @@ const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleGetStarted = () => {
     if (permissionStatus.allGranted) {
-      navigation.navigate('Home');
+      if (hasRequiredKeys()) navigation.navigate('Home');
+      else navigation.navigate('ApiKeys', { mode: 'setup' });
     } else {
       requestPermissions();
     }

@@ -185,7 +185,8 @@ video-chat/
 
 ### In Development / Planned
 
-- ⏳ Testing framework (Jest + React Native Testing Library)
+- ✅ Testing framework (jest-expo + React Native Testing Library), first tests for pure logic
+- ✅ User-supplied API keys (Keychain via expo-secure-store), owner's keys excluded from release builds
 - ⏳ Expand emotions (5 → 10+ types)
 - ⏳ Cloud sync for memory
 

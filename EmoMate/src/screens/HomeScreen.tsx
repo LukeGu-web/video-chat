@@ -16,6 +16,7 @@ import { useAIConversationFlow } from '../hooks/useAIConversationFlow'; // Step 
 import { useMemoryTriggers } from '../hooks/useMemoryTriggers';
 import { useSpeechToText } from '../capabilities/listen';
 import { useTTS } from '../capabilities/speak';
+import { subscribeKeyRejected } from '../capabilities/apiKeys';
 import {
   useSceneUnderstanding,
   useObjectRecognition,
@@ -96,6 +97,17 @@ const HomeScreen: React.FC = () => {
 
   // Toast management
   const { toastState, showError, showSuccess, dismissToast } = useToast();
+
+  // Tell the user when a provider rejects their API key (at most once per 10 seconds)
+  const lastKeyToastAtRef = useRef(0);
+  useEffect(() => {
+    return subscribeKeyRejected(() => {
+      const now = Date.now();
+      if (now - lastKeyToastAtRef.current < 10000) return;
+      lastKeyToastAtRef.current = now;
+      showError('API Key 无效或已过期,请在设置中更新');
+    });
+  }, [showError]);
 
   // Step 5.2: Visual QA - store last captured frame for scene understanding
   const lastCapturedFrameRef = useRef<string | null>(null);
@@ -266,7 +278,7 @@ const HomeScreen: React.FC = () => {
     debugLog('HomeScreen', 'Manual scene test triggered');
 
     if (!apiKey) {
-      showError('API Key 未配置，请检查 .env 文件');
+      showError('API Key 未配置，请在设置中填写');
       return;
     }
 
