@@ -72,3 +72,23 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 - **句子检测优化**：`sentenceDetector.ts` 过滤纯语气词并补全末尾标点（详见 `AI_SYSTEM.md` 第二节）
 
 如需重新启用或参考设计思路，查阅 `smartSentenceBuffer.ts` 源码注释。
+
+---
+
+## 三、不间断语音对话（半双工）
+
+正常模式下首页没有"按住说话"和"识别物品"按钮,打开首页后自动监听。设计见 `docs/superpowers/specs/2026-12-02-continuous-listening-design.md`。
+
+**回合顺序**:监听 → 识别到有效话语 → 停止监听 → 兰兰回合(思考、识别物品、小对话、回答)→ 缓冲 0.5 秒 → 恢复监听。兰兰回合内不监听,她说话时用户的声音会丢失。回合结束的条件是 `startConversation` 已返回,并且 `isLoading/isGenerating/isSpeaking` 都为 false;另有 45 秒超时兜底。
+
+**有效话语过滤**(`capabilities/listen/speechFilter.ts`):去掉标点后为空、只有语气词、或不足 2 个有实义的字(英文 2 个词)都不发送。兰兰说完 8 秒内,"好""嗯""对""是的"等短回应例外。词表和时间常量在 `listeningConfig.ts`。
+
+**自动续听**:STT 会话结束但没有有效话语时,按 0.5s、1s、2s、4s、8s、10s(上限)退避后重启;一次有效话语后重置。权限被拒等致命错误不重试,直到状态变化。
+
+**停止监听的情形**:静音、App 进后台、首页失焦。静音开关在设置菜单里,状态持久化在 `listeningStore`,静音时首页左上显示 🔇。
+
+**停止按钮**:兰兰说话时首页出现"停止"浮层,调用 `stopSpeaking()`。
+
+**debug 模式**(`SHOW_TEST_COMPONENTS=true`):保留原来的两个按钮和按住说话,不启用自动续听。
+
+**代码结构**:`listeningMachine.ts` 是纯 reducer(可单测),`useContinuousListening.ts` 负责执行副作用,`useSpeechToText` 通过 `lastSession` 暴露每次会话结束。

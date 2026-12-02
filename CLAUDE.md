@@ -157,6 +157,12 @@ video-chat/
 - **Phase 3**: Conversation summarization + user feedback + performance monitoring
 - **Key file**: `ragPipeline.ts`
 
+#### Continuous Listening (capabilities/listen/)
+
+- Normal mode: hands-free, half-duplex listening with a meaningful-speech filter; mic mute switch in settings
+- Debug mode (`SHOW_TEST_COMPONENTS=true`): original manual voice and object-recognition buttons
+- **Key files**: `listeningMachine.ts`, `speechFilter.ts`, `useContinuousListening.ts`
+
 #### Proactive Conversation System
 
 - 3-stage silence detection: 1min / 2min / 3min
