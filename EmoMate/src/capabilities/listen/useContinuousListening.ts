@@ -24,7 +24,7 @@ export interface UseContinuousListeningParams {
   startListening: () => void;
   stopListening: () => void;
   clearTranscript: () => void;
-  startConversation: (text: string) => Promise<void>;
+  startConversation: (text: string, meta?: { startedAt?: number }) => Promise<void>;
 }
 
 /**
@@ -84,7 +84,7 @@ export function useContinuousListening(
         }
         case 'sendUtterance':
           p.clearTranscript();
-          p.startConversation(effect.text)
+          p.startConversation(effect.text, { startedAt: effect.startedAt ?? undefined })
             .catch((err) => {
               console.warn('[ContinuousListening] startConversation failed:', err);
             })
@@ -132,7 +132,7 @@ export function useContinuousListening(
   }, [busy, dispatch]);
 
   useEffect(() => {
-    dispatch({ type: 'TRANSCRIPT_UPDATED', transcript });
+    dispatch({ type: 'TRANSCRIPT_UPDATED', transcript, now: Date.now() });
   }, [transcript, dispatch]);
 
   useEffect(() => {
