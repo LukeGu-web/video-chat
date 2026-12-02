@@ -11,7 +11,7 @@ The renderer is **three.js + @pixiv/three-vrm via @react-three/fiber**. (Earlier
 ## Stack (verify against `package.json`)
 
 - Remix 2.16 + Vite 6, React 18, TypeScript
-- three 0.183, @react-three/fiber 8, @react-three/drei 9
+- three 0.187, @react-three/fiber 8, @react-three/drei 9
 - @pixiv/three-vrm and @pixiv/three-vrm-animation (VRMA clips)
 - Tailwind CSS
 - Vercel preset (`vercel.json`, `@vercel/remix`)
