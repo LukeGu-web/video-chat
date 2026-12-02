@@ -23,6 +23,13 @@ export default defineConfig({
     }),
     tsconfigPaths(),
   ],
+  ssr: {
+    // three >= 0.187 ships a CJS entry that require()s an ES module, which the
+    // Vercel Node runtime cannot load. Bundle three and its consumers into the
+    // SSR output so nothing resolves three.cjs at runtime.
+    // zustand is bundled too so @react-three/fiber (v8) resolves its own nested copy.
+    noExternal: [/^three($|\/)/, /^@react-three\//, /^@pixiv\/three-vrm/, /^zustand($|\/)/],
+  },
   server: {
     host: '0.0.0.0',
     port: 5174,
