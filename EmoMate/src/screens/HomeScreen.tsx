@@ -14,7 +14,7 @@ import {
 } from '../hooks/';
 import { useAIConversationFlow } from '../hooks/useAIConversationFlow'; // Step 2.3: AI conversation flow hook
 import { useMemoryTriggers } from '../hooks/useMemoryTriggers';
-import { useSpeechToText } from '../capabilities/listen';
+import { useSpeechToText, useContinuousListening } from '../capabilities/listen';
 import { useTTS } from '../capabilities/speak';
 import { subscribeKeyRejected } from '../capabilities/apiKeys';
 import {
@@ -30,10 +30,12 @@ import {
   EmotionAwareCharacter,
   FunctionMonitor,
   ObjectRecognitionButton,
+  StopSpeakingOverlay,
+  MicMutedIndicator,
 } from '../components';
 import { EmotionDetector } from '../components/vision';
-import { debugLog, debugWarn, debugError } from '../utils/debug';
-import { useEmotionStore } from '../store';
+import { debugLog, debugWarn, debugError, isDebugMode } from '../utils/debug';
+import { useEmotionStore, useListeningStore } from '../store';
 import {
   createRecognitionPrompt,
   isConfidenceAcceptable,
@@ -41,7 +43,7 @@ import {
 
 const EMOTION_DETECTOR_CONFIG = {
   detectionInterval: 30000,
-  frameCaptureInterval: 5000, // 5 seconds - faster initial capture for scene understanding
+  frameCaptureInterval: 30000, // 30 seconds; object questions take a fresh photo themselves
 } as const;
 
 // HomeScreen内容组件
@@ -49,6 +51,9 @@ const HomeScreen: React.FC = () => {
   const isFocused = useIsFocused(); // Monitor screen focus state
   const setFacialEmotion = useEmotionStore((state) => state.setFacialEmotion);
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const isMicMuted = useListeningStore((state) => state.isMicMuted);
+  // Debug mode keeps the manual buttons; normal mode listens continuously
+  const debug = isDebugMode();
 
   // Background scene management (consolidates 3 useEffects)
   const {
@@ -69,6 +74,7 @@ const HomeScreen: React.FC = () => {
     stopListening,
     clearTranscript,
     isSupported,
+    lastSession,
   } = useSpeechToText();
 
   const {
@@ -150,12 +156,16 @@ const HomeScreen: React.FC = () => {
   useSceneUnderstandingMonitor(sceneUnderstanding);
 
   // Handle errors (including background errors)
+  // In continuous mode sessions end with harmless errors (e.g. no-speech) all the time;
+  // only surface speech errors that retrying cannot fix
+  const speechError =
+    debug || lastSession?.fatalError || !isSupported ? error : null;
   useEffect(() => {
-    if (error || aiError || backgroundError) {
-      const message = error || aiError || backgroundError?.message || '';
+    if (speechError || aiError || backgroundError) {
+      const message = speechError || aiError || backgroundError?.message || '';
       showError(message);
     }
-  }, [error, aiError, backgroundError]);
+  }, [speechError, aiError, backgroundError]);
 
   // Sync useChatAI states to useAIStatus (multi-dimensional state model)
   // Use batch update to prevent race conditions and unnecessary re-renders
@@ -331,12 +341,28 @@ const HomeScreen: React.FC = () => {
     setThinking,
   });
 
-  // Voice conversation management (consolidates 2 useEffects)
+  // Voice conversation management for the manual (debug) buttons
   useVoiceConversationManager({
     isListening,
     transcript,
     startConversation,
     clearTranscript,
+    enabled: debug,
+  });
+
+  // Continuous half-duplex listening for normal mode
+  useContinuousListening({
+    // Wait for the async support check; starting earlier fails with "not supported"
+    enabled: !debug && isSupported,
+    isMuted: isMicMuted,
+    isFocused,
+    busy: isAILoading || isGenerating || isSpeaking,
+    transcript,
+    lastSession,
+    startListening,
+    stopListening,
+    clearTranscript,
+    startConversation,
   });
 
   // Show loading indicator while background is loading
@@ -386,28 +412,36 @@ const HomeScreen: React.FC = () => {
           </View>
         </View>
 
-        {/* Control Buttons Container - Unified layout for Voice and Object Recognition */}
-        <View className='absolute left-0 right-0 flex-row justify-between px-8 bottom-8'>
-          {/* Object Recognition Button - Left side */}
-          <ObjectRecognitionButton
-            onRecognize={handleRecognizeObject}
-            isRecognizing={isRecognizing}
-            disabled={objectRecognition.isLoading}
-          />
+        {debug ? (
+          /* Debug mode: manual buttons, unified layout for Voice and Object Recognition */
+          <View className='absolute left-0 right-0 flex-row justify-between px-8 bottom-8'>
+            {/* Object Recognition Button - Left side */}
+            <ObjectRecognitionButton
+              onRecognize={handleRecognizeObject}
+              isRecognizing={isRecognizing}
+              disabled={objectRecognition.isLoading}
+            />
 
-          {/* Voice Control - Right side */}
-          <VoiceControl
-            isListening={isListening}
-            isSupported={isSupported}
-            isAILoading={isAILoading}
-            isSpeaking={isSpeaking}
-            isGenerating={isGenerating}
-            error={error}
-            onStartListening={startListening}
-            onStopListening={stopListening}
-            onStopSpeaking={stopSpeaking}
-          />
-        </View>
+            {/* Voice Control - Right side */}
+            <VoiceControl
+              isListening={isListening}
+              isSupported={isSupported}
+              isAILoading={isAILoading}
+              isSpeaking={isSpeaking}
+              isGenerating={isGenerating}
+              error={error}
+              onStartListening={startListening}
+              onStopListening={stopListening}
+              onStopSpeaking={stopSpeaking}
+            />
+          </View>
+        ) : (
+          <>
+            {/* Normal mode: stop chip only while the character speaks */}
+            <StopSpeakingOverlay visible={isSpeaking} onStop={stopSpeaking} />
+            <MicMutedIndicator visible={isMicMuted} />
+          </>
+        )}
 
         {/* Facial Emotion Detection - Only active when screen is focused */}
         <EmotionDetector

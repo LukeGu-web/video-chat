@@ -7,3 +7,4 @@ export { useSceneStore } from './sceneStore';
 export { useObjectRecognitionStore } from './objectRecognitionStore';
 export { useBackgroundStore } from './backgroundStore';
 export { useMemoryStore } from './memoryStore';
+export { useListeningStore } from './listeningStore';

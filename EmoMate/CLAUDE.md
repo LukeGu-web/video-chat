@@ -72,6 +72,7 @@ src/
 - **Avatar control:** `CharacterWebView` sends `VRMCommand`s (see `types/vrm.ts`) to the WebView. `MotionCoordinator` decides which expression/preset/VRMA clip to play based on TTS, thinking and camera-emotion state. The AI requests motions with `<action>{"emotion":"laugh"}` or a VRMA clip name, parsed by `utils/parseVRMAction.ts`. Details: `docs/VRMA_ANIMATION_GUIDE.md`, `../character/CLAUDE.md`.
 - **Emotion:** MLKit facial emotion + text analysis (Plutchik 8 emotions; text takes priority). Details: `docs/EMOTION_VISION.md`.
 - **Vision:** Claude Vision scene understanding and object recognition, with persistent scene history.
+- **Continuous listening:** in normal mode the home screen listens automatically (half-duplex: no listening during the AI's turn). Pure state machine `capabilities/listen/listeningMachine.ts` + `speechFilter.ts`, wired by `useContinuousListening`. Mic mute switch lives in the settings menu (`listeningStore`). Debug mode (`SHOW_TEST_COMPONENTS`) keeps the manual buttons. Details: `docs/OTHER_FEATURES.md`.
 - **Proactive talk:** 1/2/3 minute silence stages, falling back to memory-based topic seeds. It only works while the app is in the foreground.
 - **Language:** auto-detected zh/en (`utils/languageDetection.ts`).
 

@@ -58,7 +58,7 @@
 
 | 文档 | 内容 |
 |------|------|
-| [OTHER_FEATURES.md](./OTHER_FEATURES.md) | 中英文自动检测与切换、SmartSentenceBuffer（已禁用存档）|
+| [OTHER_FEATURES.md](./OTHER_FEATURES.md) | 中英文自动检测与切换、不间断语音对话（半双工）、SmartSentenceBuffer（已禁用存档）|
 
 ---
 

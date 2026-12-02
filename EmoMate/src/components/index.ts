@@ -15,3 +15,5 @@ export {
 } from './ConversationStateIndicator';
 export { default as FunctionMonitor } from './FunctionMonitor';
 export { ObjectRecognitionButton } from './ObjectRecognitionButton';
+export { StopSpeakingOverlay } from './StopSpeakingOverlay';
+export { MicMutedIndicator } from './MicMutedIndicator';

@@ -12,6 +12,8 @@ interface VoiceConversationManagerParams {
   startConversation: (text: string) => void;
   /** Function to clear transcript */
   clearTranscript: () => void;
+  /** When false the manager does nothing (continuous listening sends utterances instead). Default true. */
+  enabled?: boolean;
 }
 
 /**
@@ -24,17 +26,20 @@ export const useVoiceConversationManager = ({
   transcript,
   startConversation,
   clearTranscript,
+  enabled = true,
 }: VoiceConversationManagerParams) => {
   // Track previous transcript to prevent unnecessary conversation starts
   const prevTranscriptRef = useRef<string>('');
 
   // Listen for voice recognition completion and start conversation
   useEffect(() => {
+    if (!enabled) return;
+
     // Only trigger on real state transitions (avoid re-execution due to function reference changes)
     if (!isListening && transcript && transcript !== prevTranscriptRef.current) {
       prevTranscriptRef.current = transcript;
       startConversation(transcript);
       clearTranscript();
     }
-  }, [isListening, transcript, startConversation, clearTranscript]);
+  }, [enabled, isListening, transcript, startConversation, clearTranscript]);
 };
