@@ -134,12 +134,19 @@ vision-camera 5 没有 Expo config 插件，相机和麦克风权限说明直接
 | 举到镜头前 (`occlusion`) | 人脸连续出现 3 秒以上后消失超过 1 秒（前置摄像头） |
 | 后置画面 (`back-camera-utterance`) | 正在用后置摄像头时用户说话，说完立刻拍 |
 | 你让我看 (`keyword`) | 前置摄像头时用户问“这是什么”“我手里拿的是啥”“你看得到吗”等（`objectPhrases.ts`：固定短语 + 句式匹配） |
+| 她想看看 (`asked`) | 前置摄像头、这一回合没带照片时，她判断回答需要看画面，自己调用 `look_at_camera` 工具（见下文） |
 
 两次视觉时刻之间至少间隔 5 秒。常量都在 `capabilities/vision/moments/momentsConfig.ts`。
 
 ### 照片怎样进入对话
 
 视觉时刻本身不会让兰兰开口。用户说完话后，`takeForUtterance` 找说话开始前 3 秒到说完之间最新的、还没用过的照片，附在这一回合的最后一条用户消息里（Claude 图片内容块）。只有这一回合带图，历史消息只保留文字。等第一句回复时播放简短的“小对话”填空。
+
+### look 工具（她自己决定要不要看）
+
+设计见 `docs/superpowers/specs/2026-12-03-look-tool-design.md`。用户说话触发的每个请求都带同一份 `look_at_camera` 工具定义，只切换 `tool_choice`：前置摄像头、相机在运行、这一回合没带照片时为 `auto`，否则为 `none`。工具定义保持不变是为了不打掉提示词缓存（增删工具会让整个缓存失效，改 `tool_choice` 不影响系统提示的缓存）。
+
+她调用工具时，一次回答跨两次流式请求：调用前的话（如“我看看~”，没有句末标点也会念出来）先进 TTS；App 以 `asked` 拍照（超时 3 秒），照片放进 `tool_result` 发第二次请求（`tool_choice: none`，一回合最多看一次）。调用前没说话时播放填空小对话。拍照失败时 `tool_result` 标 `is_error`，她会说没看清。聊天记录只存说出来的文字。Metro 日志里工具回合打印 `[VisionTiming] look …ms, photo ready …ms, first answer …ms`。
 
 回复里可以带隐藏标签：`<observation>` 写下她看到了什么，`<mentioned>o1,o3</mentioned>` 标出提到了哪些过去的观察。标签和 `<action>` 一样从字幕和语音里剥掉（`utils/parseVRMAction.ts`）。
 
@@ -162,6 +169,8 @@ vision-camera 5 没有 Expo config 插件，相机和麦克风权限说明直接
 | `capabilities/vision/moments/pickMoment.ts` | 话语与照片的匹配、补拍判断 |
 | `capabilities/vision/moments/observationLog.ts` | 会话、编号、提示词格式、过期判断 |
 | `capabilities/vision/moments/visionPrompt.ts` | 带图回合和观察记录的系统提示文案 |
+| `capabilities/vision/moments/lookTool.ts` | look 工具定义、何时允许调用、第二次请求的消息 |
+| `capabilities/vision/moments/streamOutcome.ts` | 从整段 SSE 响应解析停止原因和工具调用 |
 | `capabilities/vision/moments/photoStorage.ts` | 照片缩放、保存、读取、删除 |
 | `capabilities/vision/moments/backgroundObservation.ts` | 后台一句话观察 |
 | `store/observationStore.ts` | 观察记录持久化 |

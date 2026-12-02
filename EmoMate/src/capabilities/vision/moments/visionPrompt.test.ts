@@ -32,4 +32,16 @@ describe('buildVisionContext', () => {
   it('returns undefined when there is nothing to say', () => {
     expect(buildVisionContext({ hasImage: false, observationsText: '' })).toBeUndefined();
   });
+  it('adds the look instructions only when the tool is offered', () => {
+    const offered = buildVisionContext({ hasImage: false, observationsText: '', lookOffered: true })!;
+    expect(offered).toContain('look_at_camera');
+    expect(offered).toContain('普通聊天不要调用');
+    expect(buildVisionContext({ hasImage: false, observationsText: '', lookOffered: false })).toBeUndefined();
+  });
+
+  it('points to the look tool instead of "say you did not see" when the tool is offered', () => {
+    const text = buildVisionContext({ hasImage: false, observationsText: '[o1] 14:02 一个蓝色马克杯(还没提过)', lookOffered: true })!;
+    expect(text).toContain('这一回合没有新的照片');
+    expect(text).not.toContain('就说你这次没看清');
+  });
 });

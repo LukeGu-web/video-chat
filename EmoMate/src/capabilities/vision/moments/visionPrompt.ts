@@ -3,12 +3,17 @@
  * Copy is fixed by the visual moments plan.
  */
 
-const IMAGE_RULES = `# 你现在看到的画面
+export const IMAGE_RULES = `# 你现在看到的画面
 用户这句话附带了一张摄像头照片。像视频聊天时朋友瞄了一眼那样接话:挑一个具体的细节说,或者顺着问一句。不要念参数、价格、型号或置信度。看不清就直说。如果画面只是墙、天花板或和话题无关,可以不提。
 回复的最后另起一行写 <observation>用第二人称一句话写下你看到了什么,20字以内</observation>,这一行不会被读出来。`;
 
 // Without this the model may describe an old observation as if it were the current view
 const NO_IMAGE_NOTE = `这一回合没有新的照片。不要把上面看到过的东西当成现在的画面;如果用户让你看现在的东西,就说你这次没看清,请对方再给你看一下。`;
+
+// When the look tool is offered, the model should look instead of saying it did not see
+const NO_IMAGE_NOTE_WITH_LOOK = `这一回合没有新的照片。不要把上面看到过的东西当成现在的画面;如果需要看现在的画面,就调用 look_at_camera 看一眼。`;
+
+const LOOK_RULES = `你可以调用 look_at_camera 看一眼用户摄像头现在的画面。只有当回答这句话需要看到用户正在给你看的东西时才调用(比如用户问"好看吗""这个怎么样",而你们在聊他手里或身上的东西)。普通聊天不要调用。调用前可以先自然地说一句,比如"我看看~"。`;
 
 function observationRules(observationsText: string): string {
   return `# 这次聊天里你看到过的
@@ -20,12 +25,15 @@ ${observationsText}
 export function buildVisionContext(args: {
   hasImage: boolean;
   observationsText: string;
+  /** look_at_camera may be called this turn (tool_choice auto) */
+  lookOffered?: boolean;
 }): string | undefined {
   const parts: string[] = [];
   if (args.observationsText) {
     parts.push(observationRules(args.observationsText));
-    if (!args.hasImage) parts.push(NO_IMAGE_NOTE);
+    if (!args.hasImage) parts.push(args.lookOffered ? NO_IMAGE_NOTE_WITH_LOOK : NO_IMAGE_NOTE);
   }
   if (args.hasImage) parts.push(IMAGE_RULES);
+  if (args.lookOffered) parts.push(LOOK_RULES);
   return parts.length > 0 ? parts.join('\n\n') : undefined;
 }

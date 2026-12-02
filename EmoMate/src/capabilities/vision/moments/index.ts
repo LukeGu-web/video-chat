@@ -10,3 +10,5 @@ export * from './withTimeout';
 export * from './backgroundObservation';
 export * from './useVisualMoments';
 export * from './legacyCleanup';
+export * from './streamOutcome';
+export * from './lookTool';

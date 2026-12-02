@@ -45,6 +45,13 @@ import { useChatStore, ChatMessage } from '../store/chatStore'; // Chat history 
 import { useUserStore } from '../store/userStore'; // User preferences and language state
 import { detectLanguage } from '../utils/languageDetection'; // Language detection
 import { reportKeyRejected } from '../capabilities/apiKeys/keyRejection'; // Key rejected (401) notification
+import {
+  LOOK_TOOL,
+  buildLookFollowUpMessages,
+  parseStreamOutcome,
+  type ApiMessage,
+  type AttachedMoment,
+} from '../capabilities/vision/moments';
 
 // Re-export ChatMessage for convenience
 export type { ChatMessage };
@@ -62,8 +69,22 @@ export interface ChatAIConfig {
   image?: { base64: string };
   /** Photo rules and session observations for the system prompt */
   visionContext?: string;
-  /** Called once when the first sentence of the reply is ready (e.g. to stop filler speech) */
+  /**
+   * Called when the first sentence of each streaming request is ready (e.g. to stop
+   * filler speech). A reply that uses the look tool spans two requests, so this may
+   * fire twice; callers must treat it idempotently.
+   */
   onFirstSentence?: () => void;
+  /**
+   * look_at_camera tool. Present = the tool definition is sent (keeps the cache prefix
+   * stable); offer decides tool_choice auto/none for the first request.
+   */
+  look?: {
+    offer: boolean;
+    capture: () => Promise<AttachedMoment | null>;
+    /** hadPreText: the reply already spoke something before calling the tool */
+    onLookStart?: (hadPreText: boolean) => void;
+  };
 }
 
 /** What a finished reply produced, including the hidden observation bookkeeping */
@@ -71,6 +92,8 @@ export interface SendMessageResult {
   replyText: string;
   observation: string | null;
   mentionedLabels: string[];
+  /** Moment captured by the look tool this turn, if any */
+  lookedMomentId: string | null;
 }
 
 export interface UseChatAIReturn {
@@ -181,7 +204,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       | 'detailed'
       | 'storytelling' = 'normal',
     onSentence: (sentence: string, options?: TTSSynthesisOptions) => void
-  ): Promise<{ text: string; hidden: HiddenTags }> => {
+  ): Promise<{ text: string; hidden: HiddenTags; lookedMomentId: string | null }> => {
     // Get current language from user store
     const currentLanguage = useUserStore.getState().currentLanguage;
 
@@ -199,195 +222,225 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     );
 
     const hasVision = !!config.image || !!config.visionContext;
+    const look = config.look;
 
-    const requestBody = {
+    // Only the current turn carries the photo; history stays text
+    const firstMessages = (
+      config.image
+        ? attachImageToLastUserMessage(apiConfig.contextMessages, config.image.base64)
+        : apiConfig.contextMessages
+    ) as ApiMessage[];
+
+    const baseBody = {
       model: apiConfig.model,
-      max_tokens:
-        apiConfig.lengthConfig.maxTokens + (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0),
       thinking: getThinkingOff(apiConfig.model),
       system: apiConfig.systemMessage, // Can be string or array of CacheableSystemBlock
-      // Only the current turn carries the photo; history stays text
-      messages: config.image
-        ? attachImageToLastUserMessage(apiConfig.contextMessages, config.image.base64)
-        : apiConfig.contextMessages,
       stop_sequences: ['用户:', 'User:', '---'],
       stream: true, // Enable streaming
+      // The tool definition rides on every user turn so the cache prefix stays stable;
+      // only tool_choice changes between turns
+      ...(look ? { tools: [LOOK_TOOL] } : {}),
     };
 
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', CLAUDE_API_CONFIG.baseURL, true);
-      xhr.responseType = 'text'; // Important for streaming
+    const requestBody = {
+      ...baseBody,
+      max_tokens:
+        apiConfig.lengthConfig.maxTokens + (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0),
+      messages: firstMessages,
+      ...(look ? { tool_choice: { type: look.offer ? 'auto' : 'none' } } : {}),
+    };
 
-      // Set headers
-      xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.setRequestHeader('x-api-key', apiConfig.apiKey);
-      xhr.setRequestHeader('anthropic-version', CLAUDE_API_CONFIG.version);
+    // Sentence state shared by both requests of one reply
+    let fullText = '';
+    let partialSentence = '';
+    let rawBuffer = ''; // accumulates raw text to handle cross-chunk <action> blocks
+    let allRaw = ''; // the whole raw reply (both requests), for the hidden observation tags
+    let prevCleanCommitted = 0; // tracks cleanText length from previous iteration
+    let pendingHint: string | null = null; // attached to the next enqueued sentence
+    let sentInRequest = 0; // sentences emitted by the current request
+    const sentenceEndings = ['。', '！', '？', '~', '…', '呢', '哦', '啊', '呀'];
 
-      // Phase 1: Enable Prompt Caching (if cache is enabled)
-      if (apiConfig.enableCache) {
-        xhr.setRequestHeader('anthropic-beta', 'prompt-caching-2024-07-31');
-        console.log('[ChatAI] ✅ Prompt Caching enabled');
+    const emitSentence = (sentence: string, options?: TTSSynthesisOptions) => {
+      // onFirstSentence fires once per streaming request (callers treat it idempotently)
+      if (sentInRequest === 0) config.onFirstSentence?.();
+      sentInRequest++;
+      onSentence(sentence, options);
+    };
+
+    const feedText = (text: string) => {
+      prevCleanCommitted = 0;
+      rawBuffer += text;
+      allRaw += text;
+
+      // Strip complete <action> blocks; dispatch last found action
+      const { intent, cleanText, hasPartialTag } = parseVRMAction(rawBuffer);
+      if (intent?.type === 'emotion') {
+        const STORE_EMOTION_MAP: Record<string, string> = { laugh: 'joy', sad: 'sadness' };
+        const storeEmotion = STORE_EMOTION_MAP[intent.emotion] ?? intent.emotion;
+        useEmotionStore.getState().setTextEmotion(storeEmotion as EmotionType);
+        motionCoordinator.onAIAction(intent.emotion);
+        pendingHint = intent.emotion;
+        debugLog('ChatAI', 'AI action dispatched', intent);
+      } else if (intent?.type === 'motion') {
+        motionCoordinator.onAIMotion(intent.motion);
+        debugLog('ChatAI', 'AI motion dispatched', intent);
       }
 
-      let fullText = '';
-      let processedLength = 0;
+      // Keep only unprocessed raw text in rawBuffer
+      rawBuffer = hasPartialTag ? rawBuffer.slice(findPartialTagStart(rawBuffer)) : '';
 
-      // Phase 3: DISABLED - SmartSentenceBuffer temporary disabled
-      // Reason: Causes incomplete sentences that change original meaning
-      // Solution: Using improved AI prompts to reduce verbosity instead
-      // const smartBuffer = new SmartSentenceBuffer({
-      //   conversationType,
-      //   debug: true,
-      // });
+      // Feed clean text into sentence buffer
+      // cleanText is relative to current rawBuffer — use prevCleanCommitted to compute delta
+      const newChars = cleanText.slice(prevCleanCommitted);
+      prevCleanCommitted = hasPartialTag ? cleanText.length : 0;
+      partialSentence += newChars;
 
-      // Simple sentence buffer for direct streaming (no filtering)
-      let partialSentence = '';
-      let rawBuffer = ''; // accumulates raw text to handle cross-chunk <action> blocks
-      let allRaw = ''; // the whole raw reply, for the hidden observation tags
-      let prevCleanCommitted = 0; // tracks cleanText length from previous iteration
-      let pendingHint: string | null = null; // attached to the next enqueued sentence
-      const sentenceEndings = ['。', '！', '？', '~', '…', '呢', '哦', '啊', '呀'];
+      // Extract complete sentences
+      let currentSentence = '';
+      for (let i = 0; i < partialSentence.length; i++) {
+        const char = partialSentence[i];
+        currentSentence += char;
 
-      // Track processed lines to avoid duplicates
-      const processedLines = new Set<string>();
+        if (sentenceEndings.includes(char)) {
+          const sentence = stripActionDescriptions(currentSentence.trim());
+          if (sentence) {
+            const LAUGH_PATTERN = /^[哈嘿呵hH]+[哈嘿呵!！~～\s]*$/;
+            const hint = pendingHint ?? (LAUGH_PATTERN.test(sentence) ? 'laugh' : undefined);
+            pendingHint = null; // consume after first sentence
 
-      // Handle streaming progress
-      xhr.onprogress = () => {
-        const responseText = xhr.responseText;
+            debugLog('ChatAI', 'Playing complete sentence (unfiltered)', { sentence });
+            emitSentence(sentence, hint ? { animationHint: hint } : undefined);
+            // Only accumulate sentences with real linguistic content
+            if (hasMeaningfulContent(sentence)) {
+              fullText += sentence;
+            }
+          }
+          currentSentence = '';
+        }
+      }
 
-        // Only process new content
-        if (responseText.length > processedLength) {
+      partialSentence = currentSentence;
+    };
+
+    // Speak whatever is left, even without a sentence-ending mark
+    const flushPartial = () => {
+      rawBuffer = '';
+      prevCleanCommitted = 0;
+      if (partialSentence.trim()) {
+        const { cleanText: cleanFinal } = parseVRMAction(partialSentence.trim());
+        const finalSentence = stripActionDescriptions(cleanFinal);
+        if (finalSentence) {
+          debugLog('ChatAI', 'Playing final sentence (unfiltered)', { finalSentence });
+          emitSentence(finalSentence);
+          fullText += finalSentence;
+        }
+      }
+      partialSentence = '';
+    };
+
+    // One streaming XHR; resolves with the whole responseText
+    const streamRequest = (body: object): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', CLAUDE_API_CONFIG.baseURL, true);
+        xhr.responseType = 'text'; // Important for streaming
+
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.setRequestHeader('x-api-key', apiConfig.apiKey);
+        xhr.setRequestHeader('anthropic-version', CLAUDE_API_CONFIG.version);
+
+        // Phase 1: Enable Prompt Caching (if cache is enabled)
+        if (apiConfig.enableCache) {
+          xhr.setRequestHeader('anthropic-beta', 'prompt-caching-2024-07-31');
+          console.log('[ChatAI] ✅ Prompt Caching enabled');
+        }
+
+        let processedLength = 0;
+        // Track processed lines to avoid duplicates (per request)
+        const processedLines = new Set<string>();
+
+        xhr.onprogress = () => {
+          const responseText = xhr.responseText;
+          if (responseText.length <= processedLength) return;
           const newContent = responseText.slice(processedLength);
           processedLength = responseText.length;
 
-          // Process SSE lines
-          const lines = newContent.split('\n');
-
-          for (const line of lines) {
+          for (const line of newContent.split('\n')) {
             if (line.trim() === '' || processedLines.has(line)) continue;
             processedLines.add(line);
-
-            // Parse SSE chunk
             const text = parseSSEChunk(line);
-            if (text) {
-              prevCleanCommitted = 0;
-              rawBuffer += text;
-              allRaw += text;
-
-              // Strip complete <action> blocks; dispatch last found action
-              const { intent, cleanText, hasPartialTag } = parseVRMAction(rawBuffer);
-              if (intent?.type === 'emotion') {
-                const STORE_EMOTION_MAP: Record<string, string> = { laugh: 'joy', sad: 'sadness' };
-                const storeEmotion = STORE_EMOTION_MAP[intent.emotion] ?? intent.emotion;
-                useEmotionStore.getState().setTextEmotion(storeEmotion as EmotionType);
-                motionCoordinator.onAIAction(intent.emotion);
-                pendingHint = intent.emotion;
-                debugLog('ChatAI', 'AI action dispatched', intent);
-              } else if (intent?.type === 'motion') {
-                motionCoordinator.onAIMotion(intent.motion);
-                debugLog('ChatAI', 'AI motion dispatched', intent);
-              }
-
-              // Keep only unprocessed raw text in rawBuffer
-              rawBuffer = hasPartialTag
-                ? rawBuffer.slice(findPartialTagStart(rawBuffer))
-                : '';
-
-              // Feed clean text into sentence buffer
-              // cleanText is relative to current rawBuffer — use prevCleanCommitted to compute delta
-              const newChars = cleanText.slice(prevCleanCommitted);
-              prevCleanCommitted = hasPartialTag ? cleanText.length : 0;
-              partialSentence += newChars;
-
-              // Extract complete sentences
-              let currentSentence = '';
-              for (let i = 0; i < partialSentence.length; i++) {
-                const char = partialSentence[i];
-                currentSentence += char;
-
-                if (sentenceEndings.includes(char)) {
-                  const sentence = stripActionDescriptions(currentSentence.trim());
-                  if (sentence) {
-                    const LAUGH_PATTERN = /^[哈嘿呵hH]+[哈嘿呵!！~～\s]*$/;
-                    const hint = pendingHint ?? (LAUGH_PATTERN.test(sentence) ? 'laugh' : undefined);
-                    pendingHint = null; // consume after first sentence
-
-                    debugLog('ChatAI', 'Playing complete sentence (unfiltered)', {
-                      sentence,
-                    });
-                    onSentence(sentence, hint ? { animationHint: hint } : undefined);
-                    // Only accumulate sentences with real linguistic content
-                    if (hasMeaningfulContent(sentence)) {
-                      fullText += sentence;
-                    }
-                  }
-                  currentSentence = '';
-                }
-              }
-
-              partialSentence = currentSentence;
-            }
+            if (text) feedText(text);
           }
-        }
-      };
+        };
 
-      // Handle completion
-      xhr.onload = () => {
-        if (xhr.status === 200) {
-          try {
-            // DISABLED: SmartBuffer flush
-            // Now flush remaining partial sentence directly without filtering
-            rawBuffer = '';
-            if (partialSentence.trim()) {
-              const { cleanText: cleanFinal } = parseVRMAction(partialSentence.trim());
-              const finalSentence = stripActionDescriptions(cleanFinal);
-              if (finalSentence) {
-                debugLog('ChatAI', 'Playing final sentence (unfiltered)', {
-                  finalSentence,
-                });
-                onSentence(finalSentence);
-                fullText += finalSentence;
-              }
-            }
-
+        xhr.onload = () => {
+          if (xhr.status === 200) {
             // Phase 2: Track cache usage from API response
             if (apiConfig.enableCache) {
               const cacheUsage = parseCacheUsageFromSSE(xhr.responseText);
               if (cacheUsage) {
                 trackCacheUsage(cacheUsage);
               } else {
-                console.warn(
-                  '[ChatAI] ⚠️ Could not parse cache usage from response'
-                );
+                console.warn('[ChatAI] ⚠️ Could not parse cache usage from response');
               }
             }
-
-            // Validate and optimize final response (Layer 3 safety check)
-            const optimizedResponse = validateAndOptimizeResponse(
-              fullText,
-              conversationType
-            );
-            resolve({ text: optimizedResponse, hidden: parseHiddenTags(allRaw) });
-          } catch (error) {
-            reject(new Error(`Response processing failed: ${error}`));
+            resolve(xhr.responseText);
+          } else {
+            if (xhr.status === 401) reportKeyRejected('claude');
+            reject(new Error(`${AI_ERROR_MESSAGES.API_CALL_FAILED}: ${xhr.status}`));
           }
-        } else {
-          if (xhr.status === 401) reportKeyRejected('claude');
-          reject(
-            new Error(`${AI_ERROR_MESSAGES.API_CALL_FAILED}: ${xhr.status}`)
-          );
-        }
-      };
+        };
 
-      // Handle errors
-      xhr.onerror = () => {
-        reject(new Error('Network request failed'));
-      };
+        xhr.onerror = () => {
+          reject(new Error('Network request failed'));
+        };
 
-      // Send request
-      xhr.send(JSON.stringify(requestBody));
-    });
+        xhr.send(JSON.stringify(body));
+      });
+
+    // First request
+    const firstResponse = await streamRequest(requestBody);
+    const firstRaw = allRaw;
+    const outcome = parseStreamOutcome(firstResponse);
+    // Speak the text before the tool call (e.g. "我看看") even without an ending mark
+    flushPartial();
+
+    let lookedMomentId: string | null = null;
+    if (
+      look?.offer &&
+      outcome.stopReason === 'tool_use' &&
+      outcome.toolUse?.name === LOOK_TOOL.name
+    ) {
+      const hadPreText = sentInRequest > 0;
+      look.onLookStart?.(hadPreText);
+
+      let moment: AttachedMoment | null = null;
+      try {
+        moment = await look.capture();
+      } catch (err) {
+        console.warn('[ChatAI] look capture failed:', err);
+      }
+      lookedMomentId = moment?.momentId ?? null;
+
+      // Second request: same prefix, the tool result with the photo, and no further looks
+      sentInRequest = 0;
+      await streamRequest({
+        ...baseBody,
+        max_tokens: apiConfig.lengthConfig.maxTokens + CLAUDE_API_CONFIG.visionTagOverhead,
+        tool_choice: { type: 'none' },
+        messages: buildLookFollowUpMessages(
+          firstMessages,
+          firstRaw,
+          outcome.toolUse.id,
+          moment?.base64 ?? null
+        ),
+      });
+      flushPartial();
+    }
+
+    // Validate and optimize final response (Layer 3 safety check)
+    const optimizedResponse = validateAndOptimizeResponse(fullText, conversationType);
+    return { text: optimizedResponse, hidden: parseHiddenTags(allRaw), lookedMomentId };
   };
 
   // Phase 2: Streaming send message with TTS queue
@@ -497,16 +550,12 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         setIsStreamGenerating(true);
 
         // Stream API call with sentence-by-sentence TTS
-        let firstSentence = true;
-        const { text: aiResponse, hidden } = await callClaudeAPIStreaming(
+        // onFirstSentence is called by callClaudeAPIStreaming once per request
+        const { text: aiResponse, hidden, lookedMomentId } = await callClaudeAPIStreaming(
           updatedMessages,
           enhancedConfig,
           conversationType,
           async (sentence, sentenceOptions) => {
-            if (firstSentence) {
-              firstSentence = false;
-              enhancedConfig.onFirstSentence?.();
-            }
             // Enqueue sentence for TTS
             if (enhancedConfig?.enableTTS !== false) {
               debugLog('ChatAI', 'Phase 2: 加入TTS队列', { sentence });
@@ -563,6 +612,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           replyText: aiResponse,
           observation: hidden.observation,
           mentionedLabels: hidden.mentionedLabels,
+          lookedMomentId,
         };
       } catch (err) {
         console.error('[ChatAI] Phase 2 error:', err);
