@@ -194,7 +194,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       config,
       conversationType,
       languageAwarePersonality,
-      true, // Enable cache in production (will auto-detect NODE_ENV)
+      true, // Prompt caching on in every build (overrides the production-only default)
       memoryBlock // Task 5: Inject memory block into system prompt
     );
 
