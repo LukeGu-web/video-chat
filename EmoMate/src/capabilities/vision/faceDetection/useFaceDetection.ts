@@ -48,6 +48,8 @@ export interface UseFaceDetectionOptions {
   cameraFacing?: 'front' | 'back';
   /** Optional custom face detection options */
   faceDetectionOptions?: FaceDetectionOptions;
+  /** Called when a face appears or disappears (not throttled by detectionInterval) */
+  onFacePresenceChange?: (present: boolean) => void;
 }
 
 /**
@@ -122,6 +124,9 @@ export function useFaceDetection(
   detectionIntervalRef.current = detectionInterval;
   const onEmotionDetectedRef = useRef(onEmotionDetected);
   onEmotionDetectedRef.current = onEmotionDetected;
+  const onFacePresenceChangeRef = useRef(options.onFacePresenceChange);
+  onFacePresenceChangeRef.current = options.onFacePresenceChange;
+  const facePresentRef = useRef(false);
 
   // Update emotion state (runs on the JS thread)
   const updateEmotion = useCallback((emotion: EmotionType, confidence: number) => {
@@ -169,7 +174,17 @@ export function useFaceDetection(
   // Handle detected faces: map the first face to an emotion
   const handleFacesDetected = useCallback(
     (faces: Face[]) => {
-      if (!isActiveRef.current || faces.length === 0) {
+      if (!isActiveRef.current) {
+        return;
+      }
+
+      // Presence changes are reported on every frame, before emotion throttling
+      const present = faces.length > 0;
+      if (present !== facePresentRef.current) {
+        facePresentRef.current = present;
+        onFacePresenceChangeRef.current?.(present);
+      }
+      if (!present) {
         return;
       }
 

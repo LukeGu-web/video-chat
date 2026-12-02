@@ -9,7 +9,7 @@ interface VoiceConversationManagerParams {
   /** Current transcript text */
   transcript: string;
   /** Function to start conversation with transcript */
-  startConversation: (text: string) => void;
+  startConversation: (text: string) => unknown;
   /** Function to clear transcript */
   clearTranscript: () => void;
   /** When false the manager does nothing (continuous listening sends utterances instead). Default true. */

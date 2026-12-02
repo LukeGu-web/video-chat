@@ -36,7 +36,7 @@ import { DraggableCameraView } from './DraggableCameraView';
  * - Draggable floating camera view
  * - Camera permission management
  * - Front/back camera switching
- * - Integration with useSceneUnderstanding for scene capture
+ * - On-demand photos for visual moments
  *
  * @param props - Component props
  */
@@ -45,14 +45,14 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     onEmotionDetected,
     isActive = true,
     detectionInterval = 1000,
-    onFrameCaptured, // For scene understanding integration
-    frameCaptureInterval = 30000,
     captureNowRef,
+    onCameraPositionChange,
+    onFacePresenceChange,
   } = props;
 
-  // Camera ref for scene capture integration
+  // Camera ref kept for the VisionCamera component
   const cameraRef = useRef<CameraRef | null>(null);
-  // Photo output used for periodic scene capture
+  // Photo output used for visual moments (photos are taken on demand only)
   const photoOutput = usePhotoOutput();
 
   // Use capability hooks
@@ -63,102 +63,50 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     cameraFacing: position,
     detectionInterval,
     onEmotionDetected,
+    onFacePresenceChange,
   });
 
-  // Photo output is only attached when scene capture is needed
   const outputs = useMemo<CameraOutput[]>(
-    () =>
-      onFrameCaptured ? [faceDetectorOutput, photoOutput] : [faceDetectorOutput],
-    [faceDetectorOutput, photoOutput, onFrameCaptured]
+    () => [faceDetectorOutput, photoOutput],
+    [faceDetectorOutput, photoOutput]
   );
 
-  // Scene understanding integration - Photo capture timer
+  // Tell the visual moments system which camera is showing
+  const onCameraPositionChangeRef = useRef(onCameraPositionChange);
+  onCameraPositionChangeRef.current = onCameraPositionChange;
   useEffect(() => {
-    if (!onFrameCaptured || !isActive || !hasPermission) {
+    onCameraPositionChangeRef.current?.(position);
+  }, [position]);
+
+  // Let callers take a photo from the currently active camera on demand
+  useEffect(() => {
+    if (!captureNowRef) return;
+    if (!isActive || !hasPermission) {
+      captureNowRef.current = null;
       return;
     }
 
-    console.log(
-      '[EmotionDetector] Starting photo capture timer with interval:',
-      frameCaptureInterval
-    );
-
-    // Periodic photo capture for scene understanding
-    const capturePhoto = async (): Promise<string | null> => {
-      if (!isActive) {
-        console.log('[EmotionDetector] Camera inactive, skipping capture');
-        return null;
-      }
-
+    captureNowRef.current = async (): Promise<string | null> => {
       try {
-        console.log('[EmotionDetector] Attempting to capture photo...');
         // VisionCamera v5: capture in memory, save to a temp file, then
         // dispose the Photo to release native resources.
         const photo = await photoOutput.capturePhoto({}, {});
-        let photoPath: string;
         try {
-          photoPath = await photo.saveToTemporaryFileAsync();
+          const path = await photo.saveToTemporaryFileAsync();
+          return path.startsWith('file://') ? path : `file://${path}`;
         } finally {
           photo.dispose();
         }
-
-        console.log(
-          '[EmotionDetector] Photo captured successfully:',
-          photoPath
-        );
-
-        // Convert photo to base64
-        const base64 = await fetch(`file://${photoPath}`)
-          .then((res) => res.blob())
-          .then(
-            (blob) =>
-              new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onloadend = () => {
-                  const base64String = reader.result as string;
-                  // Remove the data:image/jpeg;base64, prefix
-                  const base64Data = base64String.split(',')[1];
-                  resolve(base64Data);
-                };
-                reader.onerror = reject;
-                reader.readAsDataURL(blob);
-              })
-          );
-
-        console.log(
-          '[EmotionDetector] Photo converted to base64, size:',
-          Math.round((base64.length * 0.75) / 1024),
-          'KB'
-        );
-
-        // Call the callback with base64 and timestamp
-        onFrameCaptured(base64, Date.now());
-        return base64;
       } catch (error) {
         console.error('[EmotionDetector] Failed to capture photo:', error);
         return null;
       }
     };
 
-    // Let callers (object recognition) grab a frame from the currently active camera on demand
-    if (captureNowRef) captureNowRef.current = capturePhoto;
-
-    // Initial capture after a short delay
-    const initialTimeout = setTimeout(() => {
-      capturePhoto();
-    }, 2000); // 2 seconds delay to ensure camera is fully ready
-
-    // Set up interval for periodic captures
-    const interval = setInterval(() => {
-      capturePhoto();
-    }, frameCaptureInterval);
-
     return () => {
-      clearTimeout(initialTimeout);
-      clearInterval(interval);
-      if (captureNowRef) captureNowRef.current = null;
+      captureNowRef.current = null;
     };
-  }, [onFrameCaptured, isActive, hasPermission, frameCaptureInterval, photoOutput, captureNowRef]);
+  }, [isActive, hasPermission, photoOutput, captureNowRef]);
 
   // Render permission request UI
   if (!hasPermission) {

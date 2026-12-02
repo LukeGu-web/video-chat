@@ -2,14 +2,11 @@ import React, { useEffect, useCallback, useState, useRef } from 'react';
 import { View, Text, ImageBackground, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
-import { useAIStatus, useSceneStore } from '../store';
+import { useAIStatus } from '../store';
 import {
   useChatAI,
   useToast,
-  useInitialSceneDetection,
-  useAppStateSceneTimer,
   useBackgroundSceneManager,
-  useSceneUnderstandingMonitor,
   useVoiceConversationManager,
 } from '../hooks/';
 import { useAIConversationFlow } from '../hooks/useAIConversationFlow'; // Step 2.3: AI conversation flow hook
@@ -17,10 +14,7 @@ import { useMemoryTriggers } from '../hooks/useMemoryTriggers';
 import { useSpeechToText, useContinuousListening } from '../capabilities/listen';
 import { useTTS } from '../capabilities/speak';
 import { subscribeKeyRejected } from '../capabilities/apiKeys';
-import {
-  useSceneUnderstanding,
-  useObjectRecognition,
-} from '../capabilities/vision';
+import { useVisualMoments } from '../capabilities/vision/moments';
 import { PERSONALITY_PROMPTS, getClaudeApiKey } from '../constants';
 import {
   Header,
@@ -34,23 +28,16 @@ import {
   MicMutedIndicator,
 } from '../components';
 import { EmotionDetector } from '../components/vision';
-import { debugLog, debugWarn, debugError, isDebugMode } from '../utils/debug';
+import { isDebugMode } from '../utils/debug';
 import { useEmotionStore, useListeningStore } from '../store';
-import {
-  createRecognitionPrompt,
-  isConfidenceAcceptable,
-} from '../utils/objectRecognitionHelper';
-
 const EMOTION_DETECTOR_CONFIG = {
   detectionInterval: 30000,
-  frameCaptureInterval: 30000, // 30 seconds; object questions take a fresh photo themselves
 } as const;
 
 // HomeScreen内容组件
 const HomeScreen: React.FC = () => {
   const isFocused = useIsFocused(); // Monitor screen focus state
   const setFacialEmotion = useEmotionStore((state) => state.setFacialEmotion);
-  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const isMicMuted = useListeningStore((state) => state.isMicMuted);
   // Debug mode keeps the manual buttons; normal mode listens continuously
   const debug = isDebugMode();
@@ -64,7 +51,7 @@ const HomeScreen: React.FC = () => {
   } = useBackgroundSceneManager();
 
   // AI Status management (new multi-dimensional state)
-  const { setLooking, setThinking, setBatchStates } = useAIStatus();
+  const { setLooking, setBatchStates } = useAIStatus();
 
   const {
     isListening,
@@ -94,7 +81,7 @@ const HomeScreen: React.FC = () => {
     enabled: true,
   });
 
-  // TTS for small talk (voice-triggered object recognition only)
+  // TTS for filler speech while the character looks at a photo
   const smallTalkTTS = useTTS({
     provider: 'fishaudio',
     mode: 'simple',
@@ -115,45 +102,14 @@ const HomeScreen: React.FC = () => {
     });
   }, [showError]);
 
-  // Step 5.2: Visual QA - store last captured frame for scene understanding
-  const lastCapturedFrameRef = useRef<string | null>(null);
-
   const apiKey = getClaudeApiKey();
 
-  const sceneUnderstanding = useSceneUnderstanding(apiKey || '', {
-    enabled: true,
-  });
-
-  // Object Recognition hook
-  const objectRecognition = useObjectRecognition(apiKey || '');
-
-  // Object recognition state
-  const [isRecognizing, setIsRecognizing] = useState(false);
-
-  // Stable callback for frame capture (prevents useEffect re-triggering)
-  const handleFrameCaptured = useCallback((frameBase64: string) => {
-    // Store last captured frame for visual QA and scene understanding
-    lastCapturedFrameRef.current = frameBase64;
-    debugLog(
-      'HomeScreen',
-      `Frame captured: ${Math.round((frameBase64.length * 0.75) / 1024)}KB`
-    );
-  }, []);
-
-  // Takes a photo from the active camera right now; falls back to the last cached frame
+  // Visual moments: photos are taken only when the user shows something
   const captureNowRef = useRef<(() => Promise<string | null>) | null>(null);
-  const captureFreshFrame = useCallback(async () => {
-    const fresh = await captureNowRef.current?.();
-    return fresh ?? lastCapturedFrameRef.current;
-  }, []);
+  const visualMoments = useVisualMoments({ apiKey: apiKey ?? null, captureNowRef });
 
-  // Stable callback to get captured frame
-  const getCapturedFrame = useCallback(() => {
-    return lastCapturedFrameRef.current;
-  }, []);
-
-  // Scene understanding monitoring (consolidates 2 useEffects)
-  useSceneUnderstandingMonitor(sceneUnderstanding);
+  // Debug button state
+  const [isRecognizing, setIsRecognizing] = useState(false);
 
   // Handle errors (including background errors)
   // In continuous mode sessions end with harmless errors (e.g. no-speech) all the time;
@@ -177,143 +133,6 @@ const HomeScreen: React.FC = () => {
     });
   }, [isListening, isGenerating, isSpeaking, setBatchStates]);
 
-  // Background pause - Stop scene detection when app goes to background
-  useAppStateSceneTimer({
-    sceneUnderstanding,
-    enabled: true,
-  });
-
-  // Register photo capture callback for scene understanding timer (once)
-  useEffect(() => {
-    sceneUnderstanding.setPhotoCaptureCallback(async () => {
-      if (lastCapturedFrameRef.current) {
-        debugLog('HomeScreen', 'Providing captured frame for scene analysis');
-        return lastCapturedFrameRef.current;
-      } else {
-        debugWarn(
-          'HomeScreen',
-          'No captured frame available for scene analysis'
-        );
-        return null;
-      }
-    });
-  }, []);
-
-  // Initial scene detection on app startup
-  useInitialSceneDetection({
-    sceneUnderstanding,
-    getCapturedFrame,
-    enabled: true,
-  });
-
-  // Handle object recognition (button triggered - no small talk needed)
-  const handleRecognizeObject = async () => {
-    if (isRecognizing || objectRecognition.isLoading) {
-      return;
-    }
-
-    setIsRecognizing(true);
-    setLooking(true);
-    debugLog('HomeScreen', 'Starting button-triggered object recognition');
-
-    try {
-      // Use a fresh frame so the flipped camera and the current view are what gets recognized
-      const frame = await captureFreshFrame();
-      if (!frame) {
-        showError('请等待摄像头捕获画面');
-        return;
-      }
-
-      // Call Vision API directly (no small talk for button trigger)
-      setThinking(true);
-      const response = await objectRecognition.recognizeObject(
-        frame,
-        '识别这个物品'
-      );
-      setThinking(false);
-
-      // Handle result and use AI to announce
-      if (response.success) {
-        const object = response.object;
-        debugLog('HomeScreen', `Object recognized: ${object.objectName}`, {
-          confidence: object.confidence,
-          category: object.category,
-        });
-
-        // Check confidence level
-        if (!isConfidenceAcceptable(object.confidence)) {
-          // Low confidence - use AI to explain retry
-          const errorPrompt = createRecognitionPrompt(
-            object,
-            false,
-            '识别置信度较低'
-          );
-          await sendMessage(errorPrompt);
-        } else {
-          // Success - use AI to announce result naturally
-          const announcement = createRecognitionPrompt(object, true);
-          await sendMessage(announcement);
-        }
-      } else {
-        // Recognition failed - use AI to handle error
-        debugError('HomeScreen', 'Recognition failed', response.error);
-        const errorPrompt = createRecognitionPrompt(
-          {
-            objectName: '未知',
-            category: '未知',
-            description: '',
-            confidence: 0,
-            timestamp: Date.now(),
-          },
-          false,
-          response.error
-        );
-        await sendMessage(errorPrompt);
-      }
-    } catch (error) {
-      debugError('HomeScreen', 'Recognition error', error);
-
-      // Use AI to handle unexpected error
-      const errorMsg = error instanceof Error ? error.message : '未知错误';
-      await sendMessage(`识别过程中发生了错误：${errorMsg}。要不要再试一次？`);
-    } finally {
-      setIsRecognizing(false);
-      setLooking(false);
-      setThinking(false);
-    }
-  };
-
-  // Manual scene analysis test
-  const handleManualSceneTest = useCallback(async () => {
-    debugLog('HomeScreen', 'Manual scene test triggered');
-
-    if (!apiKey) {
-      showError('API Key 未配置，请在设置中填写');
-      return;
-    }
-
-    if (!lastCapturedFrameRef.current) {
-      showError('摄像头还未捕获帧，请稍候再试');
-      return;
-    }
-
-    try {
-      debugLog('HomeScreen', 'Starting manual scene analysis');
-      await sceneUnderstanding.analyzeScene(
-        lastCapturedFrameRef.current,
-        '手动测试场景分析'
-      );
-      debugLog('HomeScreen', 'Manual scene analysis completed');
-    } catch (error) {
-      debugError('HomeScreen', 'Manual scene analysis failed', error);
-      showError(
-        `场景分析失败: ${error instanceof Error ? error.message : '未知错误'}`
-      );
-    }
-    // showError is stable (empty deps), no need to include in deps
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiKey, sceneUnderstanding]);
-
   // Stable callback for toast notifications in AI conversation flow
   const setToast = useCallback((message: string, type: 'error' | 'success') => {
     if (type === 'error') {
@@ -325,21 +144,26 @@ const HomeScreen: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Step 2.3: Use AI conversation flow hook
+  // One conversation turn, with the photo that belongs to it
   const { startConversation } = useAIConversationFlow({
     sendMessage,
-    sceneUnderstanding,
-    objectRecognition,
     backgroundContext,
-    setCurrentScene,
+    visualMoments,
     setToast,
-    getCapturedFrame,
-    captureFreshFrame,
-    // Small talk support for voice-triggered recognition
     smallTalkTTS,
     setLooking,
-    setThinking,
   });
+
+  // Debug "recognize object" button: asks to look, which takes a photo via the keyword fallback
+  const handleRecognizeObject = useCallback(async () => {
+    if (isRecognizing) return;
+    setIsRecognizing(true);
+    try {
+      await startConversation('帮我看看这是什么?');
+    } finally {
+      setIsRecognizing(false);
+    }
+  }, [isRecognizing, startConversation]);
 
   // Voice conversation management for the manual (debug) buttons
   useVoiceConversationManager({
@@ -419,7 +243,7 @@ const HomeScreen: React.FC = () => {
             <ObjectRecognitionButton
               onRecognize={handleRecognizeObject}
               isRecognizing={isRecognizing}
-              disabled={objectRecognition.isLoading}
+              disabled={isRecognizing}
             />
 
             {/* Voice Control - Right side */}
@@ -446,17 +270,15 @@ const HomeScreen: React.FC = () => {
         {/* Facial Emotion Detection - Only active when screen is focused */}
         <EmotionDetector
           onEmotionDetected={setFacialEmotion}
-          onFrameCaptured={handleFrameCaptured}
           captureNowRef={captureNowRef}
+          onCameraPositionChange={visualMoments.onCameraPositionChange}
+          onFacePresenceChange={visualMoments.onFacePresenceChange}
           isActive={isFocused} // Stop detection when screen loses focus
           {...EMOTION_DETECTOR_CONFIG}
         />
 
         {/* Function Monitor - Unified Debug Panel */}
-        <FunctionMonitor
-          onTestSceneAnalysis={handleManualSceneTest}
-          isAnalyzing={sceneUnderstanding.isAnalyzing}
-        />
+        <FunctionMonitor />
       </SafeAreaView>
     </ImageBackground>
   );
