@@ -19,7 +19,7 @@ export type RootStackParamList = {
   Welcome: undefined;
   Home: undefined;
   ChatHistory: undefined;
-  SceneHistory: undefined;
+  ObservationTimeline: undefined;
   ApiKeys: { mode: 'setup' | 'edit' };
 };
 
@@ -41,9 +41,9 @@ export type ChatHistoryScreenNavigationProp = NativeStackNavigationProp<
   'ChatHistory'
 >;
 
-export type SceneHistoryScreenNavigationProp = NativeStackNavigationProp<
+export type ObservationTimelineScreenNavigationProp = NativeStackNavigationProp<
   RootStackParamList,
-  'SceneHistory'
+  'ObservationTimeline'
 >;
 
 export type ApiKeysScreenNavigationProp = NativeStackNavigationProp<

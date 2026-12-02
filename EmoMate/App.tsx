@@ -9,7 +9,7 @@ import {
   WelcomeScreen,
   HomeScreen,
   ChatHistoryScreen,
-  SceneHistoryScreen,
+  ObservationTimelineScreen,
   ApiKeysScreen,
 } from './src/screens';
 import { hydrateApiKeys } from './src/capabilities/apiKeys';
@@ -147,7 +147,7 @@ export default function App() {
           <Stack.Screen name='Welcome' component={WelcomeScreen} />
           <Stack.Screen name='Home' component={HomeScreen} />
           <Stack.Screen name='ChatHistory' component={ChatHistoryScreen} />
-          <Stack.Screen name='SceneHistory' component={SceneHistoryScreen} />
+          <Stack.Screen name='ObservationTimeline' component={ObservationTimelineScreen} />
           <Stack.Screen
             name='ApiKeys'
             component={ApiKeysScreen}
