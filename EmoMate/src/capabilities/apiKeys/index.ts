@@ -7,3 +7,5 @@ export {
   hasRequiredKeys,
   maskKey,
 } from './keyStore';
+export { validateClaudeKey, validateFishKey } from './validateKeys';
+export type { KeyValidationResult } from './validateKeys';
