@@ -14,7 +14,7 @@ The **Video Chat** repository contains a multi-project ecosystem for VRM charact
 - **VRM Character System**: ✅ VRM avatar (兰兰) with motion + lip sync support
 - **React Native WebView Bridge**: ✅ Bi-directional communication
 - **Four-Layer Memory System**: ✅ MMKV + SQLite persistent memory across sessions
-- **Vision & Environment Awareness**: ✅ Scene understanding + Object recognition (Claude Vision)
+- **Visual Moments**: ✅ Photos taken when the user shows something, sent with that turn (Claude Vision) + observation timeline
 - **RAG System**: ✅ Retrieval-Augmented Generation for context-aware responses
 - **Capabilities-Based Architecture**: ✅ Modular capability modules (speak/listen/vision/motion/emotion/retrieval)
 - **Cross-Platform Compatibility**: ✅ Mobile and web integration
@@ -31,10 +31,10 @@ video-chat/
 │   │   │   ├── motion/         # MotionCoordinator + motionMapper
 │   │   │   ├── retrieval/      # RAG pipeline (query → retrieve → generate)
 │   │   │   ├── speak/          # TTS system (TTSQueue, providers, cache)
-│   │   │   └── vision/         # Camera, face detection, scene understanding, object recognition
+│   │   │   └── vision/         # Camera, face detection, visual moments (moments/)
 │   │   ├── components/
 │   │   │   ├── vision/         # Camera and emotion detector UI
-│   │   │   ├── scene-history/  # Scene history cards and tags
+│   │   │   ├── observations/   # Observation timeline card
 │   │   │   ├── CharacterWebView.tsx # WebView wrapper for character
 │   │   │   └── FunctionMonitor.tsx # Debug function monitor
 │   │   ├── hooks/
@@ -50,21 +50,19 @@ video-chat/
 │   │   ├── screens/
 │   │   │   ├── HomeScreen.tsx       # Main screen
 │   │   │   ├── ChatHistoryScreen.tsx
-│   │   │   ├── SceneHistoryScreen.tsx  # NEW: scene history
+│   │   │   ├── ObservationTimelineScreen.tsx  # Observation timeline
 │   │   │   └── WelcomeScreen.tsx
 │   │   ├── store/
 │   │   │   ├── chatStore.ts              # Chat history persistence
 │   │   │   ├── memoryDatabase.ts         # SQLite (episodes + facts)
 │   │   │   ├── memoryStore.ts            # MMKV (profile + preferences)
-│   │   │   ├── sceneStore.ts             # Scene understanding state
-│   │   │   ├── objectRecognitionStore.ts # Object recognition results
+│   │   │   ├── observationStore.ts       # Visual moment observations (MMKV)
 │   │   │   ├── backgroundStore.ts        # Background scene state
 │   │   │   ├── emotionStore.ts           # Emotion state
 │   │   │   ├── monitorStore.ts           # Function monitor state
 │   │   │   └── userStore.ts              # User preferences
 │   │   ├── types/
 │   │   │   ├── memory.ts           # Memory system types
-│   │   │   ├── scene.ts            # Scene/environment types
 │   │   │   ├── speak/              # TTS type family
 │   │   │   └── emotion.ts
 │   │   └── constants/
@@ -142,12 +140,13 @@ video-chat/
 - **Topic Seeds**: `useTopicSeeds()` generates conversation openers from memory
 - **Key files**: `memoryDatabase.ts`, `memoryStore.ts`, `useMemoryExtraction.ts`, `useMemoryTriggers.ts`, `buildMemoryContext.ts`, `useTopicSeeds.ts`
 
-#### Vision & Environment Awareness (capabilities/vision/)
+#### Visual Moments (capabilities/vision/moments/)
 
-- **Scene Understanding**: `useSceneUnderstanding.ts` — Claude Vision analyzes camera frames
-- **Object Recognition**: `useObjectRecognition.ts` — identifies objects and injects context into AI
-- **Face Detection**: `useFaceDetection.ts` — MLKit 1.9.0 at 60fps, 5 emotions
-- **Scene Cache**: persistent scene data across sessions
+- **Triggers**: camera flip, object held in front of the face, speaking on the back camera, "what is this" phrases
+- **Turn with a photo**: the photo matching the utterance goes into that turn's Claude request; no speech is triggered by the moment itself
+- **Observation log**: unused photos get a short background observation; the session's observations sit in the system prompt and may be mentioned once
+- **Timeline**: "观察记录" screen with deletion; photos kept 7 days
+- **Face Detection**: `useFaceDetection.ts` — MLKit, facial emotion + face presence
 - **Background Scenes**: library of dynamic conversation backgrounds
 
 #### RAG System (capabilities/retrieval/)
@@ -201,9 +200,8 @@ video-chat/
 | System | File |
 |--------|------|
 | AI config + conversation system | `src/constants/ai.ts` |
-| Scene understanding | `src/capabilities/vision/environment/useSceneUnderstanding.ts` |
+| Visual moments | `src/capabilities/vision/moments/` |
 | Background scene library | `src/constants/backgroundScenes.ts` |
-| Claude Vision API | `src/capabilities/vision/claudeVision.ts` |
 | Main AI chat hook | `src/hooks/useChatAI.ts` |
 | Unified API context builder | `src/hooks/ai/buildAIContext.ts` |
 | TTS Queue | `src/capabilities/speak/queue/TTSQueue.ts` |
@@ -266,9 +264,8 @@ Zustand stores are organized by domain:
 - `chatStore` — persisted conversation history
 - `memoryStore` — MMKV-backed user profile/preferences
 - `memoryDatabase` — SQLite operations (episodes + facts)
-- `sceneStore` — current scene data
+- `observationStore` — visual moment observations
 - `emotionStore` — current emotion state
-- `objectRecognitionStore` — recognition results
 - `backgroundStore` — dynamic background state
 - `monitorStore` — debug function monitor
 
@@ -297,7 +294,7 @@ The video-chat repository is a **multi-modal AI companion** with:
 
 - **Voice conversation** (Claude AI + Fish Audio TTS)
 - **Four-layer persistent memory** (MMKV + SQLite, extraction via Claude Haiku)
-- **Visual intelligence** (Claude Vision scene analysis + MLKit face detection)
+- **Visual moments** (photos the user shows, sent to Claude Vision + MLKit face detection)
 - **RAG system** (context-aware retrieval for richer responses)
 - **VRM character animation** (emotion-responsive)
 - Capabilities-based TypeScript architecture

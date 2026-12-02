@@ -9,10 +9,11 @@ import {
   WelcomeScreen,
   HomeScreen,
   ChatHistoryScreen,
-  SceneHistoryScreen,
+  ObservationTimelineScreen,
   ApiKeysScreen,
 } from './src/screens';
 import { hydrateApiKeys } from './src/capabilities/apiKeys';
+import { clearLegacyVisionStorage } from './src/capabilities/vision/moments/legacyCleanup';
 import { AmplifiedAudioPlayer } from './src/components/AmplifiedAudioPlayer';
 import { initializeTTSCache, TTSQueue } from './src/capabilities/speak'; // Phase 3: TTS 预热 + 缓存 - NEW ARCHITECTURE
 import { RootStackParamList } from './src/types/navigation';
@@ -101,6 +102,11 @@ export default function App() {
     return true;
   });
 
+  // Remove data left by the old scene/object recognition pipeline
+  useEffect(() => {
+    clearLegacyVisionStorage();
+  }, []);
+
   // Memory system: hydrate user profile + preferences from MMKV on app launch
   const loadFromStorage = useMemoryStore((s) => s.loadFromStorage);
   useEffect(() => {
@@ -147,7 +153,7 @@ export default function App() {
           <Stack.Screen name='Welcome' component={WelcomeScreen} />
           <Stack.Screen name='Home' component={HomeScreen} />
           <Stack.Screen name='ChatHistory' component={ChatHistoryScreen} />
-          <Stack.Screen name='SceneHistory' component={SceneHistoryScreen} />
+          <Stack.Screen name='ObservationTimeline' component={ObservationTimelineScreen} />
           <Stack.Screen
             name='ApiKeys'
             component={ApiKeysScreen}

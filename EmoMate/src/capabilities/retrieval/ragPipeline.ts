@@ -127,9 +127,7 @@ export async function executeRAG(
       context: '',
       analysis,
       retrieval: {
-        objects: [],
         conversations: [],
-        scenes: [],
         metadata: { totalFound: 0, searchTimeMs: 0, sources: [] },
       },
       isRetrievalTriggered: false,
@@ -145,27 +143,18 @@ export async function executeRAG(
     totalFound: retrieval.metadata.totalFound,
     searchTimeMs: retrieval.metadata.searchTimeMs,
     avgRelevance: retrieval.metadata.averageRelevance,
-    objects: retrieval.objects.length,
     conversations: retrieval.conversations.length,
-    scenes: retrieval.scenes.length,
   });
 
   // 4. Filter low-relevance results
   const filteredRetrieval: RetrievalResult = {
-    objects: retrieval.objects.filter(
-      (o) => o.relevance >= minRelevanceThreshold
-    ),
     conversations: retrieval.conversations.filter(
       (c) => c.relevance >= minRelevanceThreshold
     ),
-    scenes: retrieval.scenes.filter((s) => s.relevance >= minRelevanceThreshold),
     metadata: retrieval.metadata,
   };
 
-  const totalFiltered =
-    filteredRetrieval.objects.length +
-    filteredRetrieval.conversations.length +
-    filteredRetrieval.scenes.length;
+  const totalFiltered = filteredRetrieval.conversations.length;
 
   debugLog('RAG', 'After filtering', {
     totalFiltered,

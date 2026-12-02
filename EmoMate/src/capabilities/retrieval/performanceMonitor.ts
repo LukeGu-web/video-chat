@@ -19,9 +19,7 @@ export interface RAGPerformanceMetrics {
 
   // Retrieval metrics
   totalItemsFound: number;
-  objectsFound: number;
   conversationsFound: number;
-  scenesFound: number;
   averageRelevance: number;
 
   // Context metrics
@@ -70,18 +68,13 @@ export function recordRAGPerformance(
 
     // Retrieval
     totalItemsFound: ragResult.retrieval.metadata.totalFound,
-    objectsFound: ragResult.retrieval.objects.length,
     conversationsFound: ragResult.retrieval.conversations.length,
-    scenesFound: ragResult.retrieval.scenes.length,
     averageRelevance: ragResult.retrieval.metadata.averageRelevance || 0,
 
     // Context
     contextLength: ragResult.context.length,
     contextTokens: estimateTokens(ragResult.context),
-    itemsIncluded:
-      ragResult.retrieval.objects.length +
-      ragResult.retrieval.conversations.length +
-      ragResult.retrieval.scenes.length,
+    itemsIncluded: ragResult.retrieval.conversations.length,
 
     // Query
     intent: ragResult.analysis.intent,
@@ -180,7 +173,7 @@ export function generatePerformanceReport(
   const summary = `
 RAG性能报告:
 - 总耗时: ${metrics.totalTimeMs}ms (查询分析: ${metrics.queryAnalysisTimeMs}ms, 检索: ${metrics.retrievalTimeMs}ms, 上下文构建: ${metrics.contextBuildTimeMs}ms)
-- 检索结果: ${metrics.totalItemsFound}项 (物品: ${metrics.objectsFound}, 对话: ${metrics.conversationsFound}, 场景: ${metrics.scenesFound})
+- 检索结果: ${metrics.totalItemsFound}项 (对话: ${metrics.conversationsFound})
 - 平均相关度: ${(metrics.averageRelevance * 100).toFixed(1)}%
 - 上下文: ${metrics.contextLength}字符, 约${metrics.contextTokens} tokens
 - 查询特征: ${metrics.intent}意图, ${metrics.keywordCount}个关键词, ${metrics.hasTimeReference ? '有' : '无'}时间引用, ${metrics.hasEntities ? '有' : '无'}实体

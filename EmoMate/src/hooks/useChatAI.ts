@@ -12,9 +12,8 @@ import { parseSSEChunk } from '../capabilities/speak/sentenceDetector'; // Phase
 import { TTSQueue } from '../capabilities/speak'; // Phase 2: TTS队列管理 - NEW ARCHITECTURE
 import { stripActionDescriptions, hasMeaningfulContent } from '../capabilities/speak/fishAudioAPI'; // Strip (动作) tags before TTS/display
 // import { SmartSentenceBuffer } from '../capabilities/speak/smartSentenceBuffer'; // Phase 3: 智能句子过滤 - DISABLED (causes incomplete sentences)
-import { useSceneStore } from '../store/sceneStore'; // Scene context
-import { SceneData } from '../types/scene'; // Scene data type
-import { buildCacheableAPIRequestConfig } from './ai/buildAIContext'; // Unified API config builder with caching support (Step 1.1: Refactoring)
+import { buildCacheableAPIRequestConfig } from './ai/buildAIContext';
+import { attachImageToLastUserMessage } from './ai/attachImage'; // Unified API config builder with caching support (Step 1.1: Refactoring)
 import { buildMemoryContext } from './ai/buildMemoryContext'; // Memory block injection (Task 5)
 import { useMemoryStore } from '../store/memoryStore'; // Memory store for profile and preferences
 import { useProactiveConversation } from './ai/useProactiveConversation'; // Proactive conversation system (Step 1.2: Refactoring)
@@ -27,7 +26,12 @@ import {
 import { debugLog } from '../utils/debug'; // Debug logging utilities
 import { executeRAG, type RAGResult } from '../capabilities/retrieval'; // RAG system (Phase 1: Retrieval-Augmented Generation)
 import { textToViseme } from '../capabilities/speak/textToViseme';
-import { parseVRMAction, findPartialTagStart } from '../utils/parseVRMAction';
+import {
+  parseVRMAction,
+  findPartialTagStart,
+  parseHiddenTags,
+  type HiddenTags,
+} from '../utils/parseVRMAction';
 import { motionCoordinator } from '../capabilities/motion';
 import { useEmotionStore } from '../store';
 import { TTSSynthesisOptions } from '../types/speak';
@@ -53,9 +57,20 @@ export interface ChatAIConfig {
   voiceId?: string; // TTS provider voice ID
   userEmotion?: string; // 用户当前情绪状态
   backgroundStory?: string; // 背景故事上下文
-  objectRecognitionContext?: string; // 物体识别结果上下文（高优先级，带强调标记）
-  sceneContext?: SceneData | null; // 场景上下文（Step 5.2: 直接传递，避免状态更新延迟）
   isVoiceMessage?: boolean; // 是否为语音消息
+  /** Camera photo sent with this turn only */
+  image?: { base64: string };
+  /** Photo rules and session observations for the system prompt */
+  visionContext?: string;
+  /** Called once when the first sentence of the reply is ready (e.g. to stop filler speech) */
+  onFirstSentence?: () => void;
+}
+
+/** What a finished reply produced, including the hidden observation bookkeeping */
+export interface SendMessageResult {
+  replyText: string;
+  observation: string | null;
+  mentionedLabels: string[];
 }
 
 export interface UseChatAIReturn {
@@ -64,7 +79,7 @@ export interface UseChatAIReturn {
   isSpeaking: boolean; // TTS 播放状态
   isGenerating: boolean; // TTS 生成状态
   error: string | null;
-  sendMessage: (content: string, config?: ChatAIConfig) => Promise<void>;
+  sendMessage: (content: string, config?: ChatAIConfig) => Promise<SendMessageResult | undefined>;
   clearMessages: () => void;
   setPersonality: (personality: string) => void;
   stopSpeaking: () => void; // 停止 TTS 播放
@@ -106,9 +121,6 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     initialConfig?.personality || createPersonalitySystemPrompt()
   );
   const [isProactiveModeEnabled, setIsProactiveModeEnabled] = useState(true);
-
-  // Get current scene context from store (Step 5.1)
-  const currentScene = useSceneStore((state) => state.currentScene);
 
   // Get memory profile and preferences for memory block injection (Task 5)
   const { profile, preferences } = useMemoryStore();
@@ -169,7 +181,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       | 'detailed'
       | 'storytelling' = 'normal',
     onSentence: (sentence: string, options?: TTSSynthesisOptions) => void
-  ): Promise<string> => {
+  ): Promise<{ text: string; hidden: HiddenTags }> => {
     // Get current language from user store
     const currentLanguage = useUserStore.getState().currentLanguage;
 
@@ -182,18 +194,22 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       config,
       conversationType,
       languageAwarePersonality,
-      currentScene,
-      true, // Enable cache in production (will auto-detect NODE_ENV)
-      currentLanguage,
+      true, // Prompt caching on in every build (overrides the production-only default)
       memoryBlock // Task 5: Inject memory block into system prompt
     );
 
+    const hasVision = !!config.image || !!config.visionContext;
+
     const requestBody = {
       model: apiConfig.model,
-      max_tokens: apiConfig.lengthConfig.maxTokens,
+      max_tokens:
+        apiConfig.lengthConfig.maxTokens + (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0),
       thinking: getThinkingOff(apiConfig.model),
       system: apiConfig.systemMessage, // Can be string or array of CacheableSystemBlock
-      messages: apiConfig.contextMessages,
+      // Only the current turn carries the photo; history stays text
+      messages: config.image
+        ? attachImageToLastUserMessage(apiConfig.contextMessages, config.image.base64)
+        : apiConfig.contextMessages,
       stop_sequences: ['用户:', 'User:', '---'],
       stream: true, // Enable streaming
     };
@@ -228,6 +244,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       // Simple sentence buffer for direct streaming (no filtering)
       let partialSentence = '';
       let rawBuffer = ''; // accumulates raw text to handle cross-chunk <action> blocks
+      let allRaw = ''; // the whole raw reply, for the hidden observation tags
       let prevCleanCommitted = 0; // tracks cleanText length from previous iteration
       let pendingHint: string | null = null; // attached to the next enqueued sentence
       const sentenceEndings = ['。', '！', '？', '~', '…', '呢', '哦', '啊', '呀'];
@@ -256,6 +273,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
             if (text) {
               prevCleanCommitted = 0;
               rawBuffer += text;
+              allRaw += text;
 
               // Strip complete <action> blocks; dispatch last found action
               const { intent, cleanText, hasPartialTag } = parseVRMAction(rawBuffer);
@@ -350,7 +368,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
               fullText,
               conversationType
             );
-            resolve(optimizedResponse);
+            resolve({ text: optimizedResponse, hidden: parseHiddenTags(allRaw) });
           } catch (error) {
             reject(new Error(`Response processing failed: ${error}`));
           }
@@ -479,11 +497,16 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         setIsStreamGenerating(true);
 
         // Stream API call with sentence-by-sentence TTS
-        const aiResponse = await callClaudeAPIStreaming(
+        let firstSentence = true;
+        const { text: aiResponse, hidden } = await callClaudeAPIStreaming(
           updatedMessages,
           enhancedConfig,
           conversationType,
           async (sentence, sentenceOptions) => {
+            if (firstSentence) {
+              firstSentence = false;
+              enhancedConfig.onFirstSentence?.();
+            }
             // Enqueue sentence for TTS
             if (enhancedConfig?.enableTTS !== false) {
               debugLog('ChatAI', 'Phase 2: 加入TTS队列', { sentence });
@@ -535,6 +558,12 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         setTimeout(() => {
           proactiveConversation.startTimer();
         }, 1000);
+
+        return {
+          replyText: aiResponse,
+          observation: hidden.observation,
+          mentionedLabels: hidden.mentionedLabels,
+        };
       } catch (err) {
         console.error('[ChatAI] Phase 2 error:', err);
         setError(err instanceof Error ? err.message : '发送消息失败');

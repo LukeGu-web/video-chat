@@ -34,6 +34,9 @@ export const CLAUDE_API_CONFIG = {
   // Tokens reserved for one <action>{"emotion":"..."}</action> tag per reply.
   // Adjust here if the action format changes (e.g. multiple actions, richer payload).
   actionOverhead: 26,
+
+  // Extra tokens for the hidden <observation>/<mentioned> tags on turns with vision context.
+  visionTagOverhead: 60,
 };
 
 /**
@@ -325,8 +328,7 @@ export const buildSystemPrompt = (
     | 'detailed'
     | 'storytelling' = 'normal',
   backgroundStory?: string,
-  environmentContext?: string,
-  objectRecognitionContext?: string,
+  visionContext?: string,
 ): string => {
   const capabilityPrompt = generateCapabilityPrompt();
   const emotionalPrompt = generateEmotionalResponsePrompt(
@@ -341,19 +343,12 @@ export const buildSystemPrompt = (
   // Add background story if provided (normal priority)
   const backgroundSection = backgroundStory ? `\n\n${backgroundStory}` : '';
 
-  // Add object recognition context if provided (HIGH PRIORITY with emphasis)
-  const objectSection = objectRecognitionContext
-    ? `\n\n# 📸 重要：刚刚识别的物品\n${objectRecognitionContext}\n\n⚠️ 请基于上述识别结果回答用户问题，这是最新的视觉信息，优先级高于之前的对话内容。`
-    : '';
-
-  // Add environment context if provided (medium priority)
-  const environmentSection = environmentContext
-    ? `\n\n# 环境感知\n${environmentContext}`
-    : '';
+  // Add vision context if provided: attached photo rules and session observations
+  const visionSection = visionContext ? `\n\n${visionContext}` : '';
 
   return `${personality}
 
-${capabilityPrompt}${emotionalPrompt}${timeSection}${backgroundSection}${objectSection}${environmentSection}`;
+${capabilityPrompt}${emotionalPrompt}${timeSection}${backgroundSection}${visionSection}`;
 };
 
 // 实用的能力查询函数
@@ -614,10 +609,8 @@ export const generateCapabilityPrompt = (): string => {
 
   const visionGuidance = hasVision
     ? `\n\n## 视觉能力使用指南：
-- 你可以看见用户和周围环境，通过摄像头观察面部表情和场景
-- 当用户问"你能看见我吗"时，自信回答"能看到呢~"
-- 可以主动提及观察到的情绪变化，如"你看起来很开心呢~"
-- 如果有环境或物品信息，在对话中自然地考虑这些因素`
+- 你可以通过摄像头看到用户给你看的东西
+- 只有在对话里附带了照片、或下面列出了你看到过的东西时，才谈论画面，不要编造看到的内容`
     : '';
 
   return `# 🎯 你的能力

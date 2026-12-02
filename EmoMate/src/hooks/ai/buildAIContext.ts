@@ -19,98 +19,9 @@ import {
   generateCapabilityPrompt,
   generateEmotionalResponsePrompt,
 } from '../../constants/ai';
-import { buildScenePrompt, isSceneDataFresh } from '../../capabilities/vision/environment/buildScenePrompt';
-import { SceneData } from '../../types/scene';
 import { ChatMessage, ChatAIConfig } from '../useChatAI';
 import { debugLog, debugWarn } from '../../utils/debug';
 import { getRelativeTime } from '../../utils/timeFormat';
-
-/**
- * Scene metadata returned by buildSceneContext
- */
-export interface SceneMetadata {
-  source: 'config' | 'store';
-  hasScene: boolean;
-  isFresh: boolean;
-  location: string | null;
-  objectsCount: number;
-  timestamp: number | null;
-  ageMinutes: number | null;
-}
-
-/**
- * Scene context result
- */
-export interface SceneContextResult {
-  scenePrompt: string;
-  contextPrompt: string;
-  metadata: SceneMetadata;
-}
-
-/**
- * Build scene context with freshness checking and logging
- *
- * This function unifies the scene context building logic that was duplicated
- * in both callClaudeAPI and callClaudeAPIStreaming functions.
- *
- * @param sceneContext - Scene data from config (prioritized)
- * @param currentScene - Scene data from store (fallback)
- * @param freshnessMinutes - Maximum age in minutes for scene to be considered fresh
- * @returns Scene context result with prompt and metadata
- */
-export function buildSceneContext(
-  sceneContext: SceneData | null | undefined,
-  currentScene: SceneData | null,
-  freshnessMinutes: number = 30,
-  language: 'zh' | 'en' = 'zh'
-): SceneContextResult {
-  // Step 1: Prioritize sceneContext from config to avoid state update delay
-  const sceneToUse = sceneContext !== undefined ? sceneContext : currentScene;
-  const isFresh = isSceneDataFresh(sceneToUse, freshnessMinutes);
-
-  // Step 2: Build metadata for debugging
-  const metadata: SceneMetadata = {
-    source: sceneContext !== undefined ? 'config' : 'store',
-    hasScene: !!sceneToUse,
-    isFresh,
-    location: sceneToUse?.location || null,
-    objectsCount: sceneToUse?.objects?.length || 0,
-    timestamp: sceneToUse?.timestamp || null,
-    ageMinutes: sceneToUse?.timestamp ? (Date.now() - sceneToUse.timestamp) / 60000 : null,
-  };
-
-  // Step 3: Log scene data check
-  debugLog('buildAIContext', 'Scene data check', {
-    source: metadata.source,
-    hasScene: metadata.hasScene,
-    isFresh: metadata.isFresh,
-    location: metadata.location,
-    objectsCount: metadata.objectsCount,
-    timestamp: metadata.timestamp,
-    ageMinutes: metadata.ageMinutes,
-  });
-
-  // Step 4: Build scene prompt if fresh
-  const scenePrompt = isFresh ? buildScenePrompt(sceneToUse, true, 5, language) : '';
-
-  // Step 5: Log prompt generation result
-  if (scenePrompt) {
-    debugLog('buildAIContext', 'Scene prompt generated', scenePrompt.substring(0, 200) + '...');
-  } else {
-    debugWarn('buildAIContext', 'No scene prompt (scene not fresh or missing)');
-  }
-
-  // Step 6: Use scene prompt as context
-  const contextPrompt = scenePrompt;
-
-  debugLog('buildAIContext', 'Context prompt length', { length: contextPrompt.length });
-
-  return {
-    scenePrompt,
-    contextPrompt,
-    metadata,
-  };
-}
 
 /**
  * API request configuration result
@@ -138,7 +49,6 @@ export interface APIRequestConfig {
  * @param config - Chat AI configuration
  * @param conversationType - Type of conversation (simple, normal, detailed, storytelling)
  * @param currentPersonality - Current personality prompt
- * @param currentScene - Current scene data from store
  * @returns Complete API request configuration
  * @throws Error if API key is missing
  */
@@ -146,9 +56,7 @@ export function buildAPIRequestConfig(
   messages: ChatMessage[],
   config: ChatAIConfig,
   conversationType: 'simple' | 'normal' | 'detailed' | 'storytelling',
-  currentPersonality: string,
-  currentScene: SceneData | null,
-  currentLanguage: 'zh' | 'en' = 'zh'
+  currentPersonality: string
 ): APIRequestConfig {
   // Step 1: Get and validate API key
   const apiKey = config.apiKey || getClaudeApiKey();
@@ -167,22 +75,13 @@ export function buildAPIRequestConfig(
   // Step 4: Get personality text
   const personalityText = config.personality || currentPersonality;
 
-  // Step 5: Build scene context
-  const { contextPrompt } = buildSceneContext(
-    config.sceneContext,
-    currentScene,
-    30,
-    currentLanguage
-  );
-
-  // Step 6: Build system message
+  // Step 5: Build system message
   const systemMessage = buildSystemPrompt(
     personalityText,
     config.userEmotion,
     conversationType,
     config.backgroundStory,
-    contextPrompt,
-    config.objectRecognitionContext
+    config.visionContext
   );
 
   // Step 7: Filter and prepare context messages with time annotations
@@ -241,13 +140,13 @@ function getMinCacheTokens(model: string): number {
  * - Block 1 (Cached): Core prompt (Personality + Capability) ~1200 tokens ✅
  * - Block 2 (Dynamic): Emotional response (changes each conversation)
  * - Block 3 (Optional): Background story (if provided)
- * - Block 4 (Optional): Environment context (if provided)
+ * - Block 4 (Optional): Vision context: attached photo rules and session observations
  *
  * @param personality - Core personality prompt
  * @param userEmotion - Current user emotion state
  * @param conversationType - Type of conversation
  * @param backgroundStory - Optional background story
- * @param environmentContext - Optional environment context
+ * @param visionContext - Optional vision context (photo rules + observations)
  * @param model - Claude model being used (for token requirement check)
  * @returns Array of cacheable system blocks
  *
@@ -258,8 +157,7 @@ export function buildCacheableSystemPrompt(
   userEmotion: string | undefined,
   conversationType: 'simple' | 'normal' | 'detailed' | 'storytelling',
   backgroundStory?: string,
-  environmentContext?: string,
-  objectRecognitionContext?: string,
+  visionContext?: string,
   model: string = 'haiku',
   memoryBlock?: string
 ): CacheableSystemBlock[] {
@@ -323,21 +221,11 @@ export function buildCacheableSystemPrompt(
     });
   }
 
-  // Block 4: Object recognition context (OPTIONAL - not cached, HIGH PRIORITY)
-  if (objectRecognitionContext) {
+  // Block 4: Vision context (OPTIONAL - not cached): photo rules and session observations
+  if (visionContext) {
     systemBlocks.push({
       type: 'text',
-      text: `# 📸 重要：刚刚识别的物品\n${objectRecognitionContext}\n\n⚠️ 请基于上述识别结果回答用户问题，这是最新的视觉信息，优先级高于之前的对话内容。`,
-      // No cache_control - recent recognition data
-    });
-  }
-
-  // Block 5: Environment context (OPTIONAL - not cached, medium priority)
-  if (environmentContext) {
-    systemBlocks.push({
-      type: 'text',
-      text: `# 环境感知\n${environmentContext}`,
-      // No cache_control - real-time environment data
+      text: visionContext,
     });
   }
 
@@ -386,7 +274,6 @@ export interface CacheableAPIRequestConfig extends Omit<APIRequestConfig, 'syste
  * @param config - Chat AI configuration
  * @param conversationType - Type of conversation
  * @param currentPersonality - Current personality prompt
- * @param currentScene - Current scene data from store
  * @param enableCache - Enable prompt caching (default: true in production)
  * @returns Complete API request configuration with optional caching
  */
@@ -395,9 +282,7 @@ export function buildCacheableAPIRequestConfig(
   config: ChatAIConfig,
   conversationType: 'simple' | 'normal' | 'detailed' | 'storytelling',
   currentPersonality: string,
-  currentScene: SceneData | null,
   enableCache: boolean = process.env.NODE_ENV === 'production',
-  currentLanguage: 'zh' | 'en' = 'zh',
   memoryBlock?: string
 ): CacheableAPIRequestConfig {
   // Get base configuration (without systemMessage)
@@ -405,17 +290,7 @@ export function buildCacheableAPIRequestConfig(
     messages,
     config,
     conversationType,
-    currentPersonality,
-    currentScene,
-    currentLanguage
-  );
-
-  // Build scene context
-  const { contextPrompt } = buildSceneContext(
-    config.sceneContext,
-    currentScene,
-    30,
-    currentLanguage
+    currentPersonality
   );
 
   // Get personality text
@@ -431,8 +306,7 @@ export function buildCacheableAPIRequestConfig(
       config.userEmotion,
       conversationType,
       config.backgroundStory,
-      contextPrompt,
-      config.objectRecognitionContext,
+      config.visionContext,
       baseConfig.model, // Pass model for token requirement check
       memoryBlock
     );
@@ -444,8 +318,7 @@ export function buildCacheableAPIRequestConfig(
       config.userEmotion,
       conversationType,
       config.backgroundStory,
-      contextPrompt,
-      config.objectRecognitionContext
+      config.visionContext
     );
     debugWarn('buildCacheableAPIRequestConfig', 'Using traditional system prompt format (cache disabled)');
   }

@@ -20,21 +20,32 @@ const VALID_MOTIONS = new Set<string>([
   'full_pose', 'greeting', 'v_sign', 'photo_pose', 'spin', 'model_pose', 'crouch', 'angry',
 ]);
 
-const OPEN_TAG = '<action>';
-const CLOSE_TAG = '</action>';
+// Paired tags that are never spoken or shown: VRM actions and observation bookkeeping
+const HIDDEN_TAGS = ['action', 'observation', 'mentioned'] as const;
+const HIDDEN_BLOCK_REGEX = /<(action|observation|mentioned)>[\s\S]*?<\/\1>/g;
 
 /**
- * Returns the index where an incomplete action tag begins, or -1.
- * Covers an unclosed `<action>` block and a chunk that ends mid-way through
- * the opening tag itself (e.g. "<act"), which would otherwise leak into TTS.
+ * Returns the index where an incomplete hidden tag begins, or -1.
+ * Covers an unclosed `<action>`/`<observation>`/`<mentioned>` block and a chunk that
+ * ends mid-way through an opening tag (e.g. "<obs"), which would otherwise leak into TTS.
  */
 export function findPartialTagStart(text: string): number {
-  const open = text.lastIndexOf(OPEN_TAG);
-  if (open !== -1 && text.indexOf(CLOSE_TAG, open) === -1) return open;
-  for (let len = OPEN_TAG.length - 1; len >= 1; len--) {
-    if (text.endsWith(OPEN_TAG.slice(0, len))) return text.length - len;
+  let start = -1;
+  const consider = (index: number) => {
+    if (index !== -1 && (start === -1 || index < start)) start = index;
+  };
+  for (const name of HIDDEN_TAGS) {
+    const openTag = `<${name}>`;
+    const open = text.lastIndexOf(openTag);
+    if (open !== -1 && text.indexOf(`</${name}>`, open) === -1) consider(open);
+    for (let len = openTag.length - 1; len >= 1; len--) {
+      if (text.endsWith(openTag.slice(0, len))) {
+        consider(text.length - len);
+        break;
+      }
+    }
   }
-  return -1;
+  return start;
 }
 
 export function parseVRMAction(text: string): ParseActionResult {
@@ -54,7 +65,7 @@ export function parseVRMAction(text: string): ParseActionResult {
       // malformed JSON — discard tag but still strip it from text
     }
   }
-  let stripped = text.replace(/<action>[\s\S]*?<\/action>/g, '');
+  let stripped = text.replace(HIDDEN_BLOCK_REGEX, '');
 
   const partialStart = findPartialTagStart(stripped);
   const hasPartialTag = partialStart !== -1;
@@ -62,4 +73,28 @@ export function parseVRMAction(text: string): ParseActionResult {
   const cleanText = stripped.trim();
 
   return { intent, cleanText, hasPartialTag };
+}
+
+export interface HiddenTags {
+  /** One-sentence observation the model wrote about the attached photo */
+  observation: string | null;
+  /** Labels (e.g. "o1") of earlier observations the reply brought up */
+  mentionedLabels: string[];
+}
+
+/** Reads the observation bookkeeping tags from a complete raw reply */
+export function parseHiddenTags(raw: string): HiddenTags {
+  let observation: string | null = null;
+  for (const match of raw.matchAll(/<observation>([\s\S]*?)<\/observation>/g)) {
+    const text = match[1].trim();
+    observation = text || null;
+  }
+  const labels: string[] = [];
+  for (const match of raw.matchAll(/<mentioned>([\s\S]*?)<\/mentioned>/g)) {
+    for (const part of match[1].split(/[,，\s]+/)) {
+      const label = part.trim();
+      if (label && !labels.includes(label)) labels.push(label);
+    }
+  }
+  return { observation, mentionedLabels: labels };
 }

@@ -43,11 +43,13 @@ export interface ListeningState {
   conversationReturned: boolean;
   emptyStreak: number;
   lastTurnEndedAt: number | null;
+  /** First non-empty transcript of the current utterance */
+  utteranceStartedAt: number | null;
 }
 
 export type ListeningEvent =
   | { type: 'GATES_CHANGED'; open: boolean }
-  | { type: 'TRANSCRIPT_UPDATED'; transcript: string }
+  | { type: 'TRANSCRIPT_UPDATED'; transcript: string; now: number }
   | { type: 'SESSION_ENDED'; transcript: string; fatalError: boolean; now: number }
   | { type: 'BUSY_CHANGED'; busy: boolean; now: number }
   | { type: 'CONVERSATION_RETURNED'; now: number }
@@ -57,7 +59,7 @@ export type ListeningEffect =
   | { type: 'startStt' }
   | { type: 'stopStt' }
   | { type: 'clearTimers' }
-  | { type: 'sendUtterance'; text: string }
+  | { type: 'sendUtterance'; text: string; startedAt: number | null }
   | { type: 'scheduleTimer'; timer: TimerId; delayMs: number };
 
 export interface ReduceResult {
@@ -73,6 +75,7 @@ export const initialListeningState: ListeningState = {
   conversationReturned: false,
   emptyStreak: 0,
   lastTurnEndedAt: null,
+  utteranceStartedAt: null,
 };
 
 const turnTimeoutEffect: ListeningEffect = {
@@ -93,7 +96,7 @@ function enterCooldown(state: ListeningState, now: number): ReduceResult {
 
 function startListening(state: ListeningState): ReduceResult {
   return {
-    state: { ...state, phase: 'listening' },
+    state: { ...state, phase: 'listening', utteranceStartedAt: null },
     effects: [{ type: 'clearTimers' }, { type: 'startStt' }],
   };
 }
@@ -146,7 +149,7 @@ export function listeningReducer(
           effects: [
             { type: 'clearTimers' },
             { type: 'stopStt' },
-            { type: 'sendUtterance', text: event.transcript },
+            { type: 'sendUtterance', text: event.transcript, startedAt: state.utteranceStartedAt },
             turnTimeoutEffect,
           ],
         };
@@ -200,7 +203,10 @@ export function listeningReducer(
         return { state, effects: [] };
       }
       return {
-        state,
+        state:
+          state.utteranceStartedAt === null
+            ? { ...state, utteranceStartedAt: event.now }
+            : state,
         effects: [
           { type: 'scheduleTimer', timer: 'endpoint', delayMs: END_OF_SPEECH_SILENCE_MS },
         ],

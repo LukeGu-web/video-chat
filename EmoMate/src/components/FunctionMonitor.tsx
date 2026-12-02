@@ -33,12 +33,7 @@ const VRMA_MOTION_LABELS: Record<VRMAMotionName, string> = {
 // Props Interface
 // ============================================
 
-export interface FunctionMonitorProps {
-  /** Handler for manual scene analysis test */
-  onTestSceneAnalysis?: () => void;
-  /** Is scene analysis currently running */
-  isAnalyzing?: boolean;
-}
+export interface FunctionMonitorProps {}
 
 // ============================================
 // Collapsible Section Component
@@ -146,10 +141,7 @@ const InfoRow: React.FC<InfoRowProps> = ({
 // Main FunctionMonitor Component
 // ============================================
 
-export const FunctionMonitor: React.FC<FunctionMonitorProps> = ({
-  onTestSceneAnalysis,
-  isAnalyzing = false,
-}) => {
+export const FunctionMonitor: React.FC<FunctionMonitorProps> = () => {
   const data = useMonitorStore((state) => state.data);
   const [expandedSections, setExpandedSections] = useState({
     avatar: true,
@@ -190,12 +182,7 @@ export const FunctionMonitor: React.FC<FunctionMonitorProps> = ({
   const emotionStatusColor =
     data.emotion.combinedEmotion !== 'neutral' ? 'green' : 'blue';
 
-  // Determine Scene system status color
-  const sceneStatusColor = data.sceneUnderstanding.isAnalyzing
-    ? 'yellow'
-    : data.sceneUnderstanding.currentLocation
-    ? 'green'
-    : 'gray';
+  const sceneStatusColor = data.backgroundScene ? 'green' : 'gray';
 
   return (
     <Animated.View
@@ -383,9 +370,9 @@ export const FunctionMonitor: React.FC<FunctionMonitorProps> = ({
           </View>
         </CollapsibleSection>
 
-        {/* Scene Understanding Section */}
+        {/* Background Scene Section */}
         <CollapsibleSection
-          title='Scene Understanding'
+          title='Background Scene'
           isExpanded={expandedSections.scene}
           onToggle={() => toggleSection('scene')}
           statusColor={sceneStatusColor}
@@ -411,7 +398,6 @@ export const FunctionMonitor: React.FC<FunctionMonitorProps> = ({
                 </Text>
               </View>
 
-              <View className='my-1 border-t border-gray-700' />
             </>
           ) : (
             <Text className='mb-2 font-mono text-xs text-gray-400'>
@@ -419,49 +405,6 @@ export const FunctionMonitor: React.FC<FunctionMonitorProps> = ({
             </Text>
           )}
 
-          <Text className='mb-1 text-xs font-semibold text-gray-300'>
-            Analysis Status
-          </Text>
-          <InfoRow
-            label='Analyzing'
-            value={data.sceneUnderstanding.isAnalyzing}
-            valueColor={data.sceneUnderstanding.isAnalyzing ? 'yellow' : 'gray'}
-          />
-          <InfoRow
-            label='API Calls'
-            value={data.sceneUnderstanding.totalAPICalls}
-          />
-          <InfoRow
-            label='Location'
-            value={data.sceneUnderstanding.currentLocation || 'none'}
-          />
-          <InfoRow
-            label='Timer'
-            value={data.sceneUnderstanding.timerEnabled ? 'ON' : 'OFF'}
-            valueColor={data.sceneUnderstanding.timerEnabled ? 'green' : 'gray'}
-          />
-          <InfoRow
-            label='Next'
-            value={`${data.sceneUnderstanding.nextCaptureInSeconds}s`}
-          />
-
-          {/* Manual Test Button */}
-          {onTestSceneAnalysis && (
-            <View className='mt-2'>
-              <TouchableOpacity
-                onPress={onTestSceneAnalysis}
-                disabled={isAnalyzing}
-                className={`px-3 py-2 rounded ${
-                  isAnalyzing ? 'bg-gray-600' : 'bg-blue-600'
-                }`}
-                activeOpacity={0.7}
-              >
-                <Text className='text-xs font-semibold text-white text-center'>
-                  {isAnalyzing ? '分析中...' : '🧪 手动测试场景分析'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
         </CollapsibleSection>
       </ScrollView>
     </Animated.View>

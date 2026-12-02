@@ -1,4 +1,4 @@
-import { findPartialTagStart, parseVRMAction } from './parseVRMAction';
+import { findPartialTagStart, parseHiddenTags, parseVRMAction } from './parseVRMAction';
 
 describe('parseVRMAction', () => {
   test('parses an emotion tag', () => {
@@ -47,5 +47,30 @@ describe('findPartialTagStart', () => {
   test('returns length - 4 for text ending in a partial opening tag', () => {
     const text = 'hi<act';
     expect(findPartialTagStart(text)).toBe(text.length - 4);
+  });
+});
+
+describe('hidden observation tags', () => {
+  test('strips observation and mentioned tags from spoken text', () => {
+    expect(parseVRMAction('好可爱!<observation>蓝色猫咪马克杯</observation>').cleanText).toBe('好可爱!');
+    expect(parseVRMAction('嗯<mentioned>o1</mentioned>').cleanText).toBe('嗯');
+  });
+
+  // Review Focus 3: tags split across stream chunks never leak into speech
+  test('holds back partial hidden tags', () => {
+    expect(parseVRMAction('好可爱<obser')).toMatchObject({ cleanText: '好可爱', hasPartialTag: true });
+    expect(parseVRMAction('好可爱<observation>蓝色')).toMatchObject({
+      cleanText: '好可爱',
+      hasPartialTag: true,
+    });
+    expect(parseVRMAction('嗯<mentioned>o')).toMatchObject({ cleanText: '嗯', hasPartialTag: true });
+    expect(findPartialTagStart('abc<menti')).toBe(3);
+  });
+
+  test('parseHiddenTags extracts the observation and mentioned labels', () => {
+    expect(
+      parseHiddenTags('x<observation> 蓝色马克杯 </observation><mentioned>o1, o3,o1</mentioned>')
+    ).toEqual({ observation: '蓝色马克杯', mentionedLabels: ['o1', 'o3'] });
+    expect(parseHiddenTags('没有标签')).toEqual({ observation: null, mentionedLabels: [] });
   });
 });

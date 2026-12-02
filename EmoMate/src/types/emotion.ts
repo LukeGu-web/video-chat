@@ -82,11 +82,13 @@ export interface EmotionDetectorProps {
   onEmotionDetected: (emotion: EmotionType) => void;
   isActive?: boolean;
   detectionInterval?: number; // milliseconds, default 1000
-  onFrameCaptured?: (base64: string, timestamp: number) => void; // Scene understanding frame capture
-  frameCaptureInterval?: number; // milliseconds, default 30000 (30 seconds)
   // Filled by EmotionDetector with a function that takes a photo right now
-  // (from the camera that is currently active) and resolves to base64, or null on failure.
+  // (from the camera that is currently active) and resolves to a temporary file path, or null on failure.
   captureNowRef?: { current: (() => Promise<string | null>) | null };
+  /** Called when the user switches between the front and back camera */
+  onCameraPositionChange?: (position: 'front' | 'back') => void;
+  /** Called when a face appears in or disappears from the picture */
+  onFacePresenceChange?: (present: boolean) => void;
 }
 
 export interface EmotionState {

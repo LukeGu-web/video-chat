@@ -54,13 +54,13 @@ src/
 │   ├── motion/       # MotionCoordinator (state machine) + motionMapper
 │   ├── retrieval/    # RAG pipeline
 │   ├── speak/        # TTSQueue, FishAudioProvider, ExpoSpeechProvider, AudioCache, textToViseme
-│   └── vision/       # camera, face detection, scene understanding, object recognition
+│   └── vision/       # camera, face detection, visual moments (photos the user shows, observation log)
 ├── components/       # CharacterWebView (bridge), CharacterAvatar, EmotionAwareCharacter, vision UI
 ├── constants/        # ai.ts (API config, prompts), personality.ts, backgroundScenes.ts, speak.ts
 ├── hooks/            # useChatAI (main loop), hooks/ai/* (context builders, proactive talk), memory hooks
-├── screens/          # Welcome, Home, ChatHistory, SceneHistory
+├── screens/          # Welcome, Home, ChatHistory, ObservationTimeline, ApiKeys
 ├── store/            # Zustand stores + memoryDatabase (SQLite)
-├── types/            # emotion, memory, scene, vrm, speak/
+├── types/            # emotion, memory, vrm, speak/
 └── utils/            # parseVRMAction, languageDetection, smallTalk, permissions, ...
 ```
 
@@ -71,7 +71,7 @@ src/
 - **TTS:** `TTSQueue` synthesises up to 2 sentences in parallel and plays them in order. Provider is Fish Audio; config in `FISH_AUDIO_CONFIG` (`constants/ai.ts`). Details: `docs/TTS_FEATURES.md`.
 - **Avatar control:** `CharacterWebView` sends `VRMCommand`s (see `types/vrm.ts`) to the WebView. `MotionCoordinator` decides which expression/preset/VRMA clip to play based on TTS, thinking and camera-emotion state. The AI requests motions with `<action>{"emotion":"laugh"}` or a VRMA clip name, parsed by `utils/parseVRMAction.ts`. Details: `docs/VRMA_ANIMATION_GUIDE.md`, `../character/CLAUDE.md`.
 - **Emotion:** MLKit facial emotion + text analysis (Plutchik 8 emotions; text takes priority). Details: `docs/EMOTION_VISION.md`.
-- **Vision:** Claude Vision scene understanding and object recognition, with persistent scene history.
+- **Vision (visual moments):** photos are taken only when the user shows something (camera flip, object held in front of the face, speaking on the back camera, "what is this"). The photo goes into that turn's Claude request; unused photos get a short background observation the character may bring up once. Observation timeline screen with deletion; photos kept 7 days. Code in `capabilities/vision/moments/`. Details: `docs/EMOTION_VISION.md`.
 - **Continuous listening:** in normal mode the home screen listens automatically (half-duplex: no listening during the AI's turn). Pure state machine `capabilities/listen/listeningMachine.ts` + `speechFilter.ts`, wired by `useContinuousListening`. Mic mute switch lives in the settings menu (`listeningStore`). Debug mode (`SHOW_TEST_COMPONENTS`) keeps the manual buttons. Details: `docs/OTHER_FEATURES.md`.
 - **Proactive talk:** 1/2/3 minute silence stages, falling back to memory-based topic seeds. It only works while the app is in the foreground.
 - **Language:** auto-detected zh/en (`utils/languageDetection.ts`).

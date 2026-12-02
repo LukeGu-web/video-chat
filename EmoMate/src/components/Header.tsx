@@ -31,12 +31,12 @@ const Header: React.FC = () => {
       },
     },
     {
-      id: 'sceneHistory',
-      label: '场景历史',
+      id: 'observations',
+      label: '观察记录',
       icon: '📸',
       onPress: () => {
         setIsModalVisible(false);
-        navigation.navigate('SceneHistory');
+        navigation.navigate('ObservationTimeline');
       },
     },
     {
