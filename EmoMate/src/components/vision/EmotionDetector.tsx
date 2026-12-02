@@ -54,15 +54,16 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
   // Camera ref kept for the VisionCamera component
   const cameraRef = useRef<CameraRef | null>(null);
   // Photo output used for visual moments (photos are taken on demand only)
-  // Photos are resized to 768px tall anyway: capture small and fast instead of the 12MP default
-  const photoOutput = usePhotoOutput({
-    targetResolution: CommonResolutions.HD_4_3,
-    qualityPrioritization: 'speed',
-  });
-
   // Use capability hooks
   const { hasPermission, requestPermission } = useCameraPermissions();
   const { device, position, switchCamera } = useCamera('front');
+
+  // Photos are resized to 768px tall anyway: capture small instead of the 12MP default.
+  // 'speed' throws on devices that do not support it, so fall back to 'balanced'.
+  const photoOutput = usePhotoOutput({
+    targetResolution: CommonResolutions.HD_4_3,
+    qualityPrioritization: device?.supportsSpeedQualityPrioritization ? 'speed' : 'balanced',
+  });
   const { faceDetectorOutput, faceDetected } = useFaceDetection({
     isActive: isActive && hasPermission,
     cameraFacing: position,
