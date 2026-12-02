@@ -2,6 +2,23 @@ import { ExpoConfig, ConfigContext } from 'expo/config';
 import * as dotenv from 'dotenv';
 dotenv.config();
 
+/**
+ * Decides which API keys from .env may be written into the app config `extra`.
+ * Only local runs (no EAS profile) and the `development` profile get them;
+ * preview and production builds never carry the owner's keys.
+ * Defined here because Expo cannot import other .ts files from app.config.ts.
+ */
+export function resolveKeyExtra(
+  env: Record<string, string | undefined>
+): { claudeApiKey?: string; fishAudioApiKey?: string } {
+  const profile = env.EAS_BUILD_PROFILE;
+  if (profile !== undefined && profile !== 'development') return {};
+  return {
+    claudeApiKey: env.CLAUDE_API_KEY,
+    fishAudioApiKey: env.FISH_AUDIO_API_KEY,
+  };
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default ({ config }: ConfigContext): any => ({
   ...config,
@@ -67,8 +84,8 @@ export default ({ config }: ConfigContext): any => ({
     eas: {
       projectId: 'd96cc4b9-d302-44a3-83f0-362985174c0e',
     },
-    claudeApiKey: process.env.CLAUDE_API_KEY,
-    fishAudioApiKey: process.env.FISH_AUDIO_API_KEY,
+    // Owner's dev keys: only for local and development builds (see resolveKeyExtra above)
+    ...resolveKeyExtra(process.env),
     characterViewUrl: process.env.HIYORI_VIEW_URL,
     showTestComponents: process.env.SHOW_TEST_COMPONENTS === 'true',
   },
