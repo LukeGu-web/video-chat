@@ -5,7 +5,10 @@
  * This file defines all navigation route parameters for type-safe navigation.
  */
 
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import {
+  NativeStackNavigationProp,
+  NativeStackScreenProps,
+} from '@react-navigation/native-stack';
 
 /**
  * Root Stack Navigator Parameter List
@@ -17,6 +20,7 @@ export type RootStackParamList = {
   Home: undefined;
   ChatHistory: undefined;
   SceneHistory: undefined;
+  ApiKeys: { mode: 'setup' | 'edit' };
 };
 
 /**
@@ -40,4 +44,14 @@ export type ChatHistoryScreenNavigationProp = NativeStackNavigationProp<
 export type SceneHistoryScreenNavigationProp = NativeStackNavigationProp<
   RootStackParamList,
   'SceneHistory'
+>;
+
+export type ApiKeysScreenNavigationProp = NativeStackNavigationProp<
+  RootStackParamList,
+  'ApiKeys'
+>;
+
+export type ApiKeysScreenProps = NativeStackScreenProps<
+  RootStackParamList,
+  'ApiKeys'
 >;
