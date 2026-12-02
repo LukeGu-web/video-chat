@@ -5,6 +5,7 @@ import { ChatMessage } from '../store/chatStore';
 import { useMemoryStore } from '../store/memoryStore';
 import { insertEpisode, insertFact } from '../store/memoryDatabase';
 import { debugLog, debugWarn } from '../utils/debug';
+import { reportKeyRejected } from '../capabilities/apiKeys/keyRejection';
 
 function isExtractionResult(val: unknown): val is ExtractionResult {
   if (typeof val !== 'object' || val === null) return false;
@@ -80,6 +81,7 @@ async function callExtractionAPI(messages: ChatMessage[]): Promise<ExtractionRes
     }),
   });
 
+  if (response.status === 401) reportKeyRejected('claude');
   if (!response.ok) {
     throw new Error(`Extraction API error: ${response.status}`);
   }
