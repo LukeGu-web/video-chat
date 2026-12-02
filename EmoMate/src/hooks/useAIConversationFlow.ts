@@ -84,6 +84,7 @@ export const useAIConversationFlow = (
           endedAt,
         });
 
+        const photoReadyAt = Date.now();
         if (moment) {
           setLooking?.(true);
           if (smallTalkTTS) {
@@ -110,7 +111,16 @@ export const useAIConversationFlow = (
             backgroundStory: backgroundContext ? formatStoryForAI(backgroundContext) : undefined,
             image: moment ? { base64: moment.base64 } : undefined,
             visionContext,
-            onFirstSentence: stopSmallTalk,
+            onFirstSentence: () => {
+              stopSmallTalk();
+              if (moment) {
+                const now = Date.now();
+                // Latency of a turn with a photo, measured from the end of the utterance
+                console.log(
+                  `[VisionTiming] photo ready ${photoReadyAt - endedAt}ms, first sentence ${now - endedAt}ms (Claude ${now - photoReadyAt}ms)`
+                );
+              }
+            },
           });
         } finally {
           stopSmallTalk();

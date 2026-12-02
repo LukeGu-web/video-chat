@@ -15,6 +15,7 @@ import React, { useRef, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import {
   usePhotoOutput,
+  CommonResolutions,
   type CameraOutput,
   type CameraRef,
 } from 'react-native-vision-camera';
@@ -53,7 +54,11 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
   // Camera ref kept for the VisionCamera component
   const cameraRef = useRef<CameraRef | null>(null);
   // Photo output used for visual moments (photos are taken on demand only)
-  const photoOutput = usePhotoOutput();
+  // Photos are resized to 768px tall anyway: capture small and fast instead of the 12MP default
+  const photoOutput = usePhotoOutput({
+    targetResolution: CommonResolutions.HD_4_3,
+    qualityPrioritization: 'speed',
+  });
 
   // Use capability hooks
   const { hasPermission, requestPermission } = useCameraPermissions();
