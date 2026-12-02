@@ -1,14 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
 } from 'expo-speech-recognition';
 import { audioModeManager } from '../../utils/audioModeManager';
+import { isFatalSpeechError } from './speechErrors';
 
 export interface SpeechToTextResult {
   transcript: string;
   confidence?: number;
   isFinal: boolean;
+}
+
+/**
+ * Summary of one finished recognition session, published on every `end` event.
+ * `id` increases with each session so consumers can react to each one exactly once.
+ */
+export interface SpeechSession {
+  id: number;
+  transcript: string;
+  fatalError: boolean;
 }
 
 export interface UseSpeechToTextReturn {
@@ -19,6 +30,7 @@ export interface UseSpeechToTextReturn {
   stopListening: () => void;
   clearTranscript: () => void;
   isSupported: boolean;
+  lastSession: SpeechSession | null;
 }
 
 export const useSpeechToText = (): UseSpeechToTextReturn => {
@@ -26,6 +38,12 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSupported, setIsSupported] = useState(false);
+  const [lastSession, setLastSession] = useState<SpeechSession | null>(null);
+
+  // Per-session values; refs because the `end` handler can see stale state
+  const sessionTranscriptRef = useRef('');
+  const sessionFatalRef = useRef(false);
+  const sessionCounterRef = useRef(0);
 
   // Check if speech recognition is supported
   useEffect(() => {
@@ -66,12 +84,20 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
 
   // Handle speech recognition events
   useSpeechRecognitionEvent('start', () => {
+    sessionTranscriptRef.current = '';
+    sessionFatalRef.current = false;
     setIsListening(true);
     setError(null);
   });
 
   useSpeechRecognitionEvent('end', async () => {
     setIsListening(false);
+    sessionCounterRef.current += 1;
+    setLastSession({
+      id: sessionCounterRef.current,
+      transcript: sessionTranscriptRef.current,
+      fatalError: sessionFatalRef.current,
+    });
   });
 
   useSpeechRecognitionEvent('result', (event) => {
@@ -79,19 +105,34 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
     if (results && results.length > 0) {
       const result = results[0];
       if (result.transcript) {
+        sessionTranscriptRef.current = result.transcript;
         setTranscript(result.transcript);
       }
     }
   });
 
   useSpeechRecognitionEvent('error', (event) => {
+    if (isFatalSpeechError(event.error)) {
+      sessionFatalRef.current = true;
+    }
     setError(`Speech recognition error: ${event.error}`);
     setIsListening(false);
   });
 
+  // start() can fail before any `end` event fires; publish a session so consumers never wait forever
+  const publishFailedSession = () => {
+    sessionCounterRef.current += 1;
+    setLastSession({
+      id: sessionCounterRef.current,
+      transcript: '',
+      fatalError: true,
+    });
+  };
+
   const startListening = async () => {
     if (!isSupported) {
       setError('Speech recognition not supported');
+      publishFailedSession();
       return;
     }
 
@@ -106,6 +147,7 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
 
       if (!permissionStatus.granted) {
         setError('语音识别权限未授予，请在设置中开启');
+        publishFailedSession();
         return;
       }
 
@@ -127,6 +169,7 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
     } catch (err) {
       setError(`Failed to start speech recognition: ${err}`);
       setIsListening(false);
+      publishFailedSession();
     }
   };
 
@@ -166,5 +209,6 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
     stopListening,
     clearTranscript,
     isSupported,
+    lastSession,
   };
 };
