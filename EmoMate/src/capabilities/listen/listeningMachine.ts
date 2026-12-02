@@ -17,6 +17,7 @@ import { filterUtterance } from './speechFilter';
 import {
   BACKOFF_STEPS_MS,
   COOLDOWN_MS,
+  END_OF_SPEECH_SILENCE_MS,
   TURN_TIMEOUT_MS,
 } from './listeningConfig';
 
@@ -28,7 +29,7 @@ export type ListeningPhase =
   | 'speaking'
   | 'cooldown';
 
-export type TimerId = 'restart' | 'cooldown' | 'turnTimeout';
+export type TimerId = 'restart' | 'cooldown' | 'turnTimeout' | 'endpoint';
 
 export interface ListeningState {
   phase: ListeningPhase;
@@ -46,6 +47,7 @@ export interface ListeningState {
 
 export type ListeningEvent =
   | { type: 'GATES_CHANGED'; open: boolean }
+  | { type: 'TRANSCRIPT_UPDATED'; transcript: string }
   | { type: 'SESSION_ENDED'; transcript: string; fatalError: boolean; now: number }
   | { type: 'BUSY_CHANGED'; busy: boolean; now: number }
   | { type: 'CONVERSATION_RETURNED'; now: number }
@@ -192,7 +194,27 @@ export function listeningReducer(
       return { state: next, effects: [] };
     }
 
+    case 'TRANSCRIPT_UPDATED': {
+      // Every change restarts the silence countdown; the timer firing means the user stopped talking
+      if (state.phase !== 'listening' || event.transcript.trim().length === 0) {
+        return { state, effects: [] };
+      }
+      return {
+        state,
+        effects: [
+          { type: 'scheduleTimer', timer: 'endpoint', delayMs: END_OF_SPEECH_SILENCE_MS },
+        ],
+      };
+    }
+
     case 'TIMER_FIRED': {
+      if (event.timer === 'endpoint') {
+        // Stop the recognizer to get its final result; SESSION_ENDED then moves the phase on
+        return {
+          state,
+          effects: state.phase === 'listening' ? [{ type: 'stopStt' }] : [],
+        };
+      }
       if (event.timer === 'turnTimeout') {
         if (state.phase === 'processing' || state.phase === 'speaking') {
           return enterCooldown({ ...state, conversationReturned: true }, event.now);

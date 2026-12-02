@@ -12,6 +12,13 @@ export const COOLDOWN_MS = 500;
 /** Restart delays after consecutive empty/rejected sessions; the last value is the cap. */
 export const BACKOFF_STEPS_MS: readonly number[] = [500, 1000, 2000, 4000, 8000, 10000];
 
+/**
+ * Own end-of-speech detection: once the recognizer's transcript stops changing for this long,
+ * the session is stopped to get the final result. Without it, iOS waits for its own endpointer
+ * (up to ~3s of silence on iOS 17-), which makes replies feel slow.
+ */
+export const END_OF_SPEECH_SILENCE_MS = 1200;
+
 /** Safety net: a turn that never reports completion is forced to end after this long. */
 export const TURN_TIMEOUT_MS = 45000;
 

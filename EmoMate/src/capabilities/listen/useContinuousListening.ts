@@ -18,6 +18,8 @@ export interface UseContinuousListeningParams {
   isFocused: boolean;
   /** isLoading || isGenerating || isSpeaking from useChatAI */
   busy: boolean;
+  /** Live (interim) transcript of the running STT session */
+  transcript: string;
   lastSession: SpeechSession | null;
   startListening: () => void;
   stopListening: () => void;
@@ -33,7 +35,7 @@ export interface UseContinuousListeningParams {
 export function useContinuousListening(
   params: UseContinuousListeningParams
 ): { phase: ListeningPhase } {
-  const { enabled, isMuted, isFocused, busy, lastSession } = params;
+  const { enabled, isMuted, isFocused, busy, transcript, lastSession } = params;
 
   const [phase, setPhase] = useState<ListeningPhase>(initialListeningState.phase);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
@@ -98,6 +100,12 @@ export function useContinuousListening(
   const dispatch = useCallback(
     (event: ListeningEvent) => {
       const result = listeningReducer(stateRef.current, event);
+      if (result.state.phase !== stateRef.current.phase) {
+        // Timestamps make it possible to see where a slow reply loses its time
+        console.log(
+          `[Listening] ${stateRef.current.phase} -> ${result.state.phase} (${event.type}) @${Date.now()}`
+        );
+      }
       stateRef.current = result.state;
       setPhase(result.state.phase);
       result.effects.forEach(runEffect);
@@ -122,6 +130,10 @@ export function useContinuousListening(
   useEffect(() => {
     dispatch({ type: 'BUSY_CHANGED', busy, now: Date.now() });
   }, [busy, dispatch]);
+
+  useEffect(() => {
+    dispatch({ type: 'TRANSCRIPT_UPDATED', transcript });
+  }, [transcript, dispatch]);
 
   useEffect(() => {
     if (!lastSession) return;

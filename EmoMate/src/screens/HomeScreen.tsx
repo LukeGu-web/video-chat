@@ -43,7 +43,7 @@ import {
 
 const EMOTION_DETECTOR_CONFIG = {
   detectionInterval: 30000,
-  frameCaptureInterval: 5000, // 5 seconds - faster initial capture for scene understanding
+  frameCaptureInterval: 30000, // 30 seconds; object questions take a fresh photo themselves
 } as const;
 
 // HomeScreen内容组件
@@ -355,6 +355,7 @@ const HomeScreen: React.FC = () => {
     isMuted: isMicMuted,
     isFocused,
     busy: isAILoading || isGenerating || isSpeaking,
+    transcript,
     lastSession,
     startListening,
     stopListening,

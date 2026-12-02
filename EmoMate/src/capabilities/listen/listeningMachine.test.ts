@@ -42,8 +42,12 @@ const returned = (now = 0): ListeningEvent => ({
   type: 'CONVERSATION_RETURNED',
   now,
 });
+const transcriptUpdated = (transcript: string): ListeningEvent => ({
+  type: 'TRANSCRIPT_UPDATED',
+  transcript,
+});
 const timer = (
-  id: 'restart' | 'cooldown' | 'turnTimeout',
+  id: 'restart' | 'cooldown' | 'turnTimeout' | 'endpoint',
   now = 0
 ): ListeningEvent => ({ type: 'TIMER_FIRED', timer: id, now });
 
@@ -214,5 +218,38 @@ describe('listeningReducer', () => {
     const out = run([ended('你好吗')]);
     expect(out.state.phase).toBe('off');
     expect(out.effects).toEqual([]);
+  });
+
+  describe('end-of-speech detection', () => {
+    const endpointDelay = (effects: ListeningEffect[]) => {
+      const e = effects.find(
+        (x) => x.type === 'scheduleTimer' && x.timer === 'endpoint'
+      );
+      return e && e.type === 'scheduleTimer' ? e.delayMs : undefined;
+    };
+
+    it('schedules the endpoint timer when the transcript changes while listening', () => {
+      const out = run([open, transcriptUpdated('你好')]);
+      expect(out.state.phase).toBe('listening');
+      expect(endpointDelay(out.effects)).toBe(1200);
+    });
+
+    it('does not schedule the endpoint timer for an empty transcript', () => {
+      const out = run([open, transcriptUpdated('  ')]);
+      expect(out.effects).toEqual([]);
+    });
+
+    it('stops the recognizer when the endpoint timer fires, and stays in listening until the session ends', () => {
+      const out = run([open, transcriptUpdated('你好'), timer('endpoint')]);
+      expect(out.state.phase).toBe('listening');
+      expect(out.effects).toEqual([{ type: 'stopStt' }]);
+    });
+
+    it('ignores transcript updates and endpoint timers outside listening', () => {
+      const processing = run([open, ended('这是什么')]).state;
+      expect(run([transcriptUpdated('你好')], processing).effects).toEqual([]);
+      expect(run([timer('endpoint')], processing).effects).toEqual([]);
+      expect(run([transcriptUpdated('你好')]).effects).toEqual([]);
+    });
   });
 });
