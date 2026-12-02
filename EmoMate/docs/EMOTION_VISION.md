@@ -133,7 +133,7 @@ vision-camera 5 没有 Expo config 插件，相机和麦克风权限说明直接
 | 翻转摄像头 (`flip`) | 切换前后摄像头，画面稳定 1 秒后拍 |
 | 举到镜头前 (`occlusion`) | 人脸连续出现 3 秒以上后消失超过 1 秒（前置摄像头） |
 | 后置画面 (`back-camera-utterance`) | 正在用后置摄像头时用户说话，说完立刻拍 |
-| 你让我看 (`keyword`) | 前置摄像头时用户说“这是什么”“看看这个”等（`objectPhrases.ts`） |
+| 你让我看 (`keyword`) | 前置摄像头时用户问“这是什么”“我手里拿的是啥”“你看得到吗”等（`objectPhrases.ts`：固定短语 + 句式匹配） |
 
 两次视觉时刻之间至少间隔 5 秒。常量都在 `capabilities/vision/moments/momentsConfig.ts`。
 
