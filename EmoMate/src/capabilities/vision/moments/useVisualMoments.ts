@@ -43,6 +43,10 @@ export interface UseVisualMomentsReturn {
     startedAt: number;
     endedAt: number;
   }) => Promise<AttachedMoment | null>;
+  /** Photo for the look_at_camera tool: taken now as 'asked' and marked used right away */
+  captureForLook: () => Promise<AttachedMoment | null>;
+  /** Current camera position and whether a photo can be taken now */
+  getCameraState: () => { position: CameraPosition; cameraReady: boolean };
 }
 
 export function useVisualMoments(params: UseVisualMomentsParams): UseVisualMomentsReturn {
@@ -189,5 +193,28 @@ export function useVisualMoments(params: UseVisualMomentsParams): UseVisualMomen
     [capturePhoto, dispatch]
   );
 
-  return { onCameraPositionChange, onFacePresenceChange, takeForUtterance };
+  const captureForLook = useCallback(async (): Promise<AttachedMoment | null> => {
+    const momentId = `m${Date.now()}`;
+    const saved = await capturePhoto(momentId, 'asked');
+    if (!saved) return null;
+    // Used by this turn, so no background observation
+    dispatch({ type: 'MOMENT_USED', momentId });
+    return { momentId, base64: saved.base64 };
+  }, [capturePhoto, dispatch]);
+
+  const getCameraState = useCallback(
+    () => ({
+      position: stateRef.current.position,
+      cameraReady: paramsRef.current.captureNowRef.current !== null,
+    }),
+    []
+  );
+
+  return {
+    onCameraPositionChange,
+    onFacePresenceChange,
+    takeForUtterance,
+    captureForLook,
+    getCameraState,
+  };
 }

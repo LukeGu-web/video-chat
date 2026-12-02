@@ -2,7 +2,7 @@
 export type CameraPosition = 'front' | 'back';
 
 /** Why a photo was taken */
-export type MomentTrigger = 'flip' | 'occlusion' | 'back-camera-utterance' | 'keyword';
+export type MomentTrigger = 'flip' | 'occlusion' | 'back-camera-utterance' | 'keyword' | 'asked';
 
 /** A photo taken at a visual moment, waiting to be used by an utterance or observed */
 export interface CapturedMoment {

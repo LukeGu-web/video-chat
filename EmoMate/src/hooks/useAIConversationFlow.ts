@@ -4,7 +4,8 @@
  * Runs one conversation turn:
  * 1. Finds the photo that belongs to the utterance (a visual moment, or one taken now)
  * 2. Plays short filler speech while a turn with a photo waits for its first sentence
- * 3. Sends the message with the photo and the session's observations
+ * 3. Sends the message with the photo and the session's observations; on the front
+ *    camera without a photo, lets the character call look_at_camera itself
  * 4. Records what the character saw and which observations it brought up
  *
  * @module useAIConversationFlow
@@ -19,7 +20,9 @@ import {
   buildVisionContext,
   DEFAULT_UTTERANCE_MS,
   formatObservationsForPrompt,
+  shouldOfferLookTool,
   type AttachedMoment,
+  type CameraPosition,
 } from '../capabilities/vision/moments';
 import { useObservationStore } from '../store/observationStore';
 
@@ -34,6 +37,8 @@ export interface AIConversationFlowConfig {
       startedAt: number;
       endedAt: number;
     }) => Promise<AttachedMoment | null>;
+    captureForLook: () => Promise<AttachedMoment | null>;
+    getCameraState: () => { position: CameraPosition; cameraReady: boolean };
   };
 
   setToast: (message: string, type: 'error' | 'success') => void;
@@ -84,24 +89,37 @@ export const useAIConversationFlow = (
           endedAt,
         });
 
+        const startSmallTalk = () => {
+          if (!smallTalkTTS) return;
+          stopSmallTalk();
+          const manager = createSmallTalkManager(
+            (text) => smallTalkTTS.speak(text, { voiceId: FISH_AUDIO_CONFIG.voices.lanlan }),
+            () => smallTalkTTS.stop()
+          );
+          smallTalkManagerRef.current = manager;
+          manager.start();
+        };
+
         const photoReadyAt = Date.now();
         if (moment) {
           setLooking?.(true);
-          if (smallTalkTTS) {
-            const manager = createSmallTalkManager(
-              (text) => smallTalkTTS.speak(text, { voiceId: FISH_AUDIO_CONFIG.voices.lanlan }),
-              () => smallTalkTTS.stop()
-            );
-            smallTalkManagerRef.current = manager;
-            manager.start();
-          }
+          startSmallTalk();
         }
+
+        const { position, cameraReady } = visualMoments.getCameraState();
+        const lookOffered = shouldOfferLookTool({ position, hasImage: !!moment, cameraReady });
 
         const { entries, session } = useObservationStore.getState();
         const visionContext = buildVisionContext({
           hasImage: !!moment,
           observationsText: formatObservationsForPrompt(entries, session.sessionId),
+          lookOffered,
         });
+
+        // Look tool timing, measured from the end of the utterance
+        let lookStartedAt: number | null = null;
+        let lookPhotoReadyAt: number | null = null;
+        let lookTimingLogged = false;
 
         let result: SendMessageResult | undefined;
         try {
@@ -111,26 +129,49 @@ export const useAIConversationFlow = (
             backgroundStory: backgroundContext ? formatStoryForAI(backgroundContext) : undefined,
             image: moment ? { base64: moment.base64 } : undefined,
             visionContext,
+            // Always sent so the tool definition keeps the cache prefix stable
+            look: {
+              offer: lookOffered,
+              capture: async () => {
+                const looked = await visualMoments.captureForLook();
+                lookPhotoReadyAt = Date.now();
+                return looked;
+              },
+              onLookStart: (hadPreText) => {
+                lookStartedAt = Date.now();
+                setLooking?.(true);
+                // Nothing was said before the tool call: fill the silence while she looks
+                if (!hadPreText) startSmallTalk();
+              },
+            },
+            // Called once per streaming request; a look turn has two
             onFirstSentence: () => {
               stopSmallTalk();
+              const now = Date.now();
               if (moment) {
-                const now = Date.now();
                 // Latency of a turn with a photo, measured from the end of the utterance
                 console.log(
                   `[VisionTiming] photo ready ${photoReadyAt - endedAt}ms, first sentence ${now - endedAt}ms (Claude ${now - photoReadyAt}ms)`
+                );
+              } else if (lookStartedAt !== null && !lookTimingLogged) {
+                lookTimingLogged = true;
+                const photo = lookPhotoReadyAt !== null ? `${lookPhotoReadyAt - endedAt}ms` : 'n/a';
+                console.log(
+                  `[VisionTiming] look ${lookStartedAt - endedAt}ms, photo ready ${photo}, first answer ${now - endedAt}ms`
                 );
               }
             },
           });
         } finally {
           stopSmallTalk();
-          if (moment) setLooking?.(false);
+          if (moment || lookStartedAt !== null) setLooking?.(false);
         }
 
         if (!result) return;
         const store = useObservationStore.getState();
-        if (moment) {
-          store.recordReply(moment.momentId, {
+        const recordedId = moment?.momentId ?? result.lookedMomentId;
+        if (recordedId) {
+          store.recordReply(recordedId, {
             userText: inputText,
             replyText: result.replyText,
             observation: result.observation,
