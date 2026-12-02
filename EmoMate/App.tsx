@@ -151,7 +151,8 @@ export default function App() {
           <Stack.Screen
             name='ApiKeys'
             component={ApiKeysScreen}
-            options={{ gestureEnabled: false }}
+            // Setup cannot be dismissed; edit mode can be left with the swipe gesture
+            options={({ route }) => ({ gestureEnabled: route.params?.mode === 'edit' })}
           />
         </Stack.Navigator>
         <StatusBar style='auto' />

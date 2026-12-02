@@ -11,6 +11,12 @@ export type KeyValidationResult =
 
 const FISH_CREDIT_URL = 'https://api.fish.audio/wallet/self/api-credit';
 
+// Anthropic answers 400/402/403 for a valid key whose account has no credit or no access.
+const CLAUDE_ACCOUNT_ISSUE: KeyValidationResult = {
+  status: 'unverified',
+  message: '账户暂时无法使用这个 Key(可能是余额不足或没有权限),请到 console.anthropic.com 检查',
+};
+
 const UNVERIFIED: KeyValidationResult = {
   status: 'unverified',
   message: '暂时无法验证,请检查网络后重试',
@@ -40,6 +46,7 @@ export async function validateClaudeKey(
     });
     if (response.status === 401) return { status: 'invalid' };
     if (response.status === 200) return { status: 'valid' };
+    if ([400, 402, 403].includes(response.status)) return CLAUDE_ACCOUNT_ISSUE;
     return UNVERIFIED;
   } catch {
     return UNVERIFIED;

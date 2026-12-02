@@ -44,6 +44,11 @@ beforeEach(() => {
 });
 
 describe('ApiKeysScreen setup mode', () => {
+  test('has no back button', async () => {
+    const { queryByTestId } = await renderScreen('setup');
+    expect(queryByTestId('back-button')).toBeNull();
+  });
+
   test('Save is disabled until both fields are filled', async () => {
     const { getByTestId } = await renderScreen('setup');
     expect(getByTestId('save-button')).toBeDisabled();
@@ -111,6 +116,13 @@ describe('ApiKeysScreen setup mode', () => {
 });
 
 describe('ApiKeysScreen edit mode', () => {
+  test('has a back button that leaves without saving', async () => {
+    const { getByTestId, nav } = await renderScreen('edit');
+    await fireEvent.press(getByTestId('back-button'));
+    expect(nav.goBack).toHaveBeenCalled();
+    expect(mocked.setApiKeys).not.toHaveBeenCalled();
+  });
+
   test('shows the masked saved key as the placeholder', async () => {
     mocked.getClaudeApiKey.mockReturnValue('abcdwxyz');
     const { getByPlaceholderText } = await renderScreen('edit');

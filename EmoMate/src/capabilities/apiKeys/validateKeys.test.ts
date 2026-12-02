@@ -36,6 +36,19 @@ describe('validateClaudeKey', () => {
     expect(result.status).toBe('unverified');
   });
 
+  test.each([400, 402, 403])(
+    '%i points to the account, not the network',
+    async (code) => {
+      const result = await validateClaudeKey('k', fakeFetch(code));
+      expect(result.status).toBe('unverified');
+      const network = await validateClaudeKey('k', failingFetch());
+      if (result.status === 'unverified' && network.status === 'unverified') {
+        expect(result.message).toContain('console.anthropic.com');
+        expect(result.message).not.toBe(network.message);
+      }
+    }
+  );
+
   test('a network failure is unverified', async () => {
     const result = await validateClaudeKey('k', failingFetch());
     expect(result.status).toBe('unverified');

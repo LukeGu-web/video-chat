@@ -116,6 +116,15 @@ const ApiKeysScreen: React.FC<ApiKeysScreenProps> = ({ navigation, route }) => {
           contentContainerClassName='p-6'
           keyboardShouldPersistTaps='handled'
         >
+          {!isSetup && (
+            <Pressable
+              testID='back-button'
+              className='self-start mb-4'
+              onPress={() => navigation.goBack()}
+            >
+              <Text className='text-base text-primary'>← 返回</Text>
+            </Pressable>
+          )}
           <Text className='mb-2 text-2xl font-bold text-gray-800'>
             {isSetup ? '设置 API Key' : 'API Key'}
           </Text>
