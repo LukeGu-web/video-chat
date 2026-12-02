@@ -158,7 +158,8 @@ const HomeScreen: React.FC = () => {
   // Handle errors (including background errors)
   // In continuous mode sessions end with harmless errors (e.g. no-speech) all the time;
   // only surface speech errors that retrying cannot fix
-  const speechError = debug || lastSession?.fatalError ? error : null;
+  const speechError =
+    debug || lastSession?.fatalError || !isSupported ? error : null;
   useEffect(() => {
     if (speechError || aiError || backgroundError) {
       const message = speechError || aiError || backgroundError?.message || '';
@@ -351,7 +352,8 @@ const HomeScreen: React.FC = () => {
 
   // Continuous half-duplex listening for normal mode
   useContinuousListening({
-    enabled: !debug,
+    // Wait for the async support check; starting earlier fails with "not supported"
+    enabled: !debug && isSupported,
     isMuted: isMicMuted,
     isFocused,
     busy: isAILoading || isGenerating || isSpeaking,
