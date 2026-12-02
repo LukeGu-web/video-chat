@@ -3,7 +3,7 @@ import { immer } from 'zustand/middleware/immer';
 import type { SupportedLanguage } from '../utils/languageDetection';
 
 // UserStore is now minimal - chat history moved to chatStore,
-// scene data moved to sceneStore, environment data removed (unused)
+// scene and environment data removed (replaced by visual moments)
 interface UserState {
   // Language preference for AI conversations
   // Automatically detected based on user input and persisted throughout session

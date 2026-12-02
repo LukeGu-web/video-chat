@@ -37,7 +37,7 @@ export function buildRetrievalContext(
 
   // Phase 2: Sort all items by relevance for intelligent selection
   interface ScoredItem {
-    type: 'object' | 'conversation' | 'scene';
+    type: 'conversation';
     relevance: number;
     content: string;
     tokens: number;
@@ -45,33 +45,11 @@ export function buildRetrievalContext(
 
   const allItems: ScoredItem[] = [];
 
-  // Add objects
-  for (const { record, relevance, scoreBreakdown } of retrieval.objects) {
-    const content = buildObjectItem(record, relevance, scoreBreakdown, includeScoreBreakdown);
-    allItems.push({
-      type: 'object',
-      relevance,
-      content,
-      tokens: estimateTokens(content),
-    });
-  }
-
   // Add conversations
   for (const { message, relevance, scoreBreakdown } of retrieval.conversations) {
     const content = buildConversationItem(message, relevance, scoreBreakdown, includeScoreBreakdown);
     allItems.push({
       type: 'conversation',
-      relevance,
-      content,
-      tokens: estimateTokens(content),
-    });
-  }
-
-  // Add scenes
-  for (const { scene, relevance, scoreBreakdown } of retrieval.scenes) {
-    const content = buildSceneItem(scene, relevance, scoreBreakdown, includeScoreBreakdown);
-    allItems.push({
-      type: 'scene',
       relevance,
       content,
       tokens: estimateTokens(content),
@@ -93,22 +71,12 @@ export function buildRetrievalContext(
   }
 
   // Group by type for better organization
-  const objectItems = selectedItems.filter((i) => i.type === 'object');
   const conversationItems = selectedItems.filter((i) => i.type === 'conversation');
-  const sceneItems = selectedItems.filter((i) => i.type === 'scene');
 
   const sections: string[] = [];
 
-  if (objectItems.length > 0) {
-    sections.push(`## 识别过的物品\n\n${objectItems.map((i) => i.content).join('\n')}`);
-  }
-
   if (conversationItems.length > 0) {
     sections.push(`## 相关对话\n\n${conversationItems.map((i) => i.content).join('\n')}`);
-  }
-
-  if (sceneItems.length > 0) {
-    sections.push(`## 场景记录\n\n${sceneItems.map((i) => i.content).join('\n')}`);
   }
 
   return `# 相关记忆
@@ -156,29 +124,6 @@ function intelligentTruncate<T extends { tokens: number; relevance: number }>(
 // Item Builders
 // ============================================
 
-/**
- * Build individual object item
- */
-function buildObjectItem(
-  record: any,
-  relevance: number,
-  scoreBreakdown: any,
-  includeScoreBreakdown: boolean
-): string {
-  const timeAgo = formatRelativeTime(record.createdAt);
-  const description = record.data.description.substring(0, 100);
-  const truncated = record.data.description.length > 100 ? '...' : '';
-
-  let item = `- **${record.data.objectName}** (${record.data.category}) - ${timeAgo}识别
-  - 描述: ${description}${truncated}`;
-
-  if (includeScoreBreakdown && scoreBreakdown) {
-    item += `
-  - 相关度: ${(relevance * 100).toFixed(0)}% (时间:${(scoreBreakdown.timeMatch * 100).toFixed(0)}% 关键词:${(scoreBreakdown.keywordMatch * 100).toFixed(0)}% 实体:${(scoreBreakdown.entityMatch * 100).toFixed(0)}%)`;
-  }
-
-  return item;
-}
 
 /**
  * Build individual conversation item
@@ -203,28 +148,6 @@ function buildConversationItem(
   return item;
 }
 
-/**
- * Build individual scene item
- */
-function buildSceneItem(
-  scene: any,
-  relevance: number,
-  scoreBreakdown: any,
-  includeScoreBreakdown: boolean
-): string {
-  const timeAgo = formatRelativeTime(scene.cachedAt);
-  const objects = scene.scene.objects.slice(0, 3).join('、');
-
-  let item = `- **${scene.scene.location}** - ${timeAgo}
-  - 周围物品: ${objects}`;
-
-  if (includeScoreBreakdown && scoreBreakdown) {
-    item += `
-  - 相关度: ${(relevance * 100).toFixed(0)}%`;
-  }
-
-  return item;
-}
 
 // ============================================
 // Utility Functions

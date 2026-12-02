@@ -68,13 +68,6 @@ export interface BackgroundSceneInfo {
 /**
  * Scene understanding system status
  */
-export interface SceneUnderstandingStatus {
-  isAnalyzing: boolean;
-  totalAPICalls: number;
-  currentLocation: string | null;
-  timerEnabled: boolean;
-  nextCaptureInSeconds: number;
-}
 
 // ============================================
 // Combined Monitor Data
@@ -93,7 +86,6 @@ export interface MonitorData {
 
   // Scene Understanding
   backgroundScene: BackgroundSceneInfo | null;
-  sceneUnderstanding: SceneUnderstandingStatus;
 }
 
 /**
@@ -102,5 +94,5 @@ export interface MonitorData {
 export interface SectionState {
   avatarSystem: boolean;
   emotionSystem: boolean;
-  sceneUnderstanding: boolean;
+  backgroundScene: boolean;
 }

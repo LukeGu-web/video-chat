@@ -26,16 +26,9 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 |------|------|------|
 | AI 人格提示词 | 默认中文人格 | 末尾追加英文回复指令 |
 | 小话系统 | 中文语气词短语 | 英文对应表达 |
-| 物品识别宣布 | "这是…" | "This is…" |
-| 视觉关键词 | "这是什么"、"看看"等 | "what is this"、"look at this"等 |
-| 场景提示 | 中文标签 | 英文标签 |
+| “让我看”短语 | "这是什么"、"看看"等 | "what is this"、"look at this"等 |
 
-### 视觉命令（双语）
-
-物品识别命令中英文均可触发：
-
-- **中文**："看这个"、"这是什么"、"识别这个"、"那是什么"等 15 个短语
-- **英文**："what is this"、"look at this"、"identify this"等 12 个短语
+“让我看”短语在前置摄像头时触发补拍一张照片，见 `EMOTION_VISION.md` 第三节。
 
 ### 已知限制
 
@@ -49,11 +42,9 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 |------|------|
 | `src/utils/languageDetection.ts` | 语言检测（Unicode 范围匹配）|
 | `src/store/userStore.ts` | `currentLanguage` 状态存储 |
-| `src/capabilities/vision/environment/sceneKeywords.ts` | 中英文关键词库 |
+| `src/capabilities/vision/moments/objectPhrases.ts` | 中英文“让我看”短语 |
 | `src/constants/ai.ts` | `createPersonalitySystemPrompt(language)` 动态提示词 |
 | `src/utils/smallTalk.ts` | 双语小话数据库 |
-| `src/utils/objectRecognitionAnnouncer.ts` | 双语识别宣布模板 |
-| `src/capabilities/vision/environment/buildScenePrompt.ts` | 双语场景提示生成 |
 | `src/hooks/useChatAI.ts` | 语言检测集成入口 |
 
 ---
@@ -79,7 +70,7 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 
 正常模式下首页没有"按住说话"和"识别物品"按钮,打开首页后自动监听。设计见 `docs/superpowers/specs/2026-12-02-continuous-listening-design.md`。
 
-**回合顺序**:监听 → 识别到有效话语 → 停止监听 → 兰兰回合(思考、识别物品、小对话、回答)→ 缓冲 0.5 秒 → 恢复监听。兰兰回合内不监听,她说话时用户的声音会丢失。回合结束的条件是 `startConversation` 已返回,并且 `isLoading/isGenerating/isSpeaking` 都为 false;另有 45 秒超时兜底。
+**回合顺序**:监听 → 识别到有效话语 → 停止监听 → 兰兰回合(思考、看照片、小对话、回答)→ 缓冲 0.5 秒 → 恢复监听。兰兰回合内不监听,她说话时用户的声音会丢失。回合结束的条件是 `startConversation` 已返回,并且 `isLoading/isGenerating/isSpeaking` 都为 false;另有 45 秒超时兜底。
 
 **有效话语过滤**(`capabilities/listen/speechFilter.ts`):去掉标点后为空、只有语气词、或不足 2 个有实义的字(英文 2 个词)都不发送。兰兰说完 8 秒内,"好""嗯""对""是的"等短回应例外。词表和时间常量在 `listeningConfig.ts`。
 

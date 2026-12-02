@@ -9,3 +9,4 @@ export * from './photoStorage';
 export * from './withTimeout';
 export * from './backgroundObservation';
 export * from './useVisualMoments';
+export * from './legacyCleanup';
