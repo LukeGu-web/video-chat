@@ -1,19 +1,24 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, Pressable } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, Pressable, Switch } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
+import { useListeningStore } from '../store/listeningStore';
 
 interface MenuOption {
   id: string;
   label: string;
   onPress: () => void;
   icon: string;
+  /** When defined, the row shows a switch instead of a chevron */
+  value?: boolean;
 }
 
 const Header: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [isModalVisible, setIsModalVisible] = useState(false);
+  const isMicMuted = useListeningStore((state) => state.isMicMuted);
+  const toggleMicMuted = useListeningStore((state) => state.toggleMicMuted);
 
   const menuOptions: MenuOption[] = [
     {
@@ -42,6 +47,14 @@ const Header: React.FC = () => {
         setIsModalVisible(false);
         navigation.navigate('ApiKeys', { mode: 'edit' });
       },
+    },
+    {
+      id: 'micMute',
+      label: '麦克风静音',
+      icon: '🔇',
+      value: isMicMuted,
+      // Toggle in place; keep the modal open
+      onPress: toggleMicMuted,
     },
   ];
 
@@ -111,7 +124,11 @@ const Header: React.FC = () => {
                   <Text className='flex-1 text-lg font-medium text-gray-800'>
                     {option.label}
                   </Text>
-                  <Text className='text-xl text-gray-400'>›</Text>
+                  {option.value !== undefined ? (
+                    <Switch value={option.value} onValueChange={option.onPress} />
+                  ) : (
+                    <Text className='text-xl text-gray-400'>›</Text>
+                  )}
                 </TouchableOpacity>
               ))}
             </View>
