@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import {
   ME_ID,
+  mergePeople,
   migrateProfile,
   type FieldKey,
   type FieldValue,
@@ -20,10 +21,12 @@ import {
   insertNote,
   loadNotes,
   loadPeople,
+  insertPhoto,
   loadPhotos,
+  movePersonData,
   savePerson,
 } from '../capabilities/people/peopleDatabase';
-import { deletePersonDir, deletePhotoFiles } from '../capabilities/people/personFiles';
+import { deletePersonDir, deletePhotoFiles, movePhotoFiles } from '../capabilities/people/personFiles';
 import { useMemoryStore } from './memoryStore';
 import { debugWarn } from '../utils/debug';
 
@@ -154,8 +157,22 @@ export const usePeopleStore = create<PeopleState & PeopleActions>()(
         get().reload();
       },
 
-      // Filled in by the merge task
-      mergeInto: (_sourceId, _targetId) => {},
+      mergeInto: (sourceId, targetId) => {
+        if (sourceId === ME_ID || sourceId === targetId) return;
+        const { people, photos } = get();
+        const source = people.find((p) => p.id === sourceId);
+        const target = people.find((p) => p.id === targetId);
+        if (!source || !target) return;
+        savePerson(mergePeople(target, source, Date.now()));
+        movePersonData(sourceId, targetId);
+        // Keep the photo files with their new owner so deleting a person deletes its photos
+        photos
+          .filter((ph) => ph.personId === sourceId)
+          .forEach((ph) => insertPhoto(movePhotoFiles(ph, targetId)));
+        deletePersonRows(sourceId);
+        deletePersonDir(sourceId);
+        get().reload();
+      },
     };
   })
 );
