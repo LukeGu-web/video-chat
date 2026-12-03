@@ -70,8 +70,8 @@ describe('hidden observation tags', () => {
   test('parseHiddenTags extracts the observation and mentioned labels', () => {
     expect(
       parseHiddenTags('x<observation> 蓝色马克杯 </observation><mentioned>o1, o3,o1</mentioned>')
-    ).toEqual({ observation: '蓝色马克杯', mentionedLabels: ['o1', 'o3'], askedKeys: [] });
-    expect(parseHiddenTags('没有标签')).toEqual({ observation: null, mentionedLabels: [], askedKeys: [] });
+    ).toEqual({ observation: '蓝色马克杯', mentionedLabels: ['o1', 'o3'], askedKeys: [], profileEntries: [] });
+    expect(parseHiddenTags('没有标签')).toEqual({ observation: null, mentionedLabels: [], askedKeys: [], profileEntries: [] });
   });
 
   test('reads asked keys', () => {
@@ -81,5 +81,17 @@ describe('hidden observation tags', () => {
   test('strips the asked tag from spoken text', () => {
     expect(parseVRMAction('你是做什么的呀?<asked>me.occupation</asked>').cleanText).toBe('你是做什么的呀?');
     expect(parseVRMAction('你是做什么的呀?<asked>me.occ')).toMatchObject({ cleanText: '你是做什么的呀?', hasPartialTag: true });
+  });
+
+  test('reads profile entries', () => {
+    expect(
+      parseHiddenTags('好的Luke!<profile>me.name=Luke； me.likes+=猫\nme.city = 悉尼;</profile>').profileEntries
+    ).toEqual(['me.name=Luke', 'me.likes+=猫', 'me.city = 悉尼']);
+  });
+
+  test('strips the profile tag, and holds back a cut-off one', () => {
+    expect(parseVRMAction('好的Luke!<profile>me.name=Luke</profile>').cleanText).toBe('好的Luke!');
+    expect(parseVRMAction('好的Luke!<profile>me.na')).toMatchObject({ cleanText: '好的Luke!', hasPartialTag: true });
+    expect(parseHiddenTags('好的<profile>me.name=Luke').profileEntries).toEqual([]);
   });
 });

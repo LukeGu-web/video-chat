@@ -11,3 +11,4 @@ export * from './extraction';
 export * from './recentPeople';
 export * from './peoplePrompt';
 export * from './followUp';
+export * from './profileTag';
