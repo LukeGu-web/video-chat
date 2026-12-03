@@ -277,6 +277,12 @@ export interface CacheableAPIRequestConfig extends Omit<APIRequestConfig, 'syste
  * @param enableCache - Enable prompt caching (default: true in production)
  * @returns Complete API request configuration with optional caching
  */
+/** Per-turn, uncached context: photo rules and observations, then follow-up questions */
+function dynamicContext(config: ChatAIConfig): string | undefined {
+  const parts = [config.visionContext, config.followUpContext].filter((p): p is string => !!p);
+  return parts.length > 0 ? parts.join('\n\n') : undefined;
+}
+
 export function buildCacheableAPIRequestConfig(
   messages: ChatMessage[],
   config: ChatAIConfig,
@@ -306,7 +312,7 @@ export function buildCacheableAPIRequestConfig(
       config.userEmotion,
       conversationType,
       config.backgroundStory,
-      config.visionContext,
+      dynamicContext(config),
       baseConfig.model, // Pass model for token requirement check
       memoryBlock
     );
@@ -318,7 +324,7 @@ export function buildCacheableAPIRequestConfig(
       config.userEmotion,
       conversationType,
       config.backgroundStory,
-      config.visionContext
+      dynamicContext(config)
     );
     debugWarn('buildCacheableAPIRequestConfig', 'Using traditional system prompt format (cache disabled)');
   }

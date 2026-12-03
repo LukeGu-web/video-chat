@@ -26,6 +26,18 @@ import {
 } from '../capabilities/vision/moments';
 import { useObservationStore } from '../store/observationStore';
 import { maybeCaptureSelfAvatar } from '../capabilities/people/personPhotos';
+import {
+  buildFollowUpPrompt,
+  canFollowUp,
+  initialFollowUpState,
+  listAskable,
+  recordTurn,
+  type FollowUpState,
+} from '../capabilities/people';
+import { loadKV, saveKV } from '../capabilities/people/peopleKV';
+import { usePeopleStore } from '../store/peopleStore';
+
+const FOLLOW_UP_KEY = 'follow_up_state';
 
 export interface AIConversationFlowConfig {
   sendMessage: (text: string, config?: ChatAIConfig) => Promise<SendMessageResult | undefined>;
@@ -118,6 +130,12 @@ export const useAIConversationFlow = (
           lookOffered,
         });
 
+        // Follow-up questions: only every few turns, and only about fields still empty
+        const followUpState = loadKV<FollowUpState>(FOLLOW_UP_KEY, initialFollowUpState);
+        const followUpContext = canFollowUp(followUpState)
+          ? buildFollowUpPrompt(listAskable(usePeopleStore.getState().people, followUpState, endedAt))
+          : undefined;
+
         // Look tool timing, measured from the end of the utterance
         let lookStartedAt: number | null = null;
         let lookPhotoReadyAt: number | null = null;
@@ -132,6 +150,7 @@ export const useAIConversationFlow = (
             image: moment ? { base64: moment.base64 } : undefined,
             momentId: moment?.momentId,
             visionContext,
+            followUpContext,
             // Always sent so the tool definition keeps the cache prefix stable
             look: {
               offer: lookOffered,
@@ -176,6 +195,7 @@ export const useAIConversationFlow = (
         }
 
         if (!result) return;
+        saveKV(FOLLOW_UP_KEY, recordTurn(followUpState, result.askedKeys, Date.now()));
         const store = useObservationStore.getState();
         const recordedId = moment?.momentId ?? result.lookedMomentId;
         if (recordedId) {

@@ -70,7 +70,16 @@ describe('hidden observation tags', () => {
   test('parseHiddenTags extracts the observation and mentioned labels', () => {
     expect(
       parseHiddenTags('x<observation> 蓝色马克杯 </observation><mentioned>o1, o3,o1</mentioned>')
-    ).toEqual({ observation: '蓝色马克杯', mentionedLabels: ['o1', 'o3'] });
-    expect(parseHiddenTags('没有标签')).toEqual({ observation: null, mentionedLabels: [] });
+    ).toEqual({ observation: '蓝色马克杯', mentionedLabels: ['o1', 'o3'], askedKeys: [] });
+    expect(parseHiddenTags('没有标签')).toEqual({ observation: null, mentionedLabels: [], askedKeys: [] });
+  });
+
+  test('reads asked keys', () => {
+    expect(parseHiddenTags('你是做什么的呀?<asked>me.occupation</asked>').askedKeys).toEqual(['me.occupation']);
+  });
+
+  test('strips the asked tag from spoken text', () => {
+    expect(parseVRMAction('你是做什么的呀?<asked>me.occupation</asked>').cleanText).toBe('你是做什么的呀?');
+    expect(parseVRMAction('你是做什么的呀?<asked>me.occ')).toMatchObject({ cleanText: '你是做什么的呀?', hasPartialTag: true });
   });
 });

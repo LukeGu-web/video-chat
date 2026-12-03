@@ -8,3 +8,6 @@ export * from './faces';
 export * from './introducePhrases';
 export * from './selfAvatar';
 export * from './extraction';
+export * from './recentPeople';
+export * from './peoplePrompt';
+export * from './followUp';

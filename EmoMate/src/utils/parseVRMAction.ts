@@ -20,9 +20,9 @@ const VALID_MOTIONS = new Set<string>([
   'full_pose', 'greeting', 'v_sign', 'photo_pose', 'spin', 'model_pose', 'crouch', 'angry',
 ]);
 
-// Paired tags that are never spoken or shown: VRM actions and observation bookkeeping
-const HIDDEN_TAGS = ['action', 'observation', 'mentioned'] as const;
-const HIDDEN_BLOCK_REGEX = /<(action|observation|mentioned)>[\s\S]*?<\/\1>/g;
+// Paired tags that are never spoken or shown: VRM actions, observation and follow-up bookkeeping
+const HIDDEN_TAGS = ['action', 'observation', 'mentioned', 'asked'] as const;
+const HIDDEN_BLOCK_REGEX = /<(action|observation|mentioned|asked)>[\s\S]*?<\/\1>/g;
 
 /**
  * Returns the index where an incomplete hidden tag begins, or -1.
@@ -80,6 +80,8 @@ export interface HiddenTags {
   observation: string | null;
   /** Labels (e.g. "o1") of earlier observations the reply brought up */
   mentionedLabels: string[];
+  /** Follow-up question keys (e.g. "me.occupation") the reply asked about */
+  askedKeys: string[];
 }
 
 /** Reads the observation bookkeeping tags from a complete raw reply */
@@ -96,5 +98,12 @@ export function parseHiddenTags(raw: string): HiddenTags {
       if (label && !labels.includes(label)) labels.push(label);
     }
   }
-  return { observation, mentionedLabels: labels };
+  const askedKeys: string[] = [];
+  for (const match of raw.matchAll(/<asked>([\s\S]*?)<\/asked>/g)) {
+    for (const part of match[1].split(/[,，\s]+/)) {
+      const key = part.trim();
+      if (key && !askedKeys.includes(key)) askedKeys.push(key);
+    }
+  }
+  return { observation, mentionedLabels: labels, askedKeys };
 }

@@ -16,6 +16,8 @@ import { buildCacheableAPIRequestConfig } from './ai/buildAIContext';
 import { attachImageToLastUserMessage } from './ai/attachImage'; // Unified API config builder with caching support (Step 1.1: Refactoring)
 import { buildMemoryContext } from './ai/buildMemoryContext'; // Memory block injection (Task 5)
 import { useMemoryStore } from '../store/memoryStore'; // Memory store for profile and preferences
+import { usePeopleStore } from '../store/peopleStore';
+import { formatPeopleBlock } from '../capabilities/people';
 import { useProactiveConversation } from './ai/useProactiveConversation'; // Proactive conversation system (Step 1.2: Refactoring)
 import { detectUserEmotionFromText } from '../utils/emotionDetection'; // Emotion detection (Step 1.3: Refactoring)
 import {
@@ -67,6 +69,8 @@ export interface ChatAIConfig {
   isVoiceMessage?: boolean; // 是否为语音消息
   /** Camera photo sent with this turn only */
   image?: { base64: string };
+  /** Follow-up question rules for this turn (people memory); uncached */
+  followUpContext?: string;
   /** Visual moment of the attached photo; stored on the user message for people memory */
   momentId?: string;
   /** Photo rules and session observations for the system prompt */
@@ -96,6 +100,8 @@ export interface SendMessageResult {
   mentionedLabels: string[];
   /** Moment captured by the look tool this turn, if any */
   lookedMomentId: string | null;
+  /** Follow-up question keys the reply asked (from the hidden <asked> tag) */
+  askedKeys: string[];
 }
 
 export interface UseChatAIReturn {
@@ -151,9 +157,15 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
   const { profile, preferences } = useMemoryStore();
   // Memoize DB reads: buildMemoryContext calls getAllSync twice; re-run only when
   // profile or preferences change to avoid redundant SQLite reads on every render.
+  // People memory: re-read whenever the people tables change
+  const peopleVersion = usePeopleStore((s) => s.version);
   const { memoryBlock } = useMemo(
-    () => buildMemoryContext(profile, preferences),
-    [profile, preferences]
+    () => {
+      const { people, notes } = usePeopleStore.getState();
+      return buildMemoryContext(profile, preferences, formatPeopleBlock(people, notes, Date.now()));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profile, preferences, peopleVersion]
   );
 
   // Phase 3: Global TTS queue reference for user interruption
@@ -618,6 +630,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           observation: hidden.observation,
           mentionedLabels: hidden.mentionedLabels,
           lookedMomentId,
+          askedKeys: hidden.askedKeys,
         };
       } catch (err) {
         console.error('[ChatAI] Phase 2 error:', err);
