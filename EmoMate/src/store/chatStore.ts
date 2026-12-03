@@ -35,6 +35,8 @@ export interface ChatMessage {
   timestamp: number;
   isVoiceMessage?: boolean; // Mark if this is a voice message
   conversationType?: 'simple' | 'normal' | 'detailed' | 'storytelling'; // Conversation type (optional, for debugging)
+  /** Visual moment photo that went with this message (people memory links it to a person) */
+  momentId?: string;
 }
 
 interface ChatState {

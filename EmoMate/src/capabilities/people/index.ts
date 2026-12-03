@@ -7,3 +7,4 @@ export * from './mergePeople';
 export * from './faces';
 export * from './introducePhrases';
 export * from './selfAvatar';
+export * from './extraction';

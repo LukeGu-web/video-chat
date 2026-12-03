@@ -130,6 +130,7 @@ export const useAIConversationFlow = (
             isVoiceMessage: true,
             backgroundStory: backgroundContext ? formatStoryForAI(backgroundContext) : undefined,
             image: moment ? { base64: moment.base64 } : undefined,
+            momentId: moment?.momentId,
             visionContext,
             // Always sent so the tool definition keeps the cache prefix stable
             look: {

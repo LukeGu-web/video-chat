@@ -20,3 +20,5 @@ export const SELF_AVATAR_MAX_ATTEMPTS_PER_DAY = 3;
 export const CLEAR_FACE_MIN_WIDTH_RATIO = 0.2;
 /** A face turned further than this is not clear */
 export const CLEAR_FACE_MAX_YAW_DEG = 25;
+/** Messages looked at by one extraction */
+export const MAX_EXTRACTION_MESSAGES = 60;

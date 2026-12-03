@@ -67,6 +67,8 @@ export interface ChatAIConfig {
   isVoiceMessage?: boolean; // 是否为语音消息
   /** Camera photo sent with this turn only */
   image?: { base64: string };
+  /** Visual moment of the attached photo; stored on the user message for people memory */
+  momentId?: string;
   /** Photo rules and session observations for the system prompt */
   visionContext?: string;
   /**
@@ -459,6 +461,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         content: content.trim(),
         timestamp: Date.now(),
         isVoiceMessage: config?.isVoiceMessage,
+        ...(config?.momentId ? { momentId: config.momentId } : {}),
       };
 
       // Save to persistent storage
@@ -576,6 +579,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           timestamp: Date.now(),
           conversationType: conversationType,
           isVoiceMessage: config?.isVoiceMessage,
+          // A photo taken by the look tool belongs to this reply
+          ...(lookedMomentId ? { momentId: lookedMomentId } : {}),
         };
 
         // Save to persistent storage
