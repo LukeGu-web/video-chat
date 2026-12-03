@@ -49,6 +49,7 @@ interface PeopleActions {
   addPersonByUser: (name: string, relation: string) => string;
   addNoteByUser: (personId: string, text: string) => void;
   removeNote: (id: number) => void;
+  removeAlias: (personId: string, alias: string) => void;
   removePerson: (id: string) => void;
   removePhoto: (id: string) => void;
   mergeInto: (sourceId: string, targetId: string) => void;
@@ -174,6 +175,9 @@ export const usePeopleStore = create<PeopleState & PeopleActions>()(
         // Photos need file IO, so the caller attaches them
         return changes.photos;
       },
+
+      removeAlias: (personId, alias) =>
+        updatePerson(personId, (p) => ({ ...p, aliases: p.aliases.filter((a) => a !== alias), updatedAt: Date.now() })),
 
       mergeInto: (sourceId, targetId) => {
         if (sourceId === ME_ID || sourceId === targetId) return;
