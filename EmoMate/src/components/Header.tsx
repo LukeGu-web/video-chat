@@ -40,6 +40,15 @@ const Header: React.FC = () => {
       },
     },
     {
+      id: 'people',
+      label: '人物',
+      icon: '👥',
+      onPress: () => {
+        setIsModalVisible(false);
+        navigation.navigate('People');
+      },
+    },
+    {
       id: 'apiKeys',
       label: 'API Key',
       icon: '🔑',

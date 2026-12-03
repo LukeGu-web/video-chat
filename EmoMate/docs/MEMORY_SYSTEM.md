@@ -1,7 +1,7 @@
 # 记忆系统
 
 **状态**: ✅ 已完整实现（Tasks 1-7 全部完成）
-**最后更新**: 2026-02-19
+**最后更新**: 2026-12-03(人物记忆,设计见 `docs/superpowers/specs/2026-12-03-person-memory-design.md`)
 
 ---
 
@@ -23,12 +23,14 @@
 
 ### 四层架构
 
-**Layer 1 — 用户档案（UserProfile）**
+**Layer 1 — 人物资料（主要使用者 + 相关的人）**
 
-- 存储：MMKV（JSON）
-- 更新频率：极低（姓名、职业、标签等基本不变）
-- 注入：每次对话都注入
-- 包含：姓名、职业、标签（如"学生/夜猫子/内向"）、典型活跃时段、语言偏好
+- 存储：SQLite（`people`、`person_notes`、`person_photos` 表），代码在 `capabilities/people/`
+- 主要使用者（id 固定为 `me`）字段：称呼、性别、年龄、生日、所在城市、职业、婚姻状况、喜欢的、不喜欢的；外加笔记和头像
+- 相关的人（每人一条）字段：称呼、别名、关系、性别、年龄、职业；外加笔记和头像
+- 每个字段记来源（AI 记的 / 你改的）和状态（正常 / 不想说）。用户改过或标了不想说的字段，AI 不再改；清空后 AI 可以重新学到
+- 头像：每人最多 5 张，存 `Documents/people/<personId>/`，同时存整张照片和每张清楚的脸部小图，不过期，不发给 Claude。介绍人物时（"这是我妹妹""小雨来了"）以视觉时刻 `introduce` 拍照，提取时挂到对应的人；主要使用者在前置摄像头、正好一张清楚的脸时顺手拍（每天最多存 1 张、试 3 次）
+- 旧的 `UserProfile`（姓名、职业、标签）首次启动时迁移到 `me`；`UserProfile` 只剩典型活跃时段和语言
 
 **Layer 2 — 用户偏好（UserPreferences）**
 
@@ -42,6 +44,7 @@
 - 存储：SQLite（`episodes` 表）
 - 更新频率：每次提取触发后写入
 - 注入：最近 5 条
+- 这段对话没有值得记的内容时不存
 - 每条记录：时间戳、摘要（≤100 字）、话题列表、用户情绪、关键事件、用户最后一句话（`last_words` 用于 session 连续性）
 
 **Layer 4 — 知识事实（facts）**
@@ -49,6 +52,7 @@
 - 存储：SQLite（`facts` 表）
 - 更新频率：实时提取（对话中提到即写入）
 - 注入：高重要度事实（最多 20 条）
+- 只记事情（事件、计划、观点）；和人有关的长期信息记在 Layer 1，不再写 `person` 类 fact
 - 每条记录：创建/更新时间、分类（person/preference/goal/event/opinion）、实体、内容、标签、重要度（high/normal）、过期时间（`expires_at`，处理时效性事实）
 
 ### 提取管道
@@ -57,16 +61,18 @@
 
 | 触发器 | 时机 | 作用 |
 | --- | --- | --- |
-| 每 20 条消息 | 活跃使用中 | 滚动提取，防止消息积压 |
+| 每 20 条未分析的消息 | 活跃使用中 | 滚动提取，防止消息积压 |
 | 5 分钟沉默 | 长时间停顿 | 自然断点 |
 | App 进入后台 | 用户关闭/切换 App | 写入 pending flag 到 MMKV |
 | App 启动时检查 | 后台后的下次启动 | 处理上次未完成的 pending extraction |
 
 iOS App 进入后台时只有约 30 秒执行时间，异步 API 调用会被系统杀死。解决方案：后台时**只写 MMKV**（毫秒级），下次启动时再处理。
 
-**提取模型**：使用 Claude Haiku（快速且廉价），一次调用同时提取四层数据。
+**已分析到哪**：MMKV 里保存最后分析过的消息（id + 时间戳）。每次只读这之后的消息（最多 60 条），写入全部成功后才前移，失败下次重试；重启 App 不会重新分析旧对话。
 
-提取结果处理规则：`profile` 仅当发现新信息时更新；`preferences` 仅当检测到明确信号时更新；`episode` 每次必填；`facts` 列出本段对话中提到的可记录事实，无则留空。
+**提取模型**：使用 Claude Haiku（快速且廉价）。提示词里带上两张人物表的当前内容（含字段状态、别名、最近笔记），带照片的消息标出 `photo=<momentId>`。返回改动清单 `ops`（`set_field` / `add_person` / `add_alias` / `add_note` / `attach_photo`）加可选的 `episode`、`facts`、`preferences`；没有重要信息就返回空。
+
+改动清单由纯函数 `applyMemoryOps` 合并：用户改过和不想说的字段不覆盖；新建人物的称呼和已有人物的称呼或别名相同就并入；重复笔记跳过；同一批里用临时 id 引用新建的人。
 
 ### 注入管道
 
@@ -79,7 +85,11 @@ iOS App 进入后台时只有约 30 秒执行时间，异步 API 调用会被系
 | 高重要度 facts（最多 20 条）| ~200 tokens |
 | **合计** | **~700 tokens** |
 
-**内存块结构**：注入到系统提示的内存块分四节：About this user（姓名/标签/典型活跃时间）、User preferences（风格偏好）、Recent memory（最近 5 条 episode）、Important facts（高重要度事实列表）。
+**内存块结构**：注入到系统提示的内存块依次为：`# 关于用户`（主要使用者的字段和最近笔记）、`# 用户身边的人`（最近 7 天提到或更新过的人，最多 15 个）、`# 不要问`（标了不想说的字段）、典型活跃时间、User preferences、Recent memory（最近 5 条 episode）、Important facts。人物表变化时内存块重新生成。
+
+**顺口追问**：距上次追问满 10 个用户回合时，这一回合的系统提示（不缓存的部分）列出主要使用者和最近的人还空着的字段，让她只在话题相关时顺口问一句、一次最多一个。问了就在回复里写隐藏标签 `<asked>me.occupation</asked>`（不读出来）。同一字段问 2 次没答案，7 天内不再列。状态存在 MMKV（`people-storage`）。
+
+**人物页面**：设置菜单“人物”。列表页（我在最上，其他人按更新时间）和详情页（照片长按删除；点字段可修改、清空、标不想说；笔记增删；⋯ 菜单删除这个人或合并到另一个人）。
 
 **对话连续性指令**：人格提示词末尾追加——用户发简单打招呼时，LanLan 自然提起一件她记得的事（最近的担忧、即将到来的事件、之前提到的细节）。每次只提一件，不堆砌。
 
@@ -88,8 +98,9 @@ iOS App 进入后台时只有约 30 秒执行时间，异步 API 调用会被系
 ### 已知限制
 
 - 记忆以对话语言存储，不做跨语言检索
-- 无记忆编辑 UI，用户暂时无法查看或修正 LanLan 记住的内容
-- 用户给出矛盾信息时，最新事实覆盖旧的，无冲突解决逻辑
+- 人物资料可在“人物”页面查看和修正；episodes 和 facts 仍没有编辑界面
+- 语音识别不区分说话人，客人说的话可能被记到主要使用者身上
+- 介绍时镜头里常有两张脸，现在分不清哪张是谁（项目二认人时处理）
 - 所有数据本地存储，暂无静态加密
 
 ### 实现文件
@@ -98,7 +109,10 @@ iOS App 进入后台时只有约 30 秒执行时间，异步 API 调用会被系
 | --- | --- |
 | `src/types/memory.ts` | 全部类型定义 |
 | `src/store/memoryDatabase.ts` | SQLite 操作（episodes + facts）|
-| `src/store/memoryStore.ts` | MMKV 操作（profile + preferences）|
+| `src/store/memoryStore.ts` | MMKV 操作（preferences、已分析到哪、pending 标记）|
+| `src/capabilities/people/` | 人物资料：类型、合并规则、提取提示词与解析、头像、追问、提示词块 |
+| `src/store/peopleStore.ts` | 人物状态、用户编辑、合并、删除 |
+| `src/screens/PeopleScreen.tsx`、`PersonDetailScreen.tsx` | 人物页面 |
 | `src/hooks/useMemoryExtraction.ts` | Claude Haiku 提取 + 写入逻辑 |
 | `src/hooks/useMemoryTriggers.ts` | 四种触发器管理 |
 | `src/hooks/ai/buildMemoryContext.ts` | 组装内存块字符串 |
