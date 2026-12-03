@@ -60,4 +60,11 @@ describe('buildProfileTagRules', () => {
     expect(text).toContain('+=');
     expect(text).toContain('只记用户这句话里明确说出的');
   });
+
+  it('explains how to create an introduced person and mark who is in the photo', () => {
+    const text = buildProfileTagRules();
+    expect(text).toContain('new.name=');
+    expect(text).toContain('new.relation=');
+    expect(text).toContain('.photo=1');
+  });
 });

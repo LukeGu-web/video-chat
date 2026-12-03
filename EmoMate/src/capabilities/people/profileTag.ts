@@ -4,9 +4,11 @@
  */
 import type { MemoryOp } from './applyMemoryOps';
 import { FIELD_LABELS, LIST_FIELDS } from './fields';
-import type { FieldKey, Person } from './types';
+import { ME_ID, type FieldKey, type Person } from './types';
 
 const ENTRY_PATTERN = /^([^.\s=+]+)\.([A-Za-z]+)\s*(\+?=)\s*(.*)$/;
+/** Temp ids for people introduced in this sentence: new, new2, ... */
+const NEW_PERSON = /^new\d*$/;
 
 const splitList = (text: string) =>
   text
@@ -14,8 +16,15 @@ const splitList = (text: string) =>
     .map((t) => t.trim())
     .filter(Boolean);
 
-export function profileEntriesToOps(entries: string[], people: Person[]): MemoryOp[] {
+/**
+ * Turns <profile> entries into ops. `new.*` creates a person (add_person first), and
+ * `X.photo=1` marks who is in this turn's photo: attached only when exactly one person
+ * other than the user is marked and the turn has a photo.
+ */
+export function profileEntriesToOps(entries: string[], people: Person[], momentId?: string): MemoryOp[] {
   const ops: MemoryOp[] = [];
+  const newPeople = new Map<string, { name?: string; relation?: string }>();
+  const photoMarked = new Set<string>();
   // Appends to the same list field are combined into one op
   const lists = new Map<string, MemoryOp & { op: 'set_field' }>();
 
@@ -23,10 +32,20 @@ export function profileEntriesToOps(entries: string[], people: Person[]): Memory
     const match = raw.trim().match(ENTRY_PATTERN);
     if (!match) continue;
     const [, personId, fieldName, operator, rawValue] = match;
-    if (!(fieldName in FIELD_LABELS)) continue;
-    const field = fieldName as FieldKey;
     const value = rawValue.trim();
     if (!value) continue;
+    const isNew = NEW_PERSON.test(personId);
+    if (isNew && !newPeople.has(personId)) newPeople.set(personId, {});
+    if (fieldName === 'photo') {
+      photoMarked.add(personId);
+      continue;
+    }
+    if (!(fieldName in FIELD_LABELS)) continue;
+    const field = fieldName as FieldKey;
+    if (isNew && operator === '=' && (field === 'name' || field === 'relation')) {
+      newPeople.get(personId)![field] = value;
+      continue;
+    }
     const isList = LIST_FIELDS.includes(field);
 
     if (operator === '+=') {
@@ -47,5 +66,18 @@ export function profileEntriesToOps(entries: string[], people: Person[]): Memory
       ops.push({ op: 'set_field', personId, field, value: isList ? splitList(value) : value });
     }
   }
-  return ops;
+
+  const created: MemoryOp[] = [];
+  for (const [tempId, { name, relation }] of newPeople) {
+    const finalName = name ?? relation;
+    if (!finalName) continue;
+    created.push({ op: 'add_person', tempId, name: finalName, ...(relation ? { relation } : {}) });
+  }
+  const photoFor = [...photoMarked].filter((id) => id !== ME_ID);
+  const photo: MemoryOp[] =
+    momentId && photoFor.length === 1 && photoMarked.size === 1
+      ? [{ op: 'attach_photo', personId: photoFor[0], momentId }]
+      : [];
+  // New people first so their fields and photo resolve to the created id
+  return [...created, ...ops, ...photo];
 }

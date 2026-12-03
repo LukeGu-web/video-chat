@@ -78,6 +78,22 @@ describe('applyMemoryOps', () => {
     expect(out.notes).toEqual([{ personId: 'p1', text: '喜欢猫', source: 'ai', createdAt: NOW }]);
   });
 
+  it('add_person with the same name but a different relation creates a new person', () => {
+    const girl = person('p1', { name: entry('女儿'), relation: entry('女儿') }, ['老婆']);
+    const out = applyMemoryOps(
+      [person('me'), girl],
+      [],
+      [
+        { op: 'add_person', tempId: 't1', name: '老婆', relation: '妻子' },
+        { op: 'attach_photo', personId: 't1', momentId: 'm1' },
+      ],
+      NOW,
+      newId
+    );
+    expect(out.people.map((p) => p.id)).toEqual(['new1']);
+    expect(out.photos).toEqual([{ personId: 'new1', momentId: 'm1' }]);
+  });
+
   it('add_person with a new name for nobody creates one person', () => {
     const out = applyMemoryOps([person('me')], [], [{ op: 'add_person', tempId: 't1', name: '老王' }], NOW, newId);
     expect(out.people.map((p) => p.id)).toEqual(['new1']);

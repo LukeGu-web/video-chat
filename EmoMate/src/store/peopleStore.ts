@@ -9,6 +9,7 @@ import {
   applyMemoryOps,
   mergePeople,
   migrateProfile,
+  type AppliedChanges,
   type MemoryOp,
   type FieldKey,
   type FieldValue,
@@ -52,7 +53,7 @@ interface PeopleActions {
   removePhoto: (id: string) => void;
   mergeInto: (sourceId: string, targetId: string) => void;
   /** Applies AI changes (e.g. from the <profile> tag) with the same protection as extraction */
-  applyAiOps: (ops: MemoryOp[]) => void;
+  applyAiOps: (ops: MemoryOp[]) => AppliedChanges['photos'];
 }
 
 function newPersonId(): string {
@@ -162,13 +163,16 @@ export const usePeopleStore = create<PeopleState & PeopleActions>()(
       },
 
       applyAiOps: (ops) => {
-        if (ops.length === 0) return;
+        if (ops.length === 0) return [];
         const { people, notes } = get();
         const changes = applyMemoryOps(people, notes, ops, Date.now(), newPersonId);
-        if (changes.people.length === 0 && changes.notes.length === 0) return;
-        changes.people.forEach(savePerson);
-        changes.notes.forEach(insertNote);
-        get().reload();
+        if (changes.people.length > 0 || changes.notes.length > 0) {
+          changes.people.forEach(savePerson);
+          changes.notes.forEach(insertNote);
+          get().reload();
+        }
+        // Photos need file IO, so the caller attaches them
+        return changes.photos;
       },
 
       mergeInto: (sourceId, targetId) => {

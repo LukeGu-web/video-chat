@@ -76,7 +76,11 @@ export function applyMemoryOps(
         const name = norm(op.name);
         if (!name) break;
         const existing = findByName(name);
-        if (existing) {
+        const relation = op.relation ? norm(op.relation) : '';
+        const existingRelation = norm(fieldText(existing?.fields.relation?.value));
+        // Same name but a different relation (e.g. wife vs daughter) is a different person
+        const conflicting = !!relation && !!existingRelation && relation !== existingRelation;
+        if (existing && !conflicting) {
           ids.set(op.tempId, existing.id);
           break;
         }

@@ -87,7 +87,7 @@ iOS App 进入后台时只有约 30 秒执行时间，异步 API 调用会被系
 
 **内存块结构**：注入到系统提示的内存块依次为：`# 关于用户`（主要使用者的字段和最近笔记）、`# 用户身边的人`（最近 7 天提到或更新过的人，最多 15 个）、`# 不要问`（标了不想说的字段）、典型活跃时间、User preferences、Recent memory（最近 5 条 episode）、Important facts。人物表变化时内存块重新生成。
 
-**字段即时更新**：每回合的系统提示（不缓存的部分）说明 `<profile>` 标签。用户这句话里明确说出了表格字段的信息（如"我叫 Luke"），兰兰在回复最后写 `<profile>me.name=Luke; me.likes+=猫</profile>`（不读出来）；其他人用 `[id].字段`，id 见"用户身边的人"里的方括号。回复结束后 App 把标签转成改动，经 `applyMemoryOps` 的同一套保护规则立刻写表（`profileTag.ts`、`peopleStore.applyAiOps`）。漏记的由后台提取补上。设计见 `docs/superpowers/specs/2026-12-04-profile-tag-design.md`。
+**字段即时更新**：每回合的系统提示（不缓存的部分）说明 `<profile>` 标签。用户这句话里明确说出了表格字段的信息（如"我叫 Luke"），兰兰在回复最后写 `<profile>me.name=Luke; me.likes+=猫</profile>`（不读出来）；其他人用 `[id].字段`，id 见"用户身边的人"里的方括号。回复结束后 App 把标签转成改动，经 `applyMemoryOps` 的同一套保护规则立刻写表（`profileTag.ts`、`peopleStore.applyAiOps`）。介绍新的人时写 `new.name=老婆; new.relation=妻子`（没说名字用叫法），当场新建；这句带了照片时，照片里的人标 `.photo=1`，只有正好标了一个人（不是用户本人）才把这一回合的照片挂给他。称呼重名但关系不同时新建而不并入；一张照片只挂给一个人。漏记的由后台提取补上。设计见 `docs/superpowers/specs/2026-12-04-profile-tag-design.md`。
 
 **顺口追问**：距上次追问满 10 个用户回合时，这一回合的系统提示（不缓存的部分）列出主要使用者和最近的人还空着的字段，让她只在话题相关时顺口问一句、一次最多一个。问了就在回复里写隐藏标签 `<asked>me.occupation</asked>`（不读出来）。同一字段问 2 次没答案，7 天内不再列。状态存在 MMKV（`people-storage`）。
 

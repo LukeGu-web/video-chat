@@ -81,7 +81,7 @@ ${conversation}
 {
   "ops": [
     { "op": "set_field", "personId": "me 或已有 id 或本次新建的 tempId", "field": "name|gender|age|birthday|city|occupation|maritalStatus|likes|dislikes|relation", "value": "文字,likes/dislikes 用字符串数组" },
-    { "op": "add_person", "tempId": "t1", "name": "称呼", "relation": "和用户的关系", "aliases": ["别名"] },
+    { "op": "add_person", "tempId": "t1", "name": "称呼,没说名字时用用户对他的叫法(如 老婆、我妈)", "relation": "和用户的关系", "aliases": ["别名"] },
     { "op": "add_alias", "personId": "...", "alias": "..." },
     { "op": "add_note", "personId": "...", "text": "值得长期记住的一句话" },
     { "op": "attach_photo", "personId": "...", "momentId": "photo= 后面的编号" }
@@ -94,7 +94,7 @@ ${conversation}
 ## 规则
 - 只记用户明确说的或能直接推断的,不要猜。
 - 没有重要信息就返回空的 ops、"episode": null、空的 facts;闲聊不需要摘要。
-- 已有的人用已有 id;不确定是不是同一个人时,用 add_alias 给最像的人加别名,不要新建。
+- 已有的人用已有 id。和已有的人关系不同(比如妻子和女儿)就是不同的人,要 add_person 新建,不能加成别名。只有关系一致、又不确定是不是同一个人时,才用 add_alias 给那个人加别名。
 - 主要使用者用 personId "me";relation 只用于其他人。
 - 标了 [用户已确认] 或 [不想说] 的字段不要改。
 - 已有的信息不要重复记。
