@@ -25,7 +25,7 @@ import {
   type CameraPosition,
 } from '../capabilities/vision/moments';
 import { useObservationStore } from '../store/observationStore';
-import { maybeCaptureSelfAvatar } from '../capabilities/people/personPhotos';
+import { attachMomentPhoto, maybeCaptureSelfAvatar } from '../capabilities/people/personPhotos';
 import {
   buildProfileTagRules,
   profileEntriesToOps,
@@ -202,7 +202,9 @@ export const useAIConversationFlow = (
         saveKV(FOLLOW_UP_KEY, recordTurn(followUpState, result.askedKeys, Date.now()));
         if (result.profileEntries.length > 0) {
           const { people, applyAiOps } = usePeopleStore.getState();
-          applyAiOps(profileEntriesToOps(result.profileEntries, people));
+          const photos = applyAiOps(profileEntriesToOps(result.profileEntries, people, moment?.momentId));
+          // The photo of an introduction goes to that person right away
+          for (const { personId, momentId } of photos) void attachMomentPhoto(personId, momentId);
         }
         const store = useObservationStore.getState();
         const recordedId = moment?.momentId ?? result.lookedMomentId;

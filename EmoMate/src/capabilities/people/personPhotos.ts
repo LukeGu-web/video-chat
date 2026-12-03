@@ -115,7 +115,8 @@ export async function savePersonPhoto(
 export async function attachMomentPhoto(personId: string, momentId: string): Promise<void> {
   const entry = useObservationStore.getState().entries.find((e) => e.id === momentId);
   if (!entry) return; // expired or deleted
-  const already = usePeopleStore.getState().photos.some((p) => p.personId === personId && p.sourceMomentId === momentId);
+  // A photo belongs to one person: once attached it is not given to anyone else
+  const already = usePeopleStore.getState().photos.some((p) => p.sourceMomentId === momentId);
   if (already) return;
   await savePersonPhoto(personId, entry.photoUri, momentId);
 }

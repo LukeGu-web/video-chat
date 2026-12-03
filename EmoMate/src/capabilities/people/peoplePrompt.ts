@@ -59,5 +59,7 @@ export function buildProfileTagRules(): string {
 只记用户这句话里明确说出的资料,不猜,不记你自己的事。用户这句话里提到了下面的资料时,在回复最后另起一行写 <profile>编号=值</profile>,多条用分号隔开,这一行不会被读出来;没有就不写。
 用户自己:${meKeys}
 用户身边的人用"[id].字段",字段:${otherKeys}(id 见"用户身边的人"里的方括号)
-喜欢的、不喜欢的用 += 追加一项,例如 <profile>me.name=Luke; me.likes+=猫</profile>`;
+喜欢的、不喜欢的用 += 追加一项,例如 <profile>me.name=Luke; me.likes+=猫</profile>
+用户介绍了一个"用户身边的人"里还没有的人时,用 new 新建,例如 <profile>new.name=老婆; new.relation=妻子</profile>;没说名字时 name 写用户对他的叫法。同时介绍两个人用 new 和 new2。
+这句带了照片,并且照片里是用户正在介绍的人或说"来了"的人时,给这个人加一条 .photo=1,例如 new.photo=1 或 [id].photo=1;一次只标一个人,不标用户自己。`;
 }
