@@ -9,7 +9,7 @@ import { createImageFaceDetector, type ImageFaceDetector } from 'react-native-vi
 import { useObservationStore } from '../../store/observationStore';
 import { usePeopleStore } from '../../store/peopleStore';
 import { ensureDirectoryExists, safeDeleteFile } from '../../utils/fileSystemHelpers';
-import { debugLog, debugWarn } from '../../utils/debug';
+import { debugLog } from '../../utils/debug';
 import { PHOTO_HEIGHT_PX, PHOTO_QUALITY } from '../vision/moments/momentsConfig';
 import { choosePhotoSlot, pickClearFaces, type FaceBox } from './faces';
 import { deletePhotoRow, insertPhoto } from './peopleDatabase';
@@ -54,9 +54,14 @@ export async function savePersonPhoto(
       compress: PHOTO_QUALITY,
       format: ImageManipulator.SaveFormat.JPEG,
     });
-    const faces = pickClearFaces(getDetector().detectFaces(image.uri), image.width);
+    const detected = getDetector().detectFaces(image.uri);
+    const faces = pickClearFaces(detected, image.width);
+    debugLog(
+      'personPhotos',
+      `${personId}: image ${image.width}x${image.height}, detected ${detected.length}, clear ${faces.length}`,
+      detected.map((f) => ({ w: Math.round(f.bounds.width), yaw: Math.round(f.yawAngle) }))
+    );
     if (faces.length === 0 || (opts.requireSingleFace && faces.length !== 1)) {
-      debugLog('personPhotos', `No clear face for ${personId}, photo not kept`);
       void safeDeleteFile(image.uri);
       return null;
     }
@@ -101,7 +106,7 @@ export async function savePersonPhoto(
     usePeopleStore.getState().reload();
     return photo;
   } catch (error) {
-    debugWarn('personPhotos', 'Failed to save avatar photo', error);
+    console.warn('[PersonPhoto] Failed to save avatar photo', error);
     return null;
   }
 }
@@ -120,7 +125,8 @@ export async function saveSelfAvatar(tempUri: string): Promise<boolean> {
   return (await savePersonPhoto(ME_ID, tempUri, null, { requireSingleFace: true })) !== null;
 }
 
-const SELF_AVATAR_KEY = 'self_avatar_state';
+// v3: resets the attempt count used up while the avatar folder could not be created
+const SELF_AVATAR_KEY = 'self_avatar_state_v3';
 
 /** After a turn without any photo: maybe take an avatar of the main user (front camera, limited per day) */
 export async function maybeCaptureSelfAvatar(
@@ -131,7 +137,12 @@ export async function maybeCaptureSelfAvatar(
   const today = localDay(now);
   const state = loadKV<SelfAvatarState>(SELF_AVATAR_KEY, { day: today, attempts: 0, savedToday: false });
   const photoCount = usePeopleStore.getState().photos.filter((p) => p.personId === ME_ID).length;
-  if (!shouldTrySelfAvatar({ position, photoCount, state, today })) return;
+  if (!shouldTrySelfAvatar({ position, photoCount, state, today })) {
+    debugLog('selfAvatar', 'skipped', { position, photoCount, state, today });
+    return;
+  }
   const saved = await capture();
-  saveKV(SELF_AVATAR_KEY, recordSelfAvatarAttempt(state, today, saved));
+  const next = recordSelfAvatarAttempt(state, today, saved);
+  saveKV(SELF_AVATAR_KEY, next);
+  debugLog('selfAvatar', 'attempt', { saved, ...next });
 }

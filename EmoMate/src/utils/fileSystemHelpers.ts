@@ -73,7 +73,8 @@ export async function safeDeleteFile(uri: string): Promise<boolean> {
 export function ensureDirectoryExists(directory: Directory): void {
   try {
     if (!directory.exists) {
-      directory.create();
+      // Nested folders such as Documents/people/<id> need their parents created too
+      directory.create({ intermediates: true });
     }
   } catch (error) {
     // If error is "already exists", it's safe to ignore
