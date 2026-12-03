@@ -27,3 +27,44 @@ describe('profileEntriesToOps', () => {
     expect(profileEntriesToOps(['me.height=180', 'name=Luke', 'me.name=', 'garbage', 'me.name+=Luke'], people)).toEqual([]);
   });
 });
+
+describe('profileEntriesToOps: new people and photos', () => {
+  it('creates a new person before setting its fields', () => {
+    expect(profileEntriesToOps(['new.name=小美', 'new.relation=妻子', 'new.age=35'], people)).toEqual([
+      { op: 'add_person', tempId: 'new', name: '小美', relation: '妻子' },
+      { op: 'set_field', personId: 'new', field: 'age', value: '35' },
+    ]);
+  });
+
+  it('uses the relation as the name when no name is given', () => {
+    expect(profileEntriesToOps(['new.relation=妻子'], people)).toEqual([
+      { op: 'add_person', tempId: 'new', name: '妻子', relation: '妻子' },
+    ]);
+  });
+
+  it('keeps numbered new people apart', () => {
+    const ops = profileEntriesToOps(['new.name=老婆', 'new2.name=妈妈'], people);
+    expect(ops).toEqual([
+      { op: 'add_person', tempId: 'new', name: '老婆' },
+      { op: 'add_person', tempId: 'new2', name: '妈妈' },
+    ]);
+  });
+
+  it('attaches the photo to the one person marked in it', () => {
+    expect(profileEntriesToOps(['new.name=老婆', 'new.photo=1'], people, 'm1')).toEqual([
+      { op: 'add_person', tempId: 'new', name: '老婆' },
+      { op: 'attach_photo', personId: 'new', momentId: 'm1' },
+    ]);
+    expect(profileEntriesToOps(['p1.photo=1'], people, 'm1')).toEqual([
+      { op: 'attach_photo', personId: 'p1', momentId: 'm1' },
+    ]);
+  });
+
+  it('does not attach a photo without a photo, for two people, or for the user', () => {
+    expect(profileEntriesToOps(['p1.photo=1'], people)).toEqual([]);
+    expect(profileEntriesToOps(['p1.photo=1', 'new.name=老婆', 'new.photo=1'], people, 'm1')).toEqual([
+      { op: 'add_person', tempId: 'new', name: '老婆' },
+    ]);
+    expect(profileEntriesToOps(['me.photo=1'], people, 'm1')).toEqual([]);
+  });
+});
