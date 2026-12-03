@@ -22,11 +22,16 @@ import {
   type VisualMomentState,
 } from './visualMomentMachine';
 import { withTimeout } from './withTimeout';
+import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
 
 export interface UseVisualMomentsParams {
   apiKey: string | null;
   /** Filled by EmotionDetector: takes a photo now and resolves to a temporary file path */
   captureNowRef: { current: (() => Promise<string | null>) | null };
+  /** Names and aliases of known people without a clear avatar ("小雨来了" then takes a photo) */
+  getNamesNeedingPhoto?: () => string[];
+  /** Saves a temporary photo as an avatar of the main user; resolves true when kept */
+  saveSelfAvatar?: (tempUri: string) => Promise<boolean>;
 }
 
 export interface AttachedMoment {
@@ -45,6 +50,8 @@ export interface UseVisualMomentsReturn {
   }) => Promise<AttachedMoment | null>;
   /** Photo for the look_at_camera tool: taken now as 'asked' and marked used right away */
   captureForLook: () => Promise<AttachedMoment | null>;
+  /** Takes a photo for the main user's avatar (not an observation, never sent to Claude); true when kept */
+  captureSelfAvatar: () => Promise<boolean>;
   /** Current camera position and whether a photo can be taken now */
   getCameraState: () => { position: CameraPosition; cameraReady: boolean };
 }
@@ -175,7 +182,12 @@ export function useVisualMoments(params: UseVisualMomentsParams): UseVisualMomen
     async (args: { text: string; startedAt: number; endedAt: number }): Promise<AttachedMoment | null> => {
       const state = stateRef.current;
       const picked = pickMomentForUtterance(state.moments, args.startedAt, args.endedAt);
-      const trigger = freshCaptureTrigger({ position: state.position, text: args.text, picked });
+      const trigger = freshCaptureTrigger({
+        position: state.position,
+        text: args.text,
+        picked,
+        namesNeedingPhoto: paramsRef.current.getNamesNeedingPhoto?.() ?? [],
+      });
 
       if (picked) {
         dispatch({ type: 'MOMENT_USED', momentId: picked.id });
@@ -202,6 +214,19 @@ export function useVisualMoments(params: UseVisualMomentsParams): UseVisualMomen
     return { momentId, base64: saved.base64 };
   }, [capturePhoto, dispatch]);
 
+  const captureSelfAvatar = useCallback(async (): Promise<boolean> => {
+    const { captureNowRef, saveSelfAvatar } = paramsRef.current;
+    const capture = captureNowRef.current;
+    if (!capture || !saveSelfAvatar) return false;
+    const tempUri = await withTimeout(capture(), CAPTURE_TIMEOUT_MS);
+    if (!tempUri) return false;
+    try {
+      return await saveSelfAvatar(tempUri);
+    } finally {
+      void safeDeleteFile(tempUri);
+    }
+  }, []);
+
   const getCameraState = useCallback(
     () => ({
       position: stateRef.current.position,
@@ -215,6 +240,7 @@ export function useVisualMoments(params: UseVisualMomentsParams): UseVisualMomen
     onFacePresenceChange,
     takeForUtterance,
     captureForLook,
+    captureSelfAvatar,
     getCameraState,
   };
 }

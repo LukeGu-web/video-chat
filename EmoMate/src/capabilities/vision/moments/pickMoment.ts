@@ -1,5 +1,6 @@
 import { UTTERANCE_LOOKBACK_MS } from './momentsConfig';
 import { detectObjectPhrase } from './objectPhrases';
+import { detectIntroducePhrase } from '../../people/introducePhrases';
 import type { CameraPosition, CapturedMoment, MomentTrigger } from './types';
 
 /**
@@ -30,8 +31,11 @@ export function freshCaptureTrigger(args: {
   position: CameraPosition;
   text: string;
   picked: CapturedMoment | null;
+  /** Names of known people without a clear avatar; "小雨来了" then counts as an introduction */
+  namesNeedingPhoto?: string[];
 }): MomentTrigger | null {
   if (args.picked) return null;
   if (args.position === 'back') return 'back-camera-utterance';
+  if (detectIntroducePhrase(args.text, args.namesNeedingPhoto ?? [])) return 'introduce';
   return detectObjectPhrase(args.text) ? 'keyword' : null;
 }

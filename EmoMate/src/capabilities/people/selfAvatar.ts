@@ -1,0 +1,29 @@
+/**
+ * When to try taking an avatar of the main user: front camera, at most one saved
+ * per day, a few attempts per day, until MAX_PHOTOS_PER_PERSON photos exist.
+ */
+import { MAX_PHOTOS_PER_PERSON, SELF_AVATAR_MAX_ATTEMPTS_PER_DAY } from './peopleConfig';
+
+export type SelfAvatarState = { day: string; attempts: number; savedToday: boolean };
+
+export function shouldTrySelfAvatar(args: {
+  position: 'front' | 'back';
+  photoCount: number;
+  state: SelfAvatarState;
+  today: string;
+}): boolean {
+  if (args.position !== 'front' || args.photoCount >= MAX_PHOTOS_PER_PERSON) return false;
+  if (args.state.day !== args.today) return true;
+  return !args.state.savedToday && args.state.attempts < SELF_AVATAR_MAX_ATTEMPTS_PER_DAY;
+}
+
+export function recordSelfAvatarAttempt(state: SelfAvatarState, today: string, saved: boolean): SelfAvatarState {
+  const base = state.day === today ? state : { day: today, attempts: 0, savedToday: false };
+  return { day: today, attempts: base.attempts + 1, savedToday: base.savedToday || saved };
+}
+
+/** Local calendar day, e.g. 2026-12-03 */
+export function localDay(now: number): string {
+  const d = new Date(now);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

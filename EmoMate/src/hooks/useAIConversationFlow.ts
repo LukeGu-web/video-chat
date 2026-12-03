@@ -25,6 +25,7 @@ import {
   type CameraPosition,
 } from '../capabilities/vision/moments';
 import { useObservationStore } from '../store/observationStore';
+import { maybeCaptureSelfAvatar } from '../capabilities/people/personPhotos';
 
 export interface AIConversationFlowConfig {
   sendMessage: (text: string, config?: ChatAIConfig) => Promise<SendMessageResult | undefined>;
@@ -38,6 +39,7 @@ export interface AIConversationFlowConfig {
       endedAt: number;
     }) => Promise<AttachedMoment | null>;
     captureForLook: () => Promise<AttachedMoment | null>;
+    captureSelfAvatar: () => Promise<boolean>;
     getCameraState: () => { position: CameraPosition; cameraReady: boolean };
   };
 
@@ -165,6 +167,11 @@ export const useAIConversationFlow = (
         } finally {
           stopSmallTalk();
           if (moment || lookStartedAt !== null) setLooking?.(false);
+        }
+
+        // A turn without any photo may take an avatar of the main user (limited per day)
+        if (!moment && lookStartedAt === null) {
+          void maybeCaptureSelfAvatar(position, visualMoments.captureSelfAvatar);
         }
 
         if (!result) return;

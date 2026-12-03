@@ -11,6 +11,9 @@ import {
 } from '../hooks/';
 import { useAIConversationFlow } from '../hooks/useAIConversationFlow'; // Step 2.3: AI conversation flow hook
 import { useMemoryTriggers } from '../hooks/useMemoryTriggers';
+import { usePeopleStore } from '../store/peopleStore';
+import { namesNeedingPhoto } from '../capabilities/people';
+import { saveSelfAvatar } from '../capabilities/people/personPhotos';
 import { useSpeechToText, useContinuousListening } from '../capabilities/listen';
 import { useTTS } from '../capabilities/speak';
 import { subscribeKeyRejected } from '../capabilities/apiKeys';
@@ -106,7 +109,15 @@ const HomeScreen: React.FC = () => {
 
   // Visual moments: photos are taken only when the user shows something
   const captureNowRef = useRef<(() => Promise<string | null>) | null>(null);
-  const visualMoments = useVisualMoments({ apiKey: apiKey ?? null, captureNowRef });
+  const visualMoments = useVisualMoments({
+    apiKey: apiKey ?? null,
+    captureNowRef,
+    getNamesNeedingPhoto: () => {
+      const { people, photos } = usePeopleStore.getState();
+      return namesNeedingPhoto(people, photos);
+    },
+    saveSelfAvatar,
+  });
 
   // Debug button state
   const [isRecognizing, setIsRecognizing] = useState(false);

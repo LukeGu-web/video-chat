@@ -48,4 +48,19 @@ describe('freshCaptureTrigger', () => {
   it('takes no photo for ordinary talk', () => {
     expect(freshCaptureTrigger({ position: 'front', text: '今天好累', picked: null })).toBeNull();
   });
+
+  it('returns introduce on the front camera for an introduction', () => {
+    expect(freshCaptureTrigger({ position: 'front', text: '这是我妹妹', picked: null })).toBe('introduce');
+    expect(
+      freshCaptureTrigger({ position: 'front', text: '小雨来了', picked: null, namesNeedingPhoto: ['小雨'] })
+    ).toBe('introduce');
+  });
+
+  it('prefers introduce over keyword', () => {
+    expect(freshCaptureTrigger({ position: 'front', text: '看看这个,这是我朋友小李', picked: null })).toBe('introduce');
+  });
+
+  it('back camera stays back-camera-utterance', () => {
+    expect(freshCaptureTrigger({ position: 'back', text: '这是我妹妹', picked: null })).toBe('back-camera-utterance');
+  });
 });
