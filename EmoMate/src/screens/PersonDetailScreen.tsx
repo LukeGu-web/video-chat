@@ -40,6 +40,18 @@ const PersonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const photos = useMemo(() => allPhotos.filter((p) => p.personId === personId), [allPhotos, personId]);
   const store = usePeopleStore.getState;
 
+  const removeAlias = useCallback(
+    (aliases: string[]) =>
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: '删除哪个别名?', options: [...aliases, '取消'], destructiveButtonIndex: aliases.map((_, i) => i), cancelButtonIndex: aliases.length },
+        (index) => {
+          const alias = aliases[index];
+          if (alias) store().removeAlias(personId, alias);
+        }
+      ),
+    [personId, store]
+  );
+
   const editField = useCallback(
     (field: FieldKey) => {
       if (!person) return;
@@ -62,12 +74,15 @@ const PersonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
               current
             ),
         },
+        ...(field === 'name' && person.aliases.length > 0
+          ? [{ text: '删除别名', onPress: () => removeAlias(person.aliases) }]
+          : []),
         { text: '清空', onPress: () => store().setFieldByUser(personId, field, null) },
         { text: '不想说', onPress: () => store().declineField(personId, field) },
         { text: '取消', style: 'cancel' },
       ]);
     },
-    [person, personId, store]
+    [person, personId, store, removeAlias]
   );
 
   const addNote = useCallback(() => {
