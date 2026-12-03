@@ -1,4 +1,4 @@
-import { formatPeopleBlock } from './peoplePrompt';
+import { buildProfileTagRules, formatPeopleBlock } from './peoplePrompt';
 import { entry, person } from './testPeople';
 import type { PersonNote } from './types';
 
@@ -23,7 +23,7 @@ describe('formatPeopleBlock', () => {
     });
     const text = formatPeopleBlock([person('me'), yu], [], NOW);
     expect(text).toContain('# 用户身边的人');
-    expect(text).toContain('小雨(我妹)— 妹妹,女,25');
+    expect(text).toContain('小雨(我妹)[p1]— 妹妹,女,25');
   });
 
   it('leaves out people not mentioned for over seven days', () => {
@@ -48,5 +48,16 @@ describe('formatPeopleBlock', () => {
 
   it('returns empty when nothing is known', () => {
     expect(formatPeopleBlock([person('me')], [], NOW)).toBe('');
+  });
+});
+
+describe('buildProfileTagRules', () => {
+  it('explains the profile tag with field keys and the append form', () => {
+    const text = buildProfileTagRules();
+    expect(text).toContain('<profile>');
+    expect(text).toContain('me.name');
+    expect(text).toContain('me.maritalStatus');
+    expect(text).toContain('+=');
+    expect(text).toContain('只记用户这句话里明确说出的');
   });
 });

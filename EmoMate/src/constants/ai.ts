@@ -37,6 +37,8 @@ export const CLAUDE_API_CONFIG = {
 
   // Extra tokens for the hidden <observation>/<mentioned> tags on turns with vision context.
   visionTagOverhead: 60,
+  // Room for the hidden <profile>/<asked> tags so a short reply does not cut them off
+  profileTagOverhead: 60,
 };
 
 /**
