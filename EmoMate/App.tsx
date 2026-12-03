@@ -10,9 +10,12 @@ import {
   HomeScreen,
   ChatHistoryScreen,
   ObservationTimelineScreen,
+  PeopleScreen,
+  PersonDetailScreen,
   ApiKeysScreen,
 } from './src/screens';
 import { hydrateApiKeys } from './src/capabilities/apiKeys';
+import { usePeopleStore } from './src/store/peopleStore';
 import { clearLegacyVisionStorage } from './src/capabilities/vision/moments/legacyCleanup';
 import { AmplifiedAudioPlayer } from './src/components/AmplifiedAudioPlayer';
 import { initializeTTSCache, TTSQueue } from './src/capabilities/speak'; // Phase 3: TTS 预热 + 缓存 - NEW ARCHITECTURE
@@ -111,6 +114,8 @@ export default function App() {
   const loadFromStorage = useMemoryStore((s) => s.loadFromStorage);
   useEffect(() => {
     loadFromStorage();
+    // People memory loads after the old profile so it can be migrated once
+    usePeopleStore.getState().load();
   }, [loadFromStorage]);
 
   // Phase 1: 应用启动时预加载过渡语音
@@ -154,6 +159,8 @@ export default function App() {
           <Stack.Screen name='Home' component={HomeScreen} />
           <Stack.Screen name='ChatHistory' component={ChatHistoryScreen} />
           <Stack.Screen name='ObservationTimeline' component={ObservationTimelineScreen} />
+          <Stack.Screen name='People' component={PeopleScreen} />
+          <Stack.Screen name='PersonDetail' component={PersonDetailScreen} />
           <Stack.Screen
             name='ApiKeys'
             component={ApiKeysScreen}

@@ -25,6 +25,21 @@ import {
   type CameraPosition,
 } from '../capabilities/vision/moments';
 import { useObservationStore } from '../store/observationStore';
+import { maybeCaptureSelfAvatar } from '../capabilities/people/personPhotos';
+import {
+  buildProfileTagRules,
+  profileEntriesToOps,
+  buildFollowUpPrompt,
+  canFollowUp,
+  initialFollowUpState,
+  listAskable,
+  recordTurn,
+  type FollowUpState,
+} from '../capabilities/people';
+import { loadKV, saveKV } from '../capabilities/people/peopleKV';
+import { usePeopleStore } from '../store/peopleStore';
+
+const FOLLOW_UP_KEY = 'follow_up_state';
 
 export interface AIConversationFlowConfig {
   sendMessage: (text: string, config?: ChatAIConfig) => Promise<SendMessageResult | undefined>;
@@ -38,6 +53,7 @@ export interface AIConversationFlowConfig {
       endedAt: number;
     }) => Promise<AttachedMoment | null>;
     captureForLook: () => Promise<AttachedMoment | null>;
+    captureSelfAvatar: () => Promise<boolean>;
     getCameraState: () => { position: CameraPosition; cameraReady: boolean };
   };
 
@@ -116,6 +132,14 @@ export const useAIConversationFlow = (
           lookOffered,
         });
 
+        // Follow-up questions: only every few turns, and only about fields still empty
+        const followUpState = loadKV<FollowUpState>(FOLLOW_UP_KEY, initialFollowUpState);
+        const followUpPrompt = canFollowUp(followUpState)
+          ? buildFollowUpPrompt(listAskable(usePeopleStore.getState().people, followUpState, endedAt))
+          : undefined;
+        // Profile tag rules ride on every turn so fields update right after the user says them
+        const followUpContext = [buildProfileTagRules(), followUpPrompt].filter(Boolean).join('\n\n');
+
         // Look tool timing, measured from the end of the utterance
         let lookStartedAt: number | null = null;
         let lookPhotoReadyAt: number | null = null;
@@ -128,7 +152,9 @@ export const useAIConversationFlow = (
             isVoiceMessage: true,
             backgroundStory: backgroundContext ? formatStoryForAI(backgroundContext) : undefined,
             image: moment ? { base64: moment.base64 } : undefined,
+            momentId: moment?.momentId,
             visionContext,
+            followUpContext,
             // Always sent so the tool definition keeps the cache prefix stable
             look: {
               offer: lookOffered,
@@ -167,7 +193,17 @@ export const useAIConversationFlow = (
           if (moment || lookStartedAt !== null) setLooking?.(false);
         }
 
+        // A turn without any photo may take an avatar of the main user (limited per day)
+        if (!moment && lookStartedAt === null) {
+          void maybeCaptureSelfAvatar(position, visualMoments.captureSelfAvatar);
+        }
+
         if (!result) return;
+        saveKV(FOLLOW_UP_KEY, recordTurn(followUpState, result.askedKeys, Date.now()));
+        if (result.profileEntries.length > 0) {
+          const { people, applyAiOps } = usePeopleStore.getState();
+          applyAiOps(profileEntriesToOps(result.profileEntries, people));
+        }
         const store = useObservationStore.getState();
         const recordedId = moment?.momentId ?? result.lookedMomentId;
         if (recordedId) {

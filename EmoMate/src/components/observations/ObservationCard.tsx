@@ -9,6 +9,7 @@ const TRIGGER_LABELS: Record<MomentTrigger, string> = {
   occlusion: '举到镜头前',
   'back-camera-utterance': '后置画面',
   keyword: '你让我看',
+  introduce: '介绍的人',
   asked: '她想看看',
 };
 

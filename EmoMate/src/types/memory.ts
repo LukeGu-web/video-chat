@@ -41,14 +41,6 @@ export interface Fact {
   expiresAt?: number;         // Unix timestamp; undefined = permanent
 }
 
-// Shape Claude Haiku returns from extraction prompt
-export interface ExtractionResult {
-  profile: Partial<UserProfile> | null;
-  preferences: Partial<UserPreferences> | null;
-  episode: Omit<Episode, 'id'>;
-  facts: Omit<Fact, 'id' | 'createdAt' | 'updatedAt'>[];
-}
-
 export interface TopicSeed {
   topic: string;
   hook: string;               // natural conversation opener in Chinese

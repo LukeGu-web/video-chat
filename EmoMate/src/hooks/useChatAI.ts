@@ -16,6 +16,8 @@ import { buildCacheableAPIRequestConfig } from './ai/buildAIContext';
 import { attachImageToLastUserMessage } from './ai/attachImage'; // Unified API config builder with caching support (Step 1.1: Refactoring)
 import { buildMemoryContext } from './ai/buildMemoryContext'; // Memory block injection (Task 5)
 import { useMemoryStore } from '../store/memoryStore'; // Memory store for profile and preferences
+import { usePeopleStore } from '../store/peopleStore';
+import { formatPeopleBlock } from '../capabilities/people';
 import { useProactiveConversation } from './ai/useProactiveConversation'; // Proactive conversation system (Step 1.2: Refactoring)
 import { detectUserEmotionFromText } from '../utils/emotionDetection'; // Emotion detection (Step 1.3: Refactoring)
 import {
@@ -67,6 +69,10 @@ export interface ChatAIConfig {
   isVoiceMessage?: boolean; // 是否为语音消息
   /** Camera photo sent with this turn only */
   image?: { base64: string };
+  /** Follow-up question rules for this turn (people memory); uncached */
+  followUpContext?: string;
+  /** Visual moment of the attached photo; stored on the user message for people memory */
+  momentId?: string;
   /** Photo rules and session observations for the system prompt */
   visionContext?: string;
   /**
@@ -94,6 +100,10 @@ export interface SendMessageResult {
   mentionedLabels: string[];
   /** Moment captured by the look tool this turn, if any */
   lookedMomentId: string | null;
+  /** Follow-up question keys the reply asked (from the hidden <asked> tag) */
+  askedKeys: string[];
+  /** Profile field updates from the user's sentence (from the hidden <profile> tag) */
+  profileEntries: string[];
 }
 
 export interface UseChatAIReturn {
@@ -149,9 +159,15 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
   const { profile, preferences } = useMemoryStore();
   // Memoize DB reads: buildMemoryContext calls getAllSync twice; re-run only when
   // profile or preferences change to avoid redundant SQLite reads on every render.
+  // People memory: re-read whenever the people tables change
+  const peopleVersion = usePeopleStore((s) => s.version);
   const { memoryBlock } = useMemo(
-    () => buildMemoryContext(profile, preferences),
-    [profile, preferences]
+    () => {
+      const { people, notes } = usePeopleStore.getState();
+      return buildMemoryContext(profile, preferences, formatPeopleBlock(people, notes, Date.now()));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profile, preferences, peopleVersion]
   );
 
   // Phase 3: Global TTS queue reference for user interruption
@@ -222,6 +238,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     );
 
     const hasVision = !!config.image || !!config.visionContext;
+    const tagOverhead = config.followUpContext ? CLAUDE_API_CONFIG.profileTagOverhead : 0;
     const look = config.look;
 
     // Only the current turn carries the photo; history stays text
@@ -245,7 +262,9 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const requestBody = {
       ...baseBody,
       max_tokens:
-        apiConfig.lengthConfig.maxTokens + (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0),
+        apiConfig.lengthConfig.maxTokens +
+        (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0) +
+        tagOverhead,
       messages: firstMessages,
       ...(look ? { tool_choice: { type: look.offer ? 'auto' : 'none' } } : {}),
     };
@@ -426,7 +445,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       sentInRequest = 0;
       await streamRequest({
         ...baseBody,
-        max_tokens: apiConfig.lengthConfig.maxTokens + CLAUDE_API_CONFIG.visionTagOverhead,
+        max_tokens: apiConfig.lengthConfig.maxTokens + CLAUDE_API_CONFIG.visionTagOverhead + tagOverhead,
         tool_choice: { type: 'none' },
         messages: buildLookFollowUpMessages(
           firstMessages,
@@ -459,6 +478,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         content: content.trim(),
         timestamp: Date.now(),
         isVoiceMessage: config?.isVoiceMessage,
+        ...(config?.momentId ? { momentId: config.momentId } : {}),
       };
 
       // Save to persistent storage
@@ -576,6 +596,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           timestamp: Date.now(),
           conversationType: conversationType,
           isVoiceMessage: config?.isVoiceMessage,
+          // A photo taken by the look tool belongs to this reply
+          ...(lookedMomentId ? { momentId: lookedMomentId } : {}),
         };
 
         // Save to persistent storage
@@ -613,6 +635,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           observation: hidden.observation,
           mentionedLabels: hidden.mentionedLabels,
           lookedMomentId,
+          askedKeys: hidden.askedKeys,
+          profileEntries: hidden.profileEntries,
         };
       } catch (err) {
         console.error('[ChatAI] Phase 2 error:', err);

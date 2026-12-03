@@ -49,6 +49,7 @@ Copy `.env.example` to `.env` (git-ignored). Variables read by `app.config.ts`:
 src/
 ├── capabilities/     # domain modules, each with an index.ts barrel
 │   ├── apiKeys/      # user-supplied API keys: Keychain store, validation, key-rejected event
+│   ├── people/       # people memory: profile + people tables, merge rules, avatars, follow-up questions
 │   ├── emotion/      # text emotion analysis + emotion state
 │   ├── listen/       # speech-to-text
 │   ├── motion/       # MotionCoordinator (state machine) + motionMapper
@@ -58,7 +59,7 @@ src/
 ├── components/       # CharacterWebView (bridge), CharacterAvatar, EmotionAwareCharacter, vision UI
 ├── constants/        # ai.ts (API config, prompts), personality.ts, backgroundScenes.ts, speak.ts
 ├── hooks/            # useChatAI (main loop), hooks/ai/* (context builders, proactive talk), memory hooks
-├── screens/          # Welcome, Home, ChatHistory, ObservationTimeline, ApiKeys
+├── screens/          # Welcome, Home, ChatHistory, ObservationTimeline, People, PersonDetail, ApiKeys
 ├── store/            # Zustand stores + memoryDatabase (SQLite)
 ├── types/            # emotion, memory, vrm, speak/
 └── utils/            # parseVRMAction, languageDetection, smallTalk, permissions, ...
@@ -67,7 +68,7 @@ src/
 ## Key systems
 
 - **Conversation:** `hooks/useChatAI.ts` streams Claude over SSE (via XHR), splits sentences, feeds `TTSQueue`, parses `<action>` tags. Context is built by `hooks/ai/buildAIContext.ts` (prompt caching on stable blocks) and `buildMemoryContext.ts` (not cached).
-- **Memory:** four layers — profile and preferences in MMKV, episodes and facts in SQLite. Extraction runs on message count, silence, background and startup. Details: `docs/MEMORY_SYSTEM.md`.
+- **Memory:** people memory (the main user + people around them, notes, avatars) and episodes/facts in SQLite, preferences in MMKV; extraction keeps a persisted "analyzed up to" cursor; users view and correct people on the "人物" screen (`capabilities/people/`). Extraction runs on message count, silence, background and startup. Details: `docs/MEMORY_SYSTEM.md`.
 - **TTS:** `TTSQueue` synthesises up to 2 sentences in parallel and plays them in order. Provider is Fish Audio; config in `FISH_AUDIO_CONFIG` (`constants/ai.ts`). Details: `docs/TTS_FEATURES.md`.
 - **Avatar control:** `CharacterWebView` sends `VRMCommand`s (see `types/vrm.ts`) to the WebView. `MotionCoordinator` decides which expression/preset/VRMA clip to play based on TTS, thinking and camera-emotion state. The AI requests motions with `<action>{"emotion":"laugh"}` or a VRMA clip name, parsed by `utils/parseVRMAction.ts`. Details: `docs/VRMA_ANIMATION_GUIDE.md`, `../character/CLAUDE.md`.
 - **Emotion:** MLKit facial emotion + text analysis (Plutchik 8 emotions; text takes priority). Details: `docs/EMOTION_VISION.md`.

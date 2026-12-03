@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { createMMKV } from 'react-native-mmkv';
 import { UserProfile, UserPreferences } from '../types/memory';
-import { ChatMessage } from './chatStore';
+import type { AnalyzedCursor } from '../capabilities/people/extraction';
 import { debugLog } from '../utils/debug';
 
 const storage = createMMKV({
@@ -14,7 +14,7 @@ const STORAGE_KEYS = {
   PROFILE: 'user_profile',
   PREFERENCES: 'user_preferences',
   PENDING_EXTRACTION: 'pending_extraction',
-  UNPROCESSED_MESSAGES: 'unprocessed_messages',
+  ANALYZED_CURSOR: 'analyzed_cursor',
   LAST_EXTRACTION_TIMESTAMP: 'last_extraction_timestamp',
   PROCESSED_MESSAGE_COUNT: 'processed_message_count',
 } as const;
@@ -49,7 +49,8 @@ interface MemoryState {
   profile: UserProfile;
   preferences: UserPreferences;
   pendingExtraction: boolean;
-  unprocessedMessages: ChatMessage[];
+  /** Last chat message memory extraction has analyzed; persisted so a restart does not re-read old messages */
+  analyzedCursor: AnalyzedCursor;
   lastExtractionTimestamp: number | null;
   processedMessageCount: number;
 }
@@ -58,11 +59,10 @@ interface MemoryActions {
   loadFromStorage: () => void;
   updateProfile: (updates: Partial<UserProfile>) => void;
   updatePreferences: (updates: Partial<UserPreferences>) => void;
-  setPendingExtraction: (pending: boolean, messages?: ChatMessage[]) => void;
-  clearPendingExtraction: () => void;
+  setPendingExtraction: (pending: boolean) => void;
+  setAnalyzedCursor: (cursor: AnalyzedCursor) => void;
   setLastExtractionTimestamp: (timestamp: number) => void;
   incrementProcessedCount: (count: number) => void;
-  getUnprocessedMessageCount: () => number;
 }
 
 type MemoryStore = MemoryState & MemoryActions;
@@ -72,7 +72,7 @@ export const useMemoryStore = create<MemoryStore>()(
     profile: DEFAULT_PROFILE,
     preferences: DEFAULT_PREFERENCES,
     pendingExtraction: false,
-    unprocessedMessages: [],
+    analyzedCursor: null,
     lastExtractionTimestamp: null,
     processedMessageCount: 0,
 
@@ -80,7 +80,7 @@ export const useMemoryStore = create<MemoryStore>()(
       const profile = loadJSON(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE);
       const preferences = loadJSON(STORAGE_KEYS.PREFERENCES, DEFAULT_PREFERENCES);
       const pendingExtraction = storage.getBoolean(STORAGE_KEYS.PENDING_EXTRACTION) ?? false;
-      const unprocessedMessages = loadJSON<ChatMessage[]>(STORAGE_KEYS.UNPROCESSED_MESSAGES, []);
+      const analyzedCursor = loadJSON<AnalyzedCursor>(STORAGE_KEYS.ANALYZED_CURSOR, null);
       const lastExtractionTimestamp =
         storage.getNumber(STORAGE_KEYS.LAST_EXTRACTION_TIMESTAMP) ?? null;
       const processedMessageCount =
@@ -90,13 +90,13 @@ export const useMemoryStore = create<MemoryStore>()(
         state.profile = profile;
         state.preferences = preferences;
         state.pendingExtraction = pendingExtraction;
-        state.unprocessedMessages = unprocessedMessages;
+        state.analyzedCursor = analyzedCursor;
         state.lastExtractionTimestamp = lastExtractionTimestamp;
         state.processedMessageCount = processedMessageCount;
       });
       debugLog('memoryStore', 'Loaded from storage', {
         pendingExtraction,
-        unprocessedMessages: unprocessedMessages.length,
+        analyzedCursor,
       });
     },
 
@@ -116,23 +116,17 @@ export const useMemoryStore = create<MemoryStore>()(
       debugLog('memoryStore', 'Preferences updated', updates);
     },
 
-    setPendingExtraction: (pending, messages) => {
+    setPendingExtraction: (pending) => {
       set((state) => {
         state.pendingExtraction = pending;
-        if (messages !== undefined) {
-          state.unprocessedMessages = messages;
-          saveJSON(STORAGE_KEYS.UNPROCESSED_MESSAGES, messages);
-        }
         storage.set(STORAGE_KEYS.PENDING_EXTRACTION, pending);
       });
     },
 
-    clearPendingExtraction: () => {
+    setAnalyzedCursor: (cursor) => {
       set((state) => {
-        state.pendingExtraction = false;
-        state.unprocessedMessages = [];
-        storage.set(STORAGE_KEYS.PENDING_EXTRACTION, false);
-        saveJSON(STORAGE_KEYS.UNPROCESSED_MESSAGES, []);
+        state.analyzedCursor = cursor;
+        saveJSON(STORAGE_KEYS.ANALYZED_CURSOR, cursor);
       });
     },
 
@@ -148,10 +142,6 @@ export const useMemoryStore = create<MemoryStore>()(
         state.processedMessageCount += count;
         storage.set(STORAGE_KEYS.PROCESSED_MESSAGE_COUNT, state.processedMessageCount);
       });
-    },
-
-    getUnprocessedMessageCount: () => {
-      return get().unprocessedMessages.length;
     },
   }))
 );

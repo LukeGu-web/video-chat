@@ -5,15 +5,10 @@ import { debugLog } from '../../utils/debug';
 const MAX_EPISODES = 5;
 const MAX_FACTS = 20;
 
-function formatProfile(profile: UserProfile): string {
-  const parts: string[] = [];
-  if (profile.name) parts.push(`Name: ${profile.name}`);
-  if (profile.occupation) parts.push(profile.occupation);
-  if (profile.tags.length > 0) parts.push(profile.tags.join(', '));
-  if (profile.typicalActiveHour !== undefined) {
-    parts.push(`usually active around ${profile.typicalActiveHour}:00`);
-  }
-  return parts.join(', ');
+function formatActivity(profile: UserProfile): string {
+  return profile.typicalActiveHour !== undefined
+    ? `usually active around ${profile.typicalActiveHour}:00`
+    : '';
 }
 
 function formatPreferences(prefs: UserPreferences): string[] {
@@ -46,9 +41,13 @@ export interface MemoryContext {
   hasMemory: boolean;
 }
 
+/**
+ * @param peopleBlock - formatted people memory (formatPeopleBlock); the main user and people around them
+ */
 export function buildMemoryContext(
   profile: UserProfile,
-  preferences: UserPreferences
+  preferences: UserPreferences,
+  peopleBlock: string = ''
 ): MemoryContext {
   const episodes = getRecentEpisodes(MAX_EPISODES);
   // Pass MAX_FACTS as a SQL LIMIT so the database returns only what is needed,
@@ -58,17 +57,16 @@ export function buildMemoryContext(
   const hasMemory = episodes.length > 0 || factsToShow.length > 0;
   const lastWords = episodes.length > 0 ? episodes[0].lastWords || null : null;
 
-  if (!hasMemory && !profile.name) {
+  if (!hasMemory && !peopleBlock) {
     debugLog('buildMemoryContext', 'No memory yet, skipping memory block');
     return { memoryBlock: '', lastWords: null, hasMemory: false };
   }
 
   const sections: string[] = [];
 
-  const profileStr = formatProfile(profile);
-  if (profileStr) {
-    sections.push(`# About this user\n${profileStr}`);
-  }
+  if (peopleBlock) sections.push(peopleBlock);
+  const activity = formatActivity(profile);
+  if (activity) sections.push(`# Habits\n${activity}`);
 
   const prefLines = formatPreferences(preferences);
   if (prefLines.length > 0) {

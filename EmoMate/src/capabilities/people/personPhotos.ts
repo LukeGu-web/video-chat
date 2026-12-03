@@ -1,0 +1,137 @@
+/**
+ * Saves avatar photos: copies the photo into Documents/people/<personId>/, finds clear
+ * faces with the face detector's still-image API and stores a crop of each.
+ * Photos without a clear face are not kept (the next appearance tries again).
+ */
+import { File } from 'expo-file-system';
+import * as ImageManipulator from 'expo-image-manipulator';
+import { createImageFaceDetector, type ImageFaceDetector } from 'react-native-vision-camera-face-detector';
+import { useObservationStore } from '../../store/observationStore';
+import { usePeopleStore } from '../../store/peopleStore';
+import { ensureDirectoryExists, safeDeleteFile } from '../../utils/fileSystemHelpers';
+import { debugLog, debugWarn } from '../../utils/debug';
+import { PHOTO_HEIGHT_PX, PHOTO_QUALITY } from '../vision/moments/momentsConfig';
+import { choosePhotoSlot, pickClearFaces, type FaceBox } from './faces';
+import { deletePhotoRow, insertPhoto } from './peopleDatabase';
+import { deletePhotoFiles, personDir } from './personFiles';
+import { ME_ID, type PersonPhoto } from './types';
+import { loadKV, saveKV } from './peopleKV';
+import { localDay, recordSelfAvatarAttempt, shouldTrySelfAvatar, type SelfAvatarState } from './selfAvatar';
+
+/** Extra margin around a face crop, as a share of the face size */
+const CROP_PADDING = 0.25;
+
+let detector: ImageFaceDetector | null = null;
+function getDetector(): ImageFaceDetector {
+  if (!detector) detector = createImageFaceDetector({ performanceMode: 'accurate' });
+  return detector;
+}
+
+function padBox(box: FaceBox, width: number, height: number) {
+  const padX = box.width * CROP_PADDING;
+  const padY = box.height * CROP_PADDING;
+  const originX = Math.max(0, Math.round(box.x - padX));
+  const originY = Math.max(0, Math.round(box.y - padY));
+  return {
+    originX,
+    originY,
+    width: Math.min(width - originX, Math.round(box.width + 2 * padX)),
+    height: Math.min(height - originY, Math.round(box.height + 2 * padY)),
+  };
+}
+
+export async function savePersonPhoto(
+  personId: string,
+  sourceUri: string,
+  momentId: string | null,
+  opts: { requireSingleFace?: boolean } = {}
+): Promise<PersonPhoto | null> {
+  const photoId = `ph${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const dir = personDir(personId);
+  try {
+    // Normalized copy: same size as observation photos, so face bounds are in its pixels
+    const image = await ImageManipulator.manipulateAsync(sourceUri, [{ resize: { height: PHOTO_HEIGHT_PX } }], {
+      compress: PHOTO_QUALITY,
+      format: ImageManipulator.SaveFormat.JPEG,
+    });
+    const faces = pickClearFaces(getDetector().detectFaces(image.uri), image.width);
+    if (faces.length === 0 || (opts.requireSingleFace && faces.length !== 1)) {
+      debugLog('personPhotos', `No clear face for ${personId}, photo not kept`);
+      void safeDeleteFile(image.uri);
+      return null;
+    }
+
+    const existing = usePeopleStore.getState().photos.filter((p) => p.personId === personId);
+    const slot = choosePhotoSlot(existing, faces.length === 1);
+    if (slot.action === 'skip') {
+      void safeDeleteFile(image.uri);
+      return null;
+    }
+
+    ensureDirectoryExists(dir);
+    const dest = new File(dir, `${photoId}.jpg`);
+    new File(image.uri).move(dest);
+
+    const faceUris: string[] = [];
+    for (const [i, box] of faces.entries()) {
+      const crop = await ImageManipulator.manipulateAsync(dest.uri, [{ crop: padBox(box, image.width, image.height) }], {
+        compress: PHOTO_QUALITY,
+        format: ImageManipulator.SaveFormat.JPEG,
+      });
+      const faceFile = new File(dir, `${photoId}_face${i}.jpg`);
+      new File(crop.uri).move(faceFile);
+      faceUris.push(faceFile.uri);
+    }
+
+    const photo: PersonPhoto = {
+      id: photoId,
+      personId,
+      uri: dest.uri,
+      faceUris,
+      singleFace: faces.length === 1,
+      sourceMomentId: momentId,
+      createdAt: Date.now(),
+    };
+    if (slot.action === 'replace') {
+      const old = existing.find((p) => p.id === slot.photoId);
+      deletePhotoRow(slot.photoId);
+      if (old) deletePhotoFiles(old);
+    }
+    insertPhoto(photo);
+    usePeopleStore.getState().reload();
+    return photo;
+  } catch (error) {
+    debugWarn('personPhotos', 'Failed to save avatar photo', error);
+    return null;
+  }
+}
+
+/** Uses the photo of a visual moment (found in the observation log) as an avatar */
+export async function attachMomentPhoto(personId: string, momentId: string): Promise<void> {
+  const entry = useObservationStore.getState().entries.find((e) => e.id === momentId);
+  if (!entry) return; // expired or deleted
+  const already = usePeopleStore.getState().photos.some((p) => p.personId === personId && p.sourceMomentId === momentId);
+  if (already) return;
+  await savePersonPhoto(personId, entry.photoUri, momentId);
+}
+
+/** Avatar of the main user: kept only with exactly one clear face */
+export async function saveSelfAvatar(tempUri: string): Promise<boolean> {
+  return (await savePersonPhoto(ME_ID, tempUri, null, { requireSingleFace: true })) !== null;
+}
+
+const SELF_AVATAR_KEY = 'self_avatar_state';
+
+/** After a turn without any photo: maybe take an avatar of the main user (front camera, limited per day) */
+export async function maybeCaptureSelfAvatar(
+  position: 'front' | 'back',
+  capture: () => Promise<boolean>
+): Promise<void> {
+  const now = Date.now();
+  const today = localDay(now);
+  const state = loadKV<SelfAvatarState>(SELF_AVATAR_KEY, { day: today, attempts: 0, savedToday: false });
+  const photoCount = usePeopleStore.getState().photos.filter((p) => p.personId === ME_ID).length;
+  if (!shouldTrySelfAvatar({ position, photoCount, state, today })) return;
+  const saved = await capture();
+  saveKV(SELF_AVATAR_KEY, recordSelfAvatarAttempt(state, today, saved));
+}
