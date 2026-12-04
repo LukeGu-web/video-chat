@@ -3,7 +3,14 @@
  * Expo v54 filesystem API helpers for audio file operations
  */
 
-import { File, Directory } from 'expo-file-system';
+import { File, Directory, Paths } from 'expo-file-system';
+import { rebaseDocumentUri } from './documentPaths';
+
+/** A stored Documents uri pointed at this install's Documents folder (see documentPaths.ts) */
+export function toCurrentDocumentUri(storedUri: string): string {
+  const documentUri = Paths.document?.uri;
+  return documentUri ? rebaseDocumentUri(storedUri, documentUri) : storedUri;
+}
 
 /**
  * Convert base64 string to Uint8Array for File.write()

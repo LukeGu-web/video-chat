@@ -15,6 +15,7 @@ import {
 } from '../capabilities/vision/moments/observationLog';
 import { deletePhoto } from '../capabilities/vision/moments/photoStorage';
 import type { MomentTrigger } from '../capabilities/vision/moments/types';
+import { toCurrentDocumentUri } from '../utils/fileSystemHelpers';
 
 const storage = createMMKV({ id: 'observation-storage' });
 const ENTRIES_KEY = 'entries';
@@ -22,7 +23,8 @@ const ENTRIES_KEY = 'entries';
 function loadEntries(): ObservationEntry[] {
   try {
     const raw = storage.getString(ENTRIES_KEY);
-    return raw ? (JSON.parse(raw) as ObservationEntry[]) : [];
+    const entries = raw ? (JSON.parse(raw) as ObservationEntry[]) : [];
+    return entries.map((e) => ({ ...e, photoUri: toCurrentDocumentUri(e.photoUri) }));
   } catch {
     return [];
   }
