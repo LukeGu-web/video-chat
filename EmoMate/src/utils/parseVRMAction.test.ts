@@ -70,8 +70,8 @@ describe('hidden observation tags', () => {
   test('parseHiddenTags extracts the observation and mentioned labels', () => {
     expect(
       parseHiddenTags('x<observation> 蓝色马克杯 </observation><mentioned>o1, o3,o1</mentioned>')
-    ).toEqual({ observation: '蓝色马克杯', mentionedLabels: ['o1', 'o3'], askedKeys: [], profileEntries: [] });
-    expect(parseHiddenTags('没有标签')).toEqual({ observation: null, mentionedLabels: [], askedKeys: [], profileEntries: [] });
+    ).toEqual({ observation: '蓝色马克杯', mentionedLabels: ['o1', 'o3'], askedKeys: [], profileEntries: [], seenLabels: [] });
+    expect(parseHiddenTags('没有标签')).toEqual({ observation: null, mentionedLabels: [], askedKeys: [], profileEntries: [], seenLabels: [] });
   });
 
   test('reads asked keys', () => {
@@ -93,5 +93,19 @@ describe('hidden observation tags', () => {
     expect(parseVRMAction('好的Luke!<profile>me.name=Luke</profile>').cleanText).toBe('好的Luke!');
     expect(parseVRMAction('好的Luke!<profile>me.na')).toMatchObject({ cleanText: '好的Luke!', hasPartialTag: true });
     expect(parseHiddenTags('好的<profile>me.name=Luke').profileEntries).toEqual([]);
+  });
+});
+
+describe('seen tag', () => {
+  it('reads the face labels the reply talked about', () => {
+    expect(parseHiddenTags('小雨来啦<seen>f1, f2，f1</seen>').seenLabels).toEqual(['f1', 'f2']);
+  });
+
+  it('is stripped from the spoken text', () => {
+    expect(parseVRMAction('小雨来啦<seen>f1</seen>').cleanText).toBe('小雨来啦');
+  });
+
+  it('holds back a partly streamed seen tag', () => {
+    expect(findPartialTagStart('小雨来啦<se')).toBe(4);
   });
 });

@@ -104,6 +104,8 @@ export interface SendMessageResult {
   askedKeys: string[];
   /** Profile field updates from the user's sentence (from the hidden <profile> tag) */
   profileEntries: string[];
+  /** Face labels of people in view the reply talked about (from the hidden <seen> tag) */
+  seenLabels: string[];
 }
 
 export interface UseChatAIReturn {
@@ -637,6 +639,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           lookedMomentId,
           askedKeys: hidden.askedKeys,
           profileEntries: hidden.profileEntries,
+          seenLabels: hidden.seenLabels,
         };
       } catch (err) {
         console.error('[ChatAI] Phase 2 error:', err);
