@@ -6,7 +6,7 @@ import {
   mergeRecognition,
   newSession,
   pickGreeting,
-  promptFaces,
+  facesInView,
   recordAutoSave,
   shouldAutoSave,
   type RecognizedFace,
@@ -65,18 +65,24 @@ describe('mergeRecognition', () => {
   });
 });
 
-describe('promptFaces and markSeen', () => {
-  it('lists faces in view until they are mentioned', () => {
+describe('facesInView and markSeen', () => {
+  it('keeps mentioned faces in view but flags them, so a correction can still name them', () => {
     let s = mergeRecognition(newSession('s1'), 's1', [face(), face({ personId: 'p2', index: 1 })], 100);
-    expect(promptFaces(s, 200).map((f) => f.label)).toEqual(['f1', 'f2']);
+    expect(facesInView(s, 200).map((f) => [f.label, f.mentioned])).toEqual([
+      ['f1', false],
+      ['f2', false],
+    ]);
     s = markSeen(s, ['f1', 'f9']);
-    expect(promptFaces(s, 200).map((f) => f.label)).toEqual(['f2']);
+    expect(facesInView(s, 200).map((f) => [f.label, f.mentioned])).toEqual([
+      ['f1', true],
+      ['f2', false],
+    ]);
     expect(s.mentionedPeople).toEqual(['p1']);
   });
 
   it('drops faces not seen for five minutes', () => {
     const s = mergeRecognition(newSession('s1'), 's1', [face()], 0);
-    expect(promptFaces(s, 5 * 60_000 + 1)).toEqual([]);
+    expect(facesInView(s, 5 * 60_000 + 1)).toEqual([]);
   });
 });
 

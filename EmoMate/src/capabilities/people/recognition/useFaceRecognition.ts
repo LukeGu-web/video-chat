@@ -28,7 +28,7 @@ import {
   markSeen,
   mergeRecognition,
   pickGreeting,
-  promptFaces,
+  facesInView,
   recordAutoSave,
   shouldAutoSave,
   type RecognizedFace,
@@ -191,7 +191,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   );
 
   const contextBlock = useCallback(() => {
-    const faces = promptFaces(currentSessionState(), Date.now());
+    const faces = facesInView(currentSessionState(), Date.now());
     offeredRef.current = {
       labels: faces.map((f) => f.label),
       strangers: faces.filter((f) => f.kind === 'stranger').map((f) => f.label),

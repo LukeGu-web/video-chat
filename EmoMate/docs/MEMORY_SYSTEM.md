@@ -1,7 +1,7 @@
 # 记忆系统
 
 **状态**: ✅ 已完整实现（Tasks 1-7 全部完成）
-**最后更新**: 2026-12-03(人物记忆,设计见 `docs/superpowers/specs/2026-12-03-person-memory-design.md`)
+**最后更新**: 2026-12-04(认人,设计见 `docs/superpowers/specs/2026-12-04-face-recognition-design.md`;人物记忆见 `2026-12-03-person-memory-design.md`)
 
 ---
 
@@ -97,12 +97,25 @@ iOS App 进入后台时只有约 30 秒执行时间，异步 API 调用会被系
 
 **话题种子（Topic Seeds）**：`useTopicSeeds` 在每次 session 开始时从记忆中生成 2-3 个话题钩子，供主动对话系统在沉默时使用——3 天内即将过期的高重要度 facts、1 天前情绪低落的 episode（跟进关怀）、最新 episode 的 keyEvents。话题种子不直接发送给用户，而是供 LanLan 在对话有停顿时自然引出。
 
+### 认人
+
+设计见 `docs/superpowers/specs/2026-12-04-face-recognition-design.md`。全部在手机上算,脸不发给 Claude。
+
+- **特征**:MobileFaceNet(`assets/models/mobilefacenet.tflite`,react-native-fast-tflite)。MLKit 找脸,按 roll 转正、方形裁剪、缩到 112×112,输出 192 维向量(归一化后点积即相似度)。侧脸(|yaw|>25°)和太小的脸不算。
+- **图库**:每张头像里每张脸的特征存在 SQLite `face_embeddings`(按模型版本),头像增删后自动同步,删掉的头像连特征一起删。合照里的脸按分数归属,分不清的不归任何人。
+- **分档**:最高分 ≥ 0.42 且比第二名高 0.10 为"认出";≥ 0.30 为"像但不确定";否则是陌生人。前置画面里最像"我"的那张脸当成用户本人,不进提示。
+- **什么时候认**:前置画面里脸数比之前多、稳定 1 秒(两次至少隔 1 分钟)时拍一张认人照片,这张照片不进观察记录、不发给 Claude;带照片的回合发送前也认一次(最多等 300ms)。
+- **怎么说**:下一回合系统提示里有"镜头里现在的人"(编号 f1、f2…):认出的可以叫称呼,不确定的可以试探地问,陌生人可以问一句是谁;提过就写 `<seen>编号</seen>`,这次聊天不再提(列表里标"已经提过")。认出的人在场、双方安静 5 秒,她用模板打一次招呼(走主动对话的路径,主动对话关掉时不打)。
+- **记下来**:用户说出某个编号是谁时,她在 `<profile>` 里写 `[p3].face=f2` 或 `new.face=f3`,那张脸存为这个人的头像(代替整张照片)。认出的人(且头像不到 5 张、和已有头像不太像)每次聊天自动存一张,详情页带"自动"标记;后来被纠正成别人时,自动存的那张会删掉。
+- 会话里的陌生人特征只在内存里,聊天结束就丢掉。
+
 ### 已知限制
 
 - 记忆以对话语言存储，不做跨语言检索
 - 人物资料可在“人物”页面查看和修正；episodes 和 facts 仍没有编辑界面
 - 语音识别不区分说话人，客人说的话可能被记到主要使用者身上
-- 介绍时镜头里常有两张脸，现在分不清哪张是谁（项目二认人时处理）
+- 认人模型 MobileFaceNet 的训练数据授权未核实,上架 App Store 前要换成授权清楚的模型
+- 长得像的家人(母女、兄弟)还没有实测数据,可能互相认错
 - 所有数据本地存储，暂无静态加密
 
 ### 实现文件
@@ -119,6 +132,7 @@ iOS App 进入后台时只有约 30 秒执行时间，异步 API 调用会被系
 | `src/hooks/useMemoryTriggers.ts` | 四种触发器管理 |
 | `src/hooks/ai/buildMemoryContext.ts` | 组装内存块字符串 |
 | `src/hooks/ai/useTopicSeeds.ts` | 话题种子生成 |
+| `src/capabilities/people/recognition/` | 认人:特征、图库同步、分档、会话状态、提示词块、`face=` 解析、`useFaceRecognition` |
 | `App.tsx` | mount 时调用 `loadFromStorage()` hydrate MMKV |
 
 ---

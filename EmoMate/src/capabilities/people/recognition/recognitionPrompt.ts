@@ -5,11 +5,15 @@
 import type { SessionFace } from './sessionFaces';
 
 export function formatRecognitionBlock(
-  faces: SessionFace[],
+  faces: (SessionFace & { mentioned?: boolean })[],
   describe: (personId: string) => { name: string; text: string }
 ): string | undefined {
   if (faces.length === 0) return undefined;
   const lines = faces.map((f) => {
+    if (f.mentioned) {
+      const who = f.kind === 'sure' && f.personId ? describe(f.personId).text : '这个人';
+      return `- [${f.label}] ${who}:已经提过了,不要再主动提。`;
+    }
     if (f.kind === 'stranger' || !f.personId) {
       return `- [${f.label}] 一个你不认识的人:可以自然地问一句这是谁、和用户什么关系。`;
     }

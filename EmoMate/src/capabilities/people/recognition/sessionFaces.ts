@@ -60,9 +60,12 @@ const inView = (f: SessionFace, now: number) => now - f.seenAt <= FACE_IN_VIEW_M
 const alreadyTalkedAbout = (f: SessionFace, state: SessionState) =>
   state.mentioned.includes(f.label) || (f.personId !== null && state.mentionedPeople.includes(f.personId));
 
-/** Faces in view the character has not talked about yet */
-export function promptFaces(state: SessionState, now: number): SessionFace[] {
-  return state.faces.filter((f) => inView(f, now) && !alreadyTalkedAbout(f, state));
+/**
+ * Faces in view, flagged when the character already talked about them. Mentioned
+ * faces stay listed so the user can still correct or introduce them by label.
+ */
+export function facesInView(state: SessionState, now: number): (SessionFace & { mentioned: boolean })[] {
+  return state.faces.filter((f) => inView(f, now)).map((f) => ({ ...f, mentioned: alreadyTalkedAbout(f, state) }));
 }
 
 /** Records the labels from a <seen> tag; unknown labels are ignored */

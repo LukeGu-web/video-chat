@@ -136,7 +136,9 @@ vision-camera 5 没有 Expo config 插件，相机和麦克风权限说明直接
 | 你让我看 (`keyword`) | 前置摄像头时用户问“这是什么”“我手里拿的是啥”“你看得到吗”等（`objectPhrases.ts`：固定短语 + 句式匹配） |
 | 她想看看 (`asked`) | 前置摄像头、这一回合没带照片时，她判断回答需要看画面，自己调用 `look_at_camera` 工具（见下文） |
 
-两次视觉时刻之间至少间隔 5 秒。常量都在 `capabilities/vision/moments/momentsConfig.ts`。
+两次视觉时刻之间至少间隔 5 秒。
+
+另外,前置画面里脸数变多(有人凑过来)时会拍一张**认人照片**,只用于在手机上认人,不是视觉时刻:不进观察记录,也不发给 Claude。见 `docs/MEMORY_SYSTEM.md`"认人"一节。面部检测通过 `onFaceCountChange` 报告脸数。常量都在 `capabilities/vision/moments/momentsConfig.ts`。
 
 ### 照片怎样进入对话
 

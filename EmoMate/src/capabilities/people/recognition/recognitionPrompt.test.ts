@@ -24,6 +24,11 @@ describe('formatRecognitionBlock', () => {
     expect(block).toContain('[p3].face=f2');
   });
 
+  it('marks a face already talked about so she does not bring it up again', () => {
+    const block = formatRecognitionBlock([{ ...f('f1', 'sure', 'p1'), mentioned: true }], describePerson);
+    expect(block).toContain('- [f1] 小雨(妹妹):已经提过了,不要再主动提。');
+  });
+
   it('is left out when nobody is in view', () => {
     expect(formatRecognitionBlock([], describePerson)).toBeUndefined();
   });
