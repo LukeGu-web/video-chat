@@ -3,6 +3,7 @@
  */
 import { getDatabase } from '../../store/memoryDatabase';
 import type { Person, PersonNote, PersonPhoto } from './types';
+import { toCurrentDocumentUri } from '../../utils/fileSystemHelpers';
 
 let schemaReady = false;
 
@@ -140,8 +141,8 @@ export function loadPhotos(): PersonPhoto[] {
     .map((r) => ({
       id: r.id,
       personId: r.person_id,
-      uri: r.uri,
-      faceUris: parseJSON<string[]>(r.face_uris, []),
+      uri: toCurrentDocumentUri(r.uri),
+      faceUris: parseJSON<string[]>(r.face_uris, []).map(toCurrentDocumentUri),
       singleFace: r.single_face === 1,
       sourceMomentId: r.source_moment_id,
       createdAt: r.created_at,
