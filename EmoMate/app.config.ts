@@ -79,6 +79,8 @@ export default ({ config }: ConfigContext): any => ({
     ],
     'expo-asset',
     'expo-sqlite',
+    // On-device face embeddings (MobileFaceNet) for recognizing people
+    'react-native-fast-tflite',
     // Library picker (PHPicker); keeps the permission strings from ios.infoPlist above
     'expo-image-picker',
   ],
