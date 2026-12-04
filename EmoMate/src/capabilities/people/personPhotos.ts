@@ -44,7 +44,7 @@ export async function savePersonPhoto(
   personId: string,
   sourceUri: string,
   momentId: string | null,
-  opts: { requireSingleFace?: boolean } = {}
+  opts: { requireSingleFace?: boolean; source?: 'auto' } = {}
 ): Promise<PersonPhoto | null> {
   const photoId = `ph${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const dir = personDir(personId);
@@ -96,6 +96,7 @@ export async function savePersonPhoto(
       singleFace: faces.length === 1,
       sourceMomentId: momentId,
       createdAt: Date.now(),
+      ...(opts.source ? { source: opts.source } : {}),
     };
     if (slot.action === 'replace') {
       const old = existing.find((p) => p.id === slot.photoId);

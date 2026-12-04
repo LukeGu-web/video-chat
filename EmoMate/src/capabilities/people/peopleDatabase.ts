@@ -3,6 +3,8 @@
  */
 import { getDatabase } from '../../store/memoryDatabase';
 import type { Person, PersonNote, PersonPhoto } from './types';
+import type { GalleryFace, StoredFaceKey } from './recognition/gallery';
+import { decodeEmbedding, encodeEmbedding } from './recognition/vectors';
 import { toCurrentDocumentUri } from '../../utils/fileSystemHelpers';
 
 let schemaReady = false;
@@ -38,7 +40,22 @@ function db() {
       );
       CREATE INDEX IF NOT EXISTS idx_person_notes_person ON person_notes(person_id);
       CREATE INDEX IF NOT EXISTS idx_person_photos_person ON person_photos(person_id);
+      CREATE TABLE IF NOT EXISTS face_embeddings (
+        photo_id      TEXT NOT NULL,
+        face_index    INTEGER NOT NULL,
+        person_id     TEXT,
+        embedding     BLOB NOT NULL,
+        model_version TEXT NOT NULL,
+        created_at    INTEGER NOT NULL,
+        PRIMARY KEY (photo_id, face_index)
+      );
     `);
+    // Added for face recognition: 'auto' marks avatars the character saved on her own
+    try {
+      database.execSync('ALTER TABLE person_photos ADD COLUMN source TEXT');
+    } catch {
+      // Column already exists
+    }
     schemaReady = true;
   }
   return database;
@@ -88,6 +105,8 @@ export function deletePersonRows(id: string): void {
   const database = db();
   database.runSync('DELETE FROM person_notes WHERE person_id = ?', [id]);
   database.runSync('DELETE FROM person_photos WHERE person_id = ?', [id]);
+  // Faces of this person in other people's group photos become unknown again
+  database.runSync('UPDATE face_embeddings SET person_id = NULL WHERE person_id = ?', [id]);
   database.runSync('DELETE FROM people WHERE id = ?', [id]);
 }
 
@@ -123,6 +142,7 @@ export function movePersonData(fromId: string, toId: string): void {
   const database = db();
   database.runSync('UPDATE person_notes SET person_id = ? WHERE person_id = ?', [toId, fromId]);
   database.runSync('UPDATE person_photos SET person_id = ? WHERE person_id = ?', [toId, fromId]);
+  database.runSync('UPDATE face_embeddings SET person_id = ? WHERE person_id = ?', [toId, fromId]);
 }
 
 type PhotoRow = {
@@ -133,6 +153,7 @@ type PhotoRow = {
   single_face: number;
   source_moment_id: string | null;
   created_at: number;
+  source: string | null;
 };
 
 export function loadPhotos(): PersonPhoto[] {
@@ -146,17 +167,58 @@ export function loadPhotos(): PersonPhoto[] {
       singleFace: r.single_face === 1,
       sourceMomentId: r.source_moment_id,
       createdAt: r.created_at,
+      ...(r.source === 'auto' ? { source: 'auto' as const } : {}),
     }));
 }
 
 export function insertPhoto(p: PersonPhoto): void {
   db().runSync(
-    `INSERT OR REPLACE INTO person_photos (id, person_id, uri, face_uris, single_face, source_moment_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [p.id, p.personId, p.uri, JSON.stringify(p.faceUris), p.singleFace ? 1 : 0, p.sourceMomentId, p.createdAt]
+    `INSERT OR REPLACE INTO person_photos (id, person_id, uri, face_uris, single_face, source_moment_id, created_at, source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [p.id, p.personId, p.uri, JSON.stringify(p.faceUris), p.singleFace ? 1 : 0, p.sourceMomentId, p.createdAt, p.source ?? null]
   );
 }
 
 export function deletePhotoRow(id: string): void {
   db().runSync('DELETE FROM person_photos WHERE id = ?', [id]);
+}
+
+type EmbeddingRow = {
+  photo_id: string;
+  face_index: number;
+  person_id: string | null;
+  embedding: Uint8Array;
+  model_version: string;
+};
+
+/** Face embeddings of the given model version (other versions are left for syncing) */
+export function loadFaceEmbeddings(version: string): GalleryFace[] {
+  return db()
+    .getAllSync<EmbeddingRow>('SELECT * FROM face_embeddings WHERE model_version = ?', [version])
+    .map((r) => ({
+      photoId: r.photo_id,
+      faceIndex: r.face_index,
+      personId: r.person_id,
+      embedding: decodeEmbedding(r.embedding),
+    }));
+}
+
+export function loadFaceEmbeddingKeys(): StoredFaceKey[] {
+  return db()
+    .getAllSync<{ photo_id: string; face_index: number; model_version: string }>(
+      'SELECT photo_id, face_index, model_version FROM face_embeddings'
+    )
+    .map((r) => ({ photoId: r.photo_id, faceIndex: r.face_index, modelVersion: r.model_version }));
+}
+
+export function insertFaceEmbedding(face: GalleryFace, version: string): void {
+  db().runSync(
+    `INSERT OR REPLACE INTO face_embeddings (photo_id, face_index, person_id, embedding, model_version, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [face.photoId, face.faceIndex, face.personId, encodeEmbedding(face.embedding), version, Date.now()]
+  );
+}
+
+export function deleteFaceEmbedding(photoId: string, faceIndex: number): void {
+  db().runSync('DELETE FROM face_embeddings WHERE photo_id = ? AND face_index = ?', [photoId, faceIndex]);
 }

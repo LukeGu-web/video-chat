@@ -53,6 +53,8 @@ export interface PersonPhoto {
   singleFace: boolean;
   sourceMomentId: string | null;
   createdAt: number;
+  /** 'auto': saved by the character after recognizing this person */
+  source?: 'auto';
 }
 
 export const ME_ID = 'me';
