@@ -1,7 +1,7 @@
 /**
  * One person: photos, fields (tap to edit, clear or mark as private), notes, delete and merge.
  */
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { RouteProp } from '@react-navigation/native';
@@ -13,8 +13,11 @@ import {
   fieldText,
   LIST_FIELDS,
   ME_ID,
+  ALBUM_FULL_MESSAGE,
+  albumPickLimit,
   type FieldKey,
 } from '../capabilities/people';
+import { addAlbumPhoto } from '../capabilities/people/albumPicker';
 import FieldRow from '../components/people/FieldRow';
 import PhotoStrip from '../components/people/PhotoStrip';
 import { PersonDetailScreenNavigationProp, RootStackParamList } from '../types/navigation';
@@ -39,6 +42,24 @@ const PersonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const notes = useMemo(() => allNotes.filter((n) => n.personId === personId), [allNotes, personId]);
   const photos = useMemo(() => allPhotos.filter((p) => p.personId === personId), [allPhotos, personId]);
   const store = usePeopleStore.getState;
+  const [adding, setAdding] = useState(false);
+
+  const addFromAlbum = useCallback(async () => {
+    if (albumPickLimit(photos.length) === 0) {
+      Alert.alert(ALBUM_FULL_MESSAGE);
+      return;
+    }
+    setAdding(true);
+    try {
+      const message = await addAlbumPhoto(personId);
+      if (message) Alert.alert(message);
+    } catch (error) {
+      console.warn('[PersonDetail] Adding library photos failed', error);
+      Alert.alert('添加失败,请再试一次');
+    } finally {
+      setAdding(false);
+    }
+  }, [personId, photos.length]);
 
   const removeAlias = useCallback(
     (aliases: string[]) =>
@@ -172,7 +193,12 @@ const PersonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       </View>
 
       <ScrollView>
-        <PhotoStrip photos={photos} onDelete={(id) => store().removePhoto(id)} />
+        <PhotoStrip
+          photos={photos}
+          onDelete={(id) => store().removePhoto(id)}
+          onAdd={addFromAlbum}
+          adding={adding}
+        />
 
         <Text className='px-4 pt-2 pb-2 text-sm text-gray-500'>基本信息</Text>
         {fieldsFor(person).map((field) => (

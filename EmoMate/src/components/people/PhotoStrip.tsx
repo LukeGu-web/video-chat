@@ -1,13 +1,27 @@
 import React from 'react';
-import { Alert, Image, ScrollView, Text, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import type { PersonPhoto } from '../../capabilities/people';
 
-export default function PhotoStrip({ photos, onDelete }: { photos: PersonPhoto[]; onDelete: (id: string) => void }) {
+interface Props {
+  photos: PersonPhoto[];
+  onDelete: (id: string) => void;
+  /** Adds photos from the library */
+  onAdd?: () => void;
+  /** A library add is running */
+  adding?: boolean;
+}
+
+export default function PhotoStrip({ photos, onDelete, onAdd, adding = false }: Props) {
   if (photos.length === 0) {
     return (
-      <Text className='px-4 py-3 text-xs text-gray-400'>
-        还没有照片。介绍这个人时(比如"这是我妹妹")会自动拍一张。
-      </Text>
+      <View className='px-4 py-3'>
+        <Text className='text-xs text-gray-400'>还没有照片。介绍这个人时(比如"这是我妹妹")会自动拍一张。</Text>
+        {onAdd ? (
+          <TouchableOpacity disabled={adding} onPress={onAdd} className='mt-2'>
+            <Text className={adding ? 'text-gray-400' : 'text-blue-500'}>{adding ? '添加中…' : '＋ 从相册添加'}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
     );
   }
   const confirm = (photo: PersonPhoto) =>
@@ -22,6 +36,19 @@ export default function PhotoStrip({ photos, onDelete }: { photos: PersonPhoto[]
           <Image source={{ uri: photo.uri }} className='w-20 h-28 rounded-lg bg-gray-100' />
         </TouchableOpacity>
       ))}
+      {onAdd ? (
+        <TouchableOpacity
+          disabled={adding}
+          onPress={onAdd}
+          className='items-center justify-center w-20 border border-gray-300 border-dashed rounded-lg h-28'
+        >
+          {adding ? (
+            <ActivityIndicator />
+          ) : (
+            <Text className='text-xs text-center text-blue-500'>{'＋\n从相册添加'}</Text>
+          )}
+        </TouchableOpacity>
+      ) : null}
     </ScrollView>
   );
 }
