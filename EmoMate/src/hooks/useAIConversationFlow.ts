@@ -202,7 +202,7 @@ export const useAIConversationFlow = (
         saveKV(FOLLOW_UP_KEY, recordTurn(followUpState, result.askedKeys, Date.now()));
         if (result.profileEntries.length > 0) {
           const { people, applyAiOps } = usePeopleStore.getState();
-          const photos = applyAiOps(profileEntriesToOps(result.profileEntries, people, moment?.momentId));
+          const { photos } = applyAiOps(profileEntriesToOps(result.profileEntries, people, moment?.momentId));
           // The photo of an introduction goes to that person right away
           for (const { personId, momentId } of photos) void attachMomentPhoto(personId, momentId);
         }

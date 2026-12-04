@@ -54,7 +54,7 @@ interface PeopleActions {
   removePhoto: (id: string) => void;
   mergeInto: (sourceId: string, targetId: string) => void;
   /** Applies AI changes (e.g. from the <profile> tag) with the same protection as extraction */
-  applyAiOps: (ops: MemoryOp[]) => AppliedChanges['photos'];
+  applyAiOps: (ops: MemoryOp[]) => Pick<AppliedChanges, 'photos' | 'createdIds'>;
 }
 
 function newPersonId(): string {
@@ -164,7 +164,7 @@ export const usePeopleStore = create<PeopleState & PeopleActions>()(
       },
 
       applyAiOps: (ops) => {
-        if (ops.length === 0) return [];
+        if (ops.length === 0) return { photos: [], createdIds: {} };
         const { people, notes } = get();
         const changes = applyMemoryOps(people, notes, ops, Date.now(), newPersonId);
         if (changes.people.length > 0 || changes.notes.length > 0) {
@@ -173,7 +173,7 @@ export const usePeopleStore = create<PeopleState & PeopleActions>()(
           get().reload();
         }
         // Photos need file IO, so the caller attaches them
-        return changes.photos;
+        return { photos: changes.photos, createdIds: changes.createdIds };
       },
 
       removeAlias: (personId, alias) =>
