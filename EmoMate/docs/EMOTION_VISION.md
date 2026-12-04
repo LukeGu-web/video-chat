@@ -138,7 +138,7 @@ vision-camera 5 没有 Expo config 插件，相机和麦克风权限说明直接
 
 两次视觉时刻之间至少间隔 5 秒。
 
-另外,前置画面里脸数变多(有人凑过来)时会拍一张**认人照片**,只用于在手机上认人,不是视觉时刻:不进观察记录,也不发给 Claude。见 `docs/MEMORY_SYSTEM.md`"认人"一节。面部检测通过 `onFaceCountChange` 报告脸数。常量都在 `capabilities/vision/moments/momentsConfig.ts`。
+另外,前置画面里脸数变多(有人凑过来)时会拍一张**认人照片**,只用于在手机上认人,不是视觉时刻:不进观察记录,也不发给 Claude。见 `docs/MEMORY_SYSTEM.md`"认人"一节。视觉时刻的照片里如果有用户以外的人,同样先在手机上认:是人的照片(且用户没明确让她看东西、不是东西挡住了脸)就只发认人结果的文字、不发照片,也不做后台观察;镜头里有人时不提供 `look_at_camera`。面部检测通过 `onFaceCountChange` 报告脸数。常量都在 `capabilities/vision/moments/momentsConfig.ts`。
 
 ### 照片怎样进入对话
 

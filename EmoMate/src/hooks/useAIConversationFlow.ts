@@ -3,10 +3,12 @@
  *
  * Runs one conversation turn:
  * 1. Finds the photo that belongs to the utterance (a visual moment, or one taken now)
- * 2. Plays short filler speech while a turn with a photo waits for its first sentence
- * 3. Sends the message with the photo and the session's observations; on the front
- *    camera without a photo, lets the character call look_at_camera itself
- * 4. Records what the character saw and which observations it brought up
+ * 2. Plays short filler speech while a turn with a photo sent to Claude waits for its first sentence
+ * 3. Recognizes people in the photo on the phone; a photo of people is told as text,
+ *    only photos of things go to Claude
+ * 4. Sends the message with the session's observations; on the front camera without a
+ *    photo and without people in view, lets the character call look_at_camera itself
+ * 5. Records what the character saw and which observations it brought up
  *
  * @module useAIConversationFlow
  */
@@ -38,7 +40,11 @@ import {
 } from '../capabilities/people';
 import { loadKV, saveKV } from '../capabilities/people/peopleKV';
 import { usePeopleStore } from '../store/peopleStore';
-import { RECOGNIZE_WAIT_MS, type UseFaceRecognitionReturn } from '../capabilities/people/recognition';
+import {
+  photoNeedsVision,
+  RECOGNIZE_WAIT_MS,
+  type UseFaceRecognitionReturn,
+} from '../capabilities/people/recognition';
 
 const FOLLOW_UP_KEY = 'follow_up_state';
 
@@ -69,7 +75,7 @@ export interface AIConversationFlowConfig {
   setLooking?: (value: boolean) => void;
 
   /** Face recognition: who is in this turn's photo and in view */
-  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'afterReply'>;
+  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'presentLabels' | 'contextBlock' | 'afterReply'>;
 }
 
 export interface UseAIConversationFlowReturn {
@@ -120,30 +126,43 @@ export const useAIConversationFlow = (
           manager.start();
         };
 
+        const { position, cameraReady } = visualMoments.getCameraState();
+        // Who is in the photo goes into this turn's prompt (short wait, never blocks the turn)
+        const momentEntry = moment
+          ? useObservationStore.getState().entries.find((e) => e.id === moment.momentId)
+          : undefined;
+        const photoLabels =
+          recognition && momentEntry
+            ? await recognition.recognizePhoto(momentEntry.photoUri, position, RECOGNIZE_WAIT_MS)
+            : null;
+        // A photo of people is told by the recognition text; only things need Claude to see it
+        const sendImage =
+          !!moment &&
+          (!momentEntry || photoNeedsVision({ trigger: momentEntry.trigger, text: inputText, otherFaces: photoLabels?.length ?? null }));
+        if (moment) console.log(`[FaceDiag] photo route: ${sendImage ? 'sent to Claude' : 'kept on the phone'}`);
+
         const photoReadyAt = Date.now();
-        if (moment) {
+        if (sendImage) {
           setLooking?.(true);
           startSmallTalk();
         }
 
-        const { position, cameraReady } = visualMoments.getCameraState();
-        // Who is in the photo goes into this turn's prompt (short wait, never blocks the turn)
-        const momentPhotoUri = moment
-          ? useObservationStore.getState().entries.find((e) => e.id === moment.momentId)?.photoUri
-          : undefined;
-        if (recognition && momentPhotoUri) {
-          await recognition.recognizePhoto(momentPhotoUri, position, RECOGNIZE_WAIT_MS);
-        }
-        const lookOffered = shouldOfferLookTool({ position, hasImage: !!moment, cameraReady });
+        // Here right now: the people in this turn's photo, and on the front camera the ones recognized in front of it
+        const present = [...new Set([...(photoLabels ?? []), ...(position === 'front' ? (recognition?.presentLabels() ?? []) : [])])];
+        const peopleBlock = recognition?.contextBlock(present);
+        // With people in view, looking at the camera would be about them: recognition answers that
+        const lookOffered = !peopleBlock && shouldOfferLookTool({ position, hasImage: !!moment, cameraReady });
 
         const { entries, session } = useObservationStore.getState();
         const visionContext = [
           buildVisionContext({
-            hasImage: !!moment,
+            hasImage: sendImage,
+            photoKeptOnPhone: !!moment && !sendImage,
+            peopleInView: present.length > 0,
             observationsText: formatObservationsForPrompt(entries, session.sessionId),
             lookOffered,
           }),
-          recognition?.contextBlock(),
+          peopleBlock,
         ]
           .filter(Boolean)
           .join('\n\n');
@@ -167,7 +186,7 @@ export const useAIConversationFlow = (
             enableTTS: true,
             isVoiceMessage: true,
             backgroundStory: backgroundContext ? formatStoryForAI(backgroundContext) : undefined,
-            image: moment ? { base64: moment.base64 } : undefined,
+            image: sendImage && moment ? { base64: moment.base64 } : undefined,
             momentId: moment?.momentId,
             visionContext,
             followUpContext,
@@ -190,7 +209,7 @@ export const useAIConversationFlow = (
             onFirstSentence: () => {
               stopSmallTalk();
               const now = Date.now();
-              if (moment) {
+              if (sendImage) {
                 // Latency of a turn with a photo, measured from the end of the utterance
                 console.log(
                   `[VisionTiming] photo ready ${photoReadyAt - endedAt}ms, first sentence ${now - endedAt}ms (Claude ${now - photoReadyAt}ms)`
@@ -206,7 +225,7 @@ export const useAIConversationFlow = (
           });
         } finally {
           stopSmallTalk();
-          if (moment || lookStartedAt !== null) setLooking?.(false);
+          if (sendImage || lookStartedAt !== null) setLooking?.(false);
         }
 
         // A turn without any photo may take an avatar of the main user (limited per day)
@@ -215,6 +234,9 @@ export const useAIConversationFlow = (
         }
 
         if (!result) return;
+        console.log(
+          `[FaceDiag] reply: ${result.replyText.slice(0, 120)} | seen=${JSON.stringify(result.seenLabels)} profile=${JSON.stringify(result.profileEntries)}`
+        );
         saveKV(FOLLOW_UP_KEY, recordTurn(followUpState, result.askedKeys, Date.now()));
         let applied: { photos: { personId: string; momentId: string }[]; createdIds: Record<string, string> } = {
           photos: [],

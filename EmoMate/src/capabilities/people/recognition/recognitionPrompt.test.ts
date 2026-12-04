@@ -37,4 +37,19 @@ describe('formatRecognitionBlock', () => {
   it('is left out when nobody is in view', () => {
     expect(formatRecognitionBlock([], describePerson)).toBeUndefined();
   });
+
+  it('names the people in view right now even when already talked about', () => {
+    const block = formatRecognitionBlock(
+      [
+        { ...f('f1', 'sure', 'p1'), mentioned: true, presentNow: true },
+        { ...f('f2', 'maybe', 'p2'), presentNow: true },
+        { ...f('f3', 'stranger', null), presentNow: true },
+      ],
+      describePerson
+    )!;
+    expect(block).toContain('- [f1] 小雨(妹妹):现在就在画面里,认出来了。用称呼回应用户这句话。');
+    expect(block).not.toContain('不要再主动提');
+    expect(block).toContain('- [f2] 画面里有一个人看着像老王(同事),但不确定:可以试探地问一句"是老王吗?"');
+    expect(block).toContain('- [f3] 画面里有一个你不认识的人:可以自然地问一句这是谁、和用户什么关系。');
+  });
 });

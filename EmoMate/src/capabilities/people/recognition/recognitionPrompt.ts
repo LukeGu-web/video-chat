@@ -5,11 +5,21 @@
 import type { SessionFace } from './sessionFaces';
 
 export function formatRecognitionBlock(
-  faces: (SessionFace & { mentioned?: boolean })[],
+  faces: (SessionFace & { mentioned?: boolean; presentNow?: boolean })[],
   describe: (personId: string) => { name: string; text: string }
 ): string | undefined {
   if (faces.length === 0) return undefined;
   const lines = faces.map((f) => {
+    // The person is in view right now: "already talked about" does not apply
+    if (f.presentNow) {
+      if (f.kind === 'stranger' || !f.personId) {
+        return `- [${f.label}] 画面里有一个你不认识的人:可以自然地问一句这是谁、和用户什么关系。`;
+      }
+      const { name, text } = describe(f.personId);
+      return f.kind === 'sure'
+        ? `- [${f.label}] ${text}:现在就在画面里,认出来了。用称呼回应用户这句话。`
+        : `- [${f.label}] 画面里有一个人看着像${text},但不确定:可以试探地问一句"是${name}吗?",不确定就别叫名字。`;
+    }
     if (f.mentioned) {
       const who = f.kind === 'sure' && f.personId ? describe(f.personId).text : '这个人';
       return `- [${f.label}] ${who}:已经提过了,不要再主动提;用户问到这个人时照常回答,可以叫称呼。`;

@@ -59,7 +59,11 @@ async function syncOnce(): Promise<void> {
     );
   }
   cache = loadFaceEmbeddings(EMBEDDING_MODEL_VERSION);
-  debugLog('FaceGallery', `synced: ${todo.length} computed, ${plan.toDelete.length} removed, ${cache.length} faces`);
+  const perPerson: Record<string, number> = {};
+  cache.forEach((f) => (perPerson[f.personId ?? '?'] = (perPerson[f.personId ?? '?'] ?? 0) + 1));
+  console.log(
+    `[FaceDiag] gallery synced: ${photos.length} avatar photos, ${todo.length} computed, ${plan.toDelete.length} removed, ${noFace.size} without face, faces per person ${JSON.stringify(perPerson)}`
+  );
 }
 
 /** Brings the embeddings up to date; overlapping calls run once more after the current one */

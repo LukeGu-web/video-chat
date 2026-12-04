@@ -15,6 +15,8 @@ export const STRANGER_MATCH = 0.42;
 export const AUTO_AVATAR_MAX_SIMILARITY = 0.85;
 /** How long a turn with a photo waits for recognition before it is sent */
 export const RECOGNIZE_WAIT_MS = 300;
+/** How long a photo nobody talked about waits for recognition before its observation */
+export const BACKGROUND_RECOGNIZE_WAIT_MS = 5000;
 /** A higher face count must last this long before a recognition photo is taken */
 export const FACE_COUNT_STABLE_MS = 1000;
 /** At most one recognition photo per this period */

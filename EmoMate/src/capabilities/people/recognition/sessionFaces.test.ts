@@ -4,6 +4,7 @@ import {
   markGreeted,
   markSeen,
   mergeRecognition,
+  mergeRecognitionWithLabels,
   newSession,
   pickGreeting,
   facesInView,
@@ -149,5 +150,33 @@ describe('greetingText', () => {
   it('uses the name in a template', () => {
     expect(greetingText('小雨', 0)).toBe('小雨来啦!');
     expect(greetingText('小雨', 4)).toBe('嗨,小雨~');
+  });
+});
+
+describe('mergeRecognitionWithLabels', () => {
+  it('returns the labels of the faces in this photo, not the user', () => {
+    const before = mergeRecognition(newSession('s1'), 's1', [face({ personId: 'p2' })], 50);
+    const { state, labels } = mergeRecognitionWithLabels(
+      before,
+      's1',
+      [face({ personId: 'p2' }), face({ personId: null, kind: 'stranger', deg: 90, index: 1 }), face({ personId: 'me', isMe: true, index: 2 })],
+      100
+    );
+    expect(labels).toEqual(['f1', 'f2']);
+    expect(state.faces.map((f) => f.label)).toEqual(['f1', 'f2']);
+  });
+
+  it('returns no labels for a photo from an old session', () => {
+    expect(mergeRecognitionWithLabels(newSession('s1'), 's0', [face()], 100).labels).toEqual([]);
+  });
+});
+
+describe('facesInView with the people present now', () => {
+  it('flags the faces in view right now', () => {
+    const s = mergeRecognition(newSession('s1'), 's1', [face(), face({ personId: 'p2', index: 1 })], 100);
+    expect(facesInView(s, 100, ['f2']).map((f) => [f.label, f.presentNow])).toEqual([
+      ['f1', false],
+      ['f2', true],
+    ]);
   });
 });

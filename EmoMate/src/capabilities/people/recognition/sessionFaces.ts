@@ -41,19 +41,36 @@ export function newSession(sessionId: string): SessionState {
 
 /** Adds the faces of one recognition; results of another session are ignored */
 export function mergeRecognition(state: SessionState, sessionId: string, verdicts: RecognizedFace[], now: number): SessionState {
-  if (sessionId !== state.sessionId) return state;
+  return mergeRecognitionWithLabels(state, sessionId, verdicts, now).state;
+}
+
+/** mergeRecognition that also returns the labels of the faces in this photo (the user left out) */
+export function mergeRecognitionWithLabels(
+  state: SessionState,
+  sessionId: string,
+  verdicts: RecognizedFace[],
+  now: number
+): { state: SessionState; labels: string[] } {
+  if (sessionId !== state.sessionId) return { state, labels: [] };
   let nextLabel = state.nextLabel;
   const faces = [...state.faces];
+  const labels: string[] = [];
   for (const v of verdicts) {
     if (v.isMe) continue;
     const same = faces.findIndex((f) =>
       v.personId !== null ? f.personId === v.personId : f.personId === null && cosine(f.embedding, v.embedding) >= STRANGER_MATCH
     );
     const entry = { kind: v.kind, personId: v.personId, score: v.score, embedding: v.embedding, cropUri: v.cropUri, seenAt: now };
-    if (same >= 0) faces[same] = { ...faces[same], ...entry };
-    else faces.push({ label: `f${nextLabel++}`, ...entry });
+    if (same >= 0) {
+      faces[same] = { ...faces[same], ...entry };
+      labels.push(faces[same].label);
+    } else {
+      const label = `f${nextLabel++}`;
+      faces.push({ label, ...entry });
+      labels.push(label);
+    }
   }
-  return { ...state, nextLabel, faces };
+  return { state: { ...state, nextLabel, faces }, labels };
 }
 
 const inView = (f: SessionFace, now: number) => now - f.seenAt <= FACE_IN_VIEW_MS;
@@ -61,11 +78,18 @@ const alreadyTalkedAbout = (f: SessionFace, state: SessionState) =>
   state.mentioned.includes(f.label) || (f.personId !== null && state.mentionedPeople.includes(f.personId));
 
 /**
- * Faces in view, flagged when the character already talked about them. Mentioned
- * faces stay listed so the user can still correct or introduce them by label.
+ * Faces in view, flagged when the character already talked about them and when they
+ * are present right now (in this turn's photo or in front of the front camera). Mentioned faces stay listed so the user can still correct
+ * or introduce them by label.
  */
-export function facesInView(state: SessionState, now: number): (SessionFace & { mentioned: boolean })[] {
-  return state.faces.filter((f) => inView(f, now)).map((f) => ({ ...f, mentioned: alreadyTalkedAbout(f, state) }));
+export function facesInView(
+  state: SessionState,
+  now: number,
+  presentLabels: string[] = []
+): (SessionFace & { mentioned: boolean; presentNow: boolean })[] {
+  return state.faces
+    .filter((f) => inView(f, now))
+    .map((f) => ({ ...f, mentioned: alreadyTalkedAbout(f, state), presentNow: presentLabels.includes(f.label) }));
 }
 
 /** Records the labels from a <seen> tag; unknown labels are ignored */
