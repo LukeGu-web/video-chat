@@ -6,6 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { albumAddSummary } from './albumAvatar';
 import { savePersonPhoto } from './personPhotos';
 import { ME_ID } from './types';
+import { safeDeleteFile } from '../../utils/fileSystemHelpers';
 
 /** Uris of the picked photos; empty when the picker is cancelled */
 export async function pickAlbumPhotos(limit: number): Promise<string[]> {
@@ -29,6 +30,8 @@ export async function addAlbumPhotos(personId: string, limit: number): Promise<s
   for (const uri of uris) {
     const photo = await savePersonPhoto(personId, uri, null, { requireSingleFace: personId === ME_ID });
     if (photo) saved += 1;
+    // The picker's copy in the cache folder is no longer needed
+    void safeDeleteFile(uri);
   }
   return albumAddSummary(saved, uris.length - saved);
 }
