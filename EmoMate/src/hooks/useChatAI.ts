@@ -752,8 +752,11 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       setTimeout(() => {
         proactiveConversation.startTimer();
       }, 2000); // 语音结束后2秒开始检测
-    } else if (isStreamSpeaking || isLoading) {
+    } else if (isLoading) {
       proactiveConversation.stopTimer();
+    } else if (isStreamSpeaking) {
+      // Her own speech, which may be a proactive line: stopping would cut that line off
+      proactiveConversation.pauseTimer();
     }
   }, [
     isStreamSpeaking,

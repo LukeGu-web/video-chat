@@ -43,6 +43,8 @@ export interface ProactiveConversationConfig {
 export interface UseProactiveConversationReturn {
   startTimer: () => void;
   stopTimer: () => void;
+  /** Clears the silence timer only; a proactive line that is playing keeps playing */
+  pauseTimer: () => void;
   resetTimer: () => void;
   isActive: boolean;
   /** Says a line on her own (added to the chat history and spoken), e.g. a greeting */
@@ -234,6 +236,7 @@ export const useProactiveConversation = (
   return {
     startTimer,
     stopTimer,
+    pauseTimer: clearTimer,
     resetTimer,
     isActive: proactiveTimer.current !== null,
     speak: sendProactiveMessageInternal,
