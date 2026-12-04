@@ -1,0 +1,147 @@
+import type { FaceVerdict } from './classify';
+import {
+  greetingText,
+  markGreeted,
+  markSeen,
+  mergeRecognition,
+  newSession,
+  pickGreeting,
+  promptFaces,
+  recordAutoSave,
+  shouldAutoSave,
+  type RecognizedFace,
+} from './sessionFaces';
+
+const unit = (deg: number) => new Float32Array([Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]);
+
+function face(over: Partial<FaceVerdict> & { deg?: number } = {}): RecognizedFace {
+  const { deg = 0, ...rest } = over;
+  return {
+    kind: 'sure',
+    personId: 'p1',
+    score: 0.6,
+    index: 0,
+    isMe: false,
+    scores: [],
+    embedding: unit(deg),
+    cropUri: `file:///tmp/${deg}.jpg`,
+    ...rest,
+  };
+}
+
+describe('mergeRecognition', () => {
+  it('gives each new face a label', () => {
+    const s = mergeRecognition(newSession('s1'), 's1', [face(), face({ personId: 'p2', index: 1 })], 100);
+    expect(s.faces.map((f) => [f.label, f.personId])).toEqual([
+      ['f1', 'p1'],
+      ['f2', 'p2'],
+    ]);
+  });
+
+  it('drops the user', () => {
+    const s = mergeRecognition(newSession('s1'), 's1', [face({ personId: 'me', isMe: true })], 100);
+    expect(s.faces).toEqual([]);
+  });
+
+  it('keeps the label of a person seen again and updates the time', () => {
+    let s = mergeRecognition(newSession('s1'), 's1', [face({ kind: 'maybe', score: 0.35 })], 100);
+    s = mergeRecognition(s, 's1', [face({ score: 0.7 })], 200);
+    expect(s.faces).toHaveLength(1);
+    expect(s.faces[0]).toMatchObject({ label: 'f1', kind: 'sure', score: 0.7, seenAt: 200 });
+  });
+
+  it('recognizes the same stranger again', () => {
+    const stranger = (deg: number) => face({ kind: 'stranger', personId: null, score: 0.1, deg });
+    let s = mergeRecognition(newSession('s1'), 's1', [stranger(0)], 100);
+    s = mergeRecognition(s, 's1', [stranger(20)], 200);
+    expect(s.faces.map((f) => f.label)).toEqual(['f1']);
+    s = mergeRecognition(s, 's1', [stranger(90)], 300);
+    expect(s.faces.map((f) => f.label)).toEqual(['f1', 'f2']);
+  });
+
+  it('ignores results of another chat session', () => {
+    const s = newSession('s2');
+    expect(mergeRecognition(s, 's1', [face()], 100)).toBe(s);
+  });
+});
+
+describe('promptFaces and markSeen', () => {
+  it('lists faces in view until they are mentioned', () => {
+    let s = mergeRecognition(newSession('s1'), 's1', [face(), face({ personId: 'p2', index: 1 })], 100);
+    expect(promptFaces(s, 200).map((f) => f.label)).toEqual(['f1', 'f2']);
+    s = markSeen(s, ['f1', 'f9']);
+    expect(promptFaces(s, 200).map((f) => f.label)).toEqual(['f2']);
+    expect(s.mentionedPeople).toEqual(['p1']);
+  });
+
+  it('drops faces not seen for five minutes', () => {
+    const s = mergeRecognition(newSession('s1'), 's1', [face()], 0);
+    expect(promptFaces(s, 5 * 60_000 + 1)).toEqual([]);
+  });
+});
+
+describe('shouldAutoSave', () => {
+  const s = mergeRecognition(newSession('s1'), 's1', [face()], 100);
+  const f = s.faces[0];
+
+  it('saves a recognized face that adds something new', () => {
+    expect(shouldAutoSave(f, s, [{ singleFace: true, embedding: unit(60) }])).toBe(true);
+  });
+
+  it('does not save an uncertain face', () => {
+    expect(shouldAutoSave({ ...f, kind: 'maybe' }, s, [])).toBe(false);
+  });
+
+  it('saves at most one face per person per chat', () => {
+    expect(shouldAutoSave(f, recordAutoSave(s, 'f1', 'p1', 'ph1'), [])).toBe(false);
+  });
+
+  it('does not save when the person has five single-face avatars', () => {
+    const five = Array.from({ length: 5 }, () => ({ singleFace: true, embedding: unit(90) }));
+    expect(shouldAutoSave(f, s, five)).toBe(false);
+  });
+
+  it('does not save a face almost the same as an avatar', () => {
+    expect(shouldAutoSave(f, s, [{ singleFace: true, embedding: unit(10) }])).toBe(false);
+  });
+
+  it('remembers which photo was saved for a label', () => {
+    expect(recordAutoSave(s, 'f1', 'p1', 'ph1').autoPhotoByLabel).toEqual({ f1: 'ph1' });
+  });
+});
+
+describe('pickGreeting', () => {
+  const s = mergeRecognition(newSession('s1'), 's1', [face()], 1000);
+
+  it('greets a recognized person after five quiet seconds', () => {
+    expect(pickGreeting(s, 6000, 0, false)?.label).toBe('f1');
+  });
+
+  it('waits for five seconds after the last activity', () => {
+    expect(pickGreeting(s, 6000, 2000, false)).toBeNull();
+  });
+
+  it('does not greet while busy', () => {
+    expect(pickGreeting(s, 6000, 0, true)).toBeNull();
+  });
+
+  it('greets each person once', () => {
+    expect(pickGreeting(markGreeted(s, 'f1'), 6000, 0, false)).toBeNull();
+  });
+
+  it('does not greet someone already mentioned', () => {
+    expect(pickGreeting(markSeen(s, ['f1']), 6000, 0, false)).toBeNull();
+  });
+
+  it('does not greet an uncertain face', () => {
+    const maybe = mergeRecognition(newSession('s1'), 's1', [face({ kind: 'maybe', score: 0.35 })], 1000);
+    expect(pickGreeting(maybe, 6000, 0, false)).toBeNull();
+  });
+});
+
+describe('greetingText', () => {
+  it('uses the name in a template', () => {
+    expect(greetingText('小雨', 0)).toBe('小雨来啦!');
+    expect(greetingText('小雨', 4)).toBe('嗨,小雨~');
+  });
+});
