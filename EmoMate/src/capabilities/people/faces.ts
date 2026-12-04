@@ -12,14 +12,13 @@ export interface FaceBox {
   height: number;
 }
 
+/** Big enough and turned towards the camera */
+export function isClearFace(face: { bounds: FaceBox; yawAngle: number }, imageWidth: number): boolean {
+  return face.bounds.width >= imageWidth * CLEAR_FACE_MIN_WIDTH_RATIO && Math.abs(face.yawAngle) <= CLEAR_FACE_MAX_YAW_DEG;
+}
+
 export function pickClearFaces(faces: { bounds: FaceBox; yawAngle: number }[], imageWidth: number): FaceBox[] {
-  return faces
-    .filter(
-      (f) =>
-        f.bounds.width >= imageWidth * CLEAR_FACE_MIN_WIDTH_RATIO &&
-        Math.abs(f.yawAngle) <= CLEAR_FACE_MAX_YAW_DEG
-    )
-    .map((f) => f.bounds);
+  return faces.filter((f) => isClearFace(f, imageWidth)).map((f) => f.bounds);
 }
 
 export type PhotoSlot = { action: 'add' } | { action: 'replace'; photoId: string } | { action: 'skip' };
