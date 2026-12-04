@@ -17,6 +17,11 @@ describe('formatRecognitionBlock', () => {
   it('has a line per face with what she may do', () => {
     const block = formatRecognitionBlock([f('f1', 'sure', 'p1'), f('f2', 'maybe', 'p2'), f('f3', 'stranger', null)], describePerson);
     expect(block).toContain('# 镜头里现在的人');
+    // The faces are the people in this turn's photo: recognizing them comes before describing the picture
+    expect(block).toContain('照片或画面里的人就是下面这些');
+    // Claude will not tell who someone is from a face: the identity is given as a known fact
+    expect(block).toContain('不需要你看长相判断');
+    expect(block).toContain('先认人:用称呼和对方打招呼或说话,不要只描述长相和画面');
     expect(block).toContain('- [f1] 小雨(妹妹):认出来了。可以自然地叫出称呼、接着聊这个人的事。');
     expect(block).toContain('- [f2] 一个人看着像老王(同事),但不确定:可以试探地问一句"是老王吗?",不确定就别叫名字。');
     expect(block).toContain('- [f3] 一个你不认识的人:可以自然地问一句这是谁、和用户什么关系。');
@@ -26,7 +31,7 @@ describe('formatRecognitionBlock', () => {
 
   it('marks a face already talked about so she does not bring it up again', () => {
     const block = formatRecognitionBlock([{ ...f('f1', 'sure', 'p1'), mentioned: true }], describePerson);
-    expect(block).toContain('- [f1] 小雨(妹妹):已经提过了,不要再主动提。');
+    expect(block).toContain('- [f1] 小雨(妹妹):已经提过了,不要再主动提;用户问到这个人时照常回答,可以叫称呼。');
   });
 
   it('is left out when nobody is in view', () => {
