@@ -58,3 +58,10 @@
 - [ ] PersonDetailScreen: `onAdd` → if limit 0 alert `ALBUM_FULL_MESSAGE`; else run, set busy, alert the summary.
 - [ ] `npx tsc --noEmit` clean, `npx jest` all pass, `npx expo config --type introspect | grep image-picker` shows the plugin. Commit.
 - [ ] Update `docs/MEMORY_SYSTEM.md` avatar section with one line on library photos. Commit.
+
+### Task 3 (design change 2026-12-04): crop before saving
+
+- [ ] Tests: replace `albumAddSummary` with `albumAddMessage(saved: boolean): string` → true: "添加好了", false: "框里没找到清楚的正脸,换一张或把脸框大一点". Run → FAIL.
+- [ ] Implement; `pickAlbumPhotos` becomes `pickAlbumPhoto(): Promise<string | null>` with `allowsEditing: true`, `aspect: [1, 1]`, no multi-select; `addAlbumPhotos(personId, limit)` → `addAlbumPhoto(personId)`. Screen keeps the full check via `albumPickLimit`.
+- [ ] tsc + jest pass; update the MEMORY_SYSTEM.md line; commit.
+

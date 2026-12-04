@@ -11,8 +11,7 @@ export function albumPickLimit(photoCount: number): number {
   return Math.max(0, MAX_PHOTOS_PER_PERSON - photoCount);
 }
 
-/** Result message after saving picked photos */
-export function albumAddSummary(saved: number, failed: number): string {
-  if (saved === 0) return `${failed} 张都没找到清楚的正脸`;
-  return failed > 0 ? `添加了 ${saved} 张,${failed} 张没找到清楚的正脸` : `添加了 ${saved} 张`;
+/** Message after saving a cropped library photo */
+export function albumAddMessage(saved: boolean): string {
+  return saved ? '添加好了' : '框里没找到清楚的正脸,换一张或把脸框大一点';
 }

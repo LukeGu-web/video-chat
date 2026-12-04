@@ -1,4 +1,4 @@
-import { ALBUM_FULL_MESSAGE, albumAddSummary, albumPickLimit } from './albumAvatar';
+import { ALBUM_FULL_MESSAGE, albumAddMessage, albumPickLimit } from './albumAvatar';
 
 describe('albumPickLimit', () => {
   it('allows picking up to the free slots', () => {
@@ -12,17 +12,13 @@ describe('albumPickLimit', () => {
   });
 });
 
-describe('albumAddSummary', () => {
-  it('says how many were added', () => {
-    expect(albumAddSummary(2, 0)).toBe('添加了 2 张');
+describe('albumAddMessage', () => {
+  it('confirms a saved photo', () => {
+    expect(albumAddMessage(true)).toBe('添加好了');
   });
 
-  it('mentions the photos without a clear face', () => {
-    expect(albumAddSummary(1, 1)).toBe('添加了 1 张,1 张没找到清楚的正脸');
-  });
-
-  it('says when none could be used', () => {
-    expect(albumAddSummary(0, 2)).toBe('2 张都没找到清楚的正脸');
+  it('asks for another crop when no clear face was found', () => {
+    expect(albumAddMessage(false)).toBe('框里没找到清楚的正脸,换一张或把脸框大一点');
   });
 });
 

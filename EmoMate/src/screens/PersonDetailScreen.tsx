@@ -17,7 +17,7 @@ import {
   albumPickLimit,
   type FieldKey,
 } from '../capabilities/people';
-import { addAlbumPhotos } from '../capabilities/people/albumPicker';
+import { addAlbumPhoto } from '../capabilities/people/albumPicker';
 import FieldRow from '../components/people/FieldRow';
 import PhotoStrip from '../components/people/PhotoStrip';
 import { PersonDetailScreenNavigationProp, RootStackParamList } from '../types/navigation';
@@ -45,14 +45,13 @@ const PersonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const [adding, setAdding] = useState(false);
 
   const addFromAlbum = useCallback(async () => {
-    const limit = albumPickLimit(photos.length);
-    if (limit === 0) {
+    if (albumPickLimit(photos.length) === 0) {
       Alert.alert(ALBUM_FULL_MESSAGE);
       return;
     }
     setAdding(true);
     try {
-      const message = await addAlbumPhotos(personId, limit);
+      const message = await addAlbumPhoto(personId);
       if (message) Alert.alert(message);
     } catch (error) {
       console.warn('[PersonDetail] Adding library photos failed', error);

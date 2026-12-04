@@ -1,37 +1,33 @@
 /**
- * Picks photos from the library (system PHPicker: no library permission prompt) and
- * saves each as an avatar under the usual rules (clear face; main user single face only).
+ * Picks one library photo, lets the user crop a square around a face with the system
+ * editor (pinch to zoom, drag to move), and saves the crop as an avatar under the usual
+ * rules (clear face; main user single face only).
  */
 import * as ImagePicker from 'expo-image-picker';
-import { albumAddSummary } from './albumAvatar';
+import { albumAddMessage } from './albumAvatar';
 import { savePersonPhoto } from './personPhotos';
 import { ME_ID } from './types';
 import { safeDeleteFile } from '../../utils/fileSystemHelpers';
 
-/** Uris of the picked photos; empty when the picker is cancelled */
-export async function pickAlbumPhotos(limit: number): Promise<string[]> {
-  if (limit <= 0) return [];
+/** Uri of the cropped photo; null when the picker or the editor is cancelled */
+export async function pickAlbumPhoto(): Promise<string | null> {
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
-    allowsMultipleSelection: limit > 1,
-    selectionLimit: limit,
+    // iOS always crops to a square; aspect matters on Android only
+    allowsEditing: true,
+    aspect: [1, 1],
     quality: 1,
   });
-  if (result.canceled) return [];
-  return result.assets.map((a) => a.uri);
+  if (result.canceled || result.assets.length === 0) return null;
+  return result.assets[0].uri;
 }
 
-/** Picks and saves photos; resolves to the message to show, or null when nothing was picked */
-export async function addAlbumPhotos(personId: string, limit: number): Promise<string | null> {
-  const uris = await pickAlbumPhotos(limit);
-  if (uris.length === 0) return null;
-  let saved = 0;
-  // One at a time: each save reads the current photos to choose a slot
-  for (const uri of uris) {
-    const photo = await savePersonPhoto(personId, uri, null, { requireSingleFace: personId === ME_ID });
-    if (photo) saved += 1;
-    // The picker's copy in the cache folder is no longer needed
-    void safeDeleteFile(uri);
-  }
-  return albumAddSummary(saved, uris.length - saved);
+/** Picks, crops and saves a photo; resolves to the message to show, or null when cancelled */
+export async function addAlbumPhoto(personId: string): Promise<string | null> {
+  const uri = await pickAlbumPhoto();
+  if (!uri) return null;
+  const photo = await savePersonPhoto(personId, uri, null, { requireSingleFace: personId === ME_ID });
+  // The picker's copy in the cache folder is no longer needed
+  void safeDeleteFile(uri);
+  return albumAddMessage(photo !== null);
 }
