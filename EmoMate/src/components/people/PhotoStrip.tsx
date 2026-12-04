@@ -34,6 +34,12 @@ export default function PhotoStrip({ photos, onDelete, onAdd, adding = false }: 
       {photos.map((photo) => (
         <TouchableOpacity key={photo.id} onLongPress={() => confirm(photo)}>
           <Image source={{ uri: photo.uri }} className='w-20 h-28 rounded-lg bg-gray-100' />
+          {photo.source === 'auto' ? (
+            // Saved automatically when the person was recognized
+            <View className='absolute px-1 rounded bottom-1 left-1 bg-black/50'>
+              <Text className='text-[10px] text-white'>自动</Text>
+            </View>
+          ) : null}
         </TouchableOpacity>
       ))}
       {onAdd ? (

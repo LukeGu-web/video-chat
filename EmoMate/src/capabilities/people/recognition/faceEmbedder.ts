@@ -18,7 +18,7 @@ export interface EmbeddedFace {
   roll: number;
   /** Big enough and facing the camera (same rule as avatars) */
   clear: boolean;
-  /** Temporary jpg of the aligned square crop */
+  /** Temporary jpg of a square around the face with margin (for saving as an avatar) */
   cropUri: string;
 }
 
@@ -86,7 +86,11 @@ export async function embedFacesInPhoto(uri: string): Promise<EmbeddedFace[]> {
   for (const f of faces) {
     const crop = await alignedCrop(image, f.bounds, f.rollAngle);
     if (!crop) continue;
-    const path = await crop.saveToTemporaryFileAsync('jpg', 90);
+    // The model crop is too tight for an avatar: the face detector needs some margin
+    const side = Math.max(f.bounds.width, f.bounds.height);
+    const wide = clampSquare(f.bounds.x + f.bounds.width / 2, f.bounds.y + f.bounds.height / 2, side, image.width, image.height);
+    const avatar = wide ? await image.cropAsync(wide.x0, wide.y0, wide.x1, wide.y1) : crop;
+    const path = await avatar.saveToTemporaryFileAsync('jpg', 90);
     result.push({
       embedding: await embedImage(crop),
       bounds: f.bounds,

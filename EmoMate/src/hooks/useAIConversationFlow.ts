@@ -38,6 +38,7 @@ import {
 } from '../capabilities/people';
 import { loadKV, saveKV } from '../capabilities/people/peopleKV';
 import { usePeopleStore } from '../store/peopleStore';
+import { RECOGNIZE_WAIT_MS, type UseFaceRecognitionReturn } from '../capabilities/people/recognition';
 
 const FOLLOW_UP_KEY = 'follow_up_state';
 
@@ -66,6 +67,9 @@ export interface AIConversationFlowConfig {
   };
 
   setLooking?: (value: boolean) => void;
+
+  /** Face recognition: who is in this turn's photo and in view */
+  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'afterReply'>;
 }
 
 export interface UseAIConversationFlowReturn {
@@ -75,7 +79,7 @@ export interface UseAIConversationFlowReturn {
 export const useAIConversationFlow = (
   config: AIConversationFlowConfig
 ): UseAIConversationFlowReturn => {
-  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking } =
+  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, recognition } =
     config;
 
   const smallTalkManagerRef = useRef<SmallTalkManager | null>(null);
@@ -123,14 +127,26 @@ export const useAIConversationFlow = (
         }
 
         const { position, cameraReady } = visualMoments.getCameraState();
+        // Who is in the photo goes into this turn's prompt (short wait, never blocks the turn)
+        const momentPhotoUri = moment
+          ? useObservationStore.getState().entries.find((e) => e.id === moment.momentId)?.photoUri
+          : undefined;
+        if (recognition && momentPhotoUri) {
+          await recognition.recognizePhoto(momentPhotoUri, position, RECOGNIZE_WAIT_MS);
+        }
         const lookOffered = shouldOfferLookTool({ position, hasImage: !!moment, cameraReady });
 
         const { entries, session } = useObservationStore.getState();
-        const visionContext = buildVisionContext({
-          hasImage: !!moment,
-          observationsText: formatObservationsForPrompt(entries, session.sessionId),
-          lookOffered,
-        });
+        const visionContext = [
+          buildVisionContext({
+            hasImage: !!moment,
+            observationsText: formatObservationsForPrompt(entries, session.sessionId),
+            lookOffered,
+          }),
+          recognition?.contextBlock(),
+        ]
+          .filter(Boolean)
+          .join('\n\n');
 
         // Follow-up questions: only every few turns, and only about fields still empty
         const followUpState = loadKV<FollowUpState>(FOLLOW_UP_KEY, initialFollowUpState);
@@ -200,11 +216,27 @@ export const useAIConversationFlow = (
 
         if (!result) return;
         saveKV(FOLLOW_UP_KEY, recordTurn(followUpState, result.askedKeys, Date.now()));
+        let applied: { photos: { personId: string; momentId: string }[]; createdIds: Record<string, string> } = {
+          photos: [],
+          createdIds: {},
+        };
         if (result.profileEntries.length > 0) {
           const { people, applyAiOps } = usePeopleStore.getState();
-          const { photos } = applyAiOps(profileEntriesToOps(result.profileEntries, people, moment?.momentId));
-          // The photo of an introduction goes to that person right away
-          for (const { personId, momentId } of photos) void attachMomentPhoto(personId, momentId);
+          applied = applyAiOps(profileEntriesToOps(result.profileEntries, people, moment?.momentId));
+        }
+        // Face crops for people the user identified replace the whole turn photo
+        const overridden = recognition
+          ? (
+              await recognition.afterReply({
+                seenLabels: result.seenLabels,
+                profileEntries: result.profileEntries,
+                createdIds: applied.createdIds,
+              })
+            ).overriddenPersonIds
+          : [];
+        // The photo of an introduction goes to that person right away
+        for (const { personId, momentId } of applied.photos) {
+          if (!overridden.includes(personId)) void attachMomentPhoto(personId, momentId);
         }
         const store = useObservationStore.getState();
         const recordedId = moment?.momentId ?? result.lookedMomentId;
@@ -221,7 +253,7 @@ export const useAIConversationFlow = (
         setToast(error instanceof Error ? error.message : '对话处理失败', 'error');
       }
     },
-    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk]
+    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk, recognition]
   );
 
   return { startConversation };

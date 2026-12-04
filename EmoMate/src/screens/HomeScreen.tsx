@@ -14,6 +14,7 @@ import { useMemoryTriggers } from '../hooks/useMemoryTriggers';
 import { usePeopleStore } from '../store/peopleStore';
 import { namesNeedingPhoto } from '../capabilities/people';
 import { saveSelfAvatar } from '../capabilities/people/personPhotos';
+import { useFaceRecognition } from '../capabilities/people/recognition';
 import { useSpeechToText, useContinuousListening } from '../capabilities/listen';
 import { useTTS } from '../capabilities/speak';
 import { subscribeKeyRejected } from '../capabilities/apiKeys';
@@ -76,6 +77,7 @@ const HomeScreen: React.FC = () => {
     sendMessage,
     stopSpeaking,
     currentSegment,
+    sayProactively,
   } = useChatAI({ personality: PERSONALITY_PROMPTS.gentle, enableTTS: true });
 
   // Memory trigger system: message count, silence, background, and startup checks
@@ -117,6 +119,16 @@ const HomeScreen: React.FC = () => {
       return namesNeedingPhoto(people, photos);
     },
     saveSelfAvatar,
+  });
+
+  // Face recognition: who is on camera, fed into the next turn and a one-time greeting
+  const busyRef = useRef(false);
+  busyRef.current = isAILoading || isGenerating || isSpeaking;
+  const faceRecognition = useFaceRecognition({
+    captureNowRef,
+    getPosition: () => visualMoments.getCameraState().position,
+    isBusy: () => busyRef.current,
+    sayProactively,
   });
 
   // Debug button state
@@ -163,6 +175,7 @@ const HomeScreen: React.FC = () => {
     setToast,
     smallTalkTTS,
     setLooking,
+    recognition: faceRecognition,
   });
 
   // Debug "recognize object" button: asks to look, which takes a photo via the keyword fallback
@@ -284,6 +297,7 @@ const HomeScreen: React.FC = () => {
           captureNowRef={captureNowRef}
           onCameraPositionChange={visualMoments.onCameraPositionChange}
           onFacePresenceChange={visualMoments.onFacePresenceChange}
+          onFaceCountChange={faceRecognition.onFaceCountChange}
           isActive={isFocused} // Stop detection when screen loses focus
           {...EMOTION_DETECTOR_CONFIG}
         />

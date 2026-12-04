@@ -121,6 +121,8 @@ export interface UseChatAIReturn {
   currentSegment: string; // 当前正在播放的语音片段
   enableProactiveMode: (enabled: boolean) => void; // 启用/禁用主动对话
   isProactiveModeEnabled: boolean; // 主动对话模式状态
+  /** Says a fixed line on her own (no Claude call): added to history and spoken */
+  sayProactively: (content: string) => Promise<void>;
   getCacheStats: () => string; // Phase 2: 获取缓存统计报告
   // Phase 3: User feedback system
   shouldShowFeedback: boolean; // 是否应该显示反馈提示
@@ -819,6 +821,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     currentSegment: currentStreamSegment,
     enableProactiveMode,
     isProactiveModeEnabled,
+    sayProactively: proactiveConversation.speak,
     getCacheStats, // Phase 2: Cache statistics
     // Phase 3: User feedback
     shouldShowFeedback,

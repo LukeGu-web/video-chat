@@ -45,6 +45,8 @@ export interface UseProactiveConversationReturn {
   stopTimer: () => void;
   resetTimer: () => void;
   isActive: boolean;
+  /** Says a line on her own (added to the chat history and spoken), e.g. a greeting */
+  speak: (content: string) => Promise<void>;
 }
 
 /**
@@ -234,5 +236,6 @@ export const useProactiveConversation = (
     stopTimer,
     resetTimer,
     isActive: proactiveTimer.current !== null,
+    speak: sendProactiveMessageInternal,
   };
 };
