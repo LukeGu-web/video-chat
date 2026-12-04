@@ -50,6 +50,8 @@ export interface UseFaceDetectionOptions {
   faceDetectionOptions?: FaceDetectionOptions;
   /** Called when a face appears or disappears (not throttled by detectionInterval) */
   onFacePresenceChange?: (present: boolean) => void;
+  /** Called with the number of faces whenever it changes (not throttled) */
+  onFaceCountChange?: (count: number) => void;
 }
 
 /**
@@ -127,6 +129,9 @@ export function useFaceDetection(
   const onFacePresenceChangeRef = useRef(options.onFacePresenceChange);
   onFacePresenceChangeRef.current = options.onFacePresenceChange;
   const facePresentRef = useRef(false);
+  const onFaceCountChangeRef = useRef(options.onFaceCountChange);
+  onFaceCountChangeRef.current = options.onFaceCountChange;
+  const faceCountRef = useRef(0);
 
   // Update emotion state (runs on the JS thread)
   const updateEmotion = useCallback((emotion: EmotionType, confidence: number) => {
@@ -183,6 +188,10 @@ export function useFaceDetection(
       if (present !== facePresentRef.current) {
         facePresentRef.current = present;
         onFacePresenceChangeRef.current?.(present);
+      }
+      if (faces.length !== faceCountRef.current) {
+        faceCountRef.current = faces.length;
+        onFaceCountChangeRef.current?.(faces.length);
       }
       if (!present) {
         return;

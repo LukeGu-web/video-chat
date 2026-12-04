@@ -49,6 +49,7 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     captureNowRef,
     onCameraPositionChange,
     onFacePresenceChange,
+    onFaceCountChange,
   } = props;
 
   // Camera ref kept for the VisionCamera component
@@ -70,6 +71,7 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     detectionInterval,
     onEmotionDetected,
     onFacePresenceChange,
+    onFaceCountChange,
   });
 
   const outputs = useMemo<CameraOutput[]>(
