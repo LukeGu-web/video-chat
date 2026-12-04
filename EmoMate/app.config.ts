@@ -47,7 +47,7 @@ export default ({ config }: ConfigContext): any => ({
       NSSpeechRecognitionUsageDescription:
         'Yume uses speech recognition to convert your spoken words into text for better communication with your AI companion.',
       NSPhotoLibraryUsageDescription:
-        'Yume may need access to your photo library to save or share conversation memories with your AI companion.',
+        'Yume uses the photos you pick from your library as avatars of you and the people around you.',
       NSLocationWhenInUseUsageDescription:
         'Yume may use your location to provide contextual and personalized experiences with your AI companion.',
     },
@@ -79,6 +79,8 @@ export default ({ config }: ConfigContext): any => ({
     ],
     'expo-asset',
     'expo-sqlite',
+    // Library picker (PHPicker); keeps the permission strings from ios.infoPlist above
+    'expo-image-picker',
   ],
   extra: {
     eas: {
