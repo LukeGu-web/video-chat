@@ -74,7 +74,7 @@ export interface AIConversationFlowConfig {
   recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'afterReply'>;
 
   /** Live camera perception: the scene right now and who is in view */
-  perception: Pick<UsePerceptionReturn, 'getPosition' | 'othersInView' | 'presentFaces' | 'sceneBlock'>;
+  perception: Pick<UsePerceptionReturn, 'getPosition' | 'isFresh' | 'othersInView' | 'presentFaces' | 'sceneBlock'>;
 }
 
 export interface UseAIConversationFlowReturn {
@@ -151,7 +151,12 @@ export const useAIConversationFlow = (
         // With people in view, looking at the camera would be about them: recognition answers that
         const lookOffered =
           !peopleBlock &&
-          shouldOfferLookTool({ hasImage: !!moment, cameraReady, othersInView: perception.othersInView() });
+          shouldOfferLookTool({
+            hasImage: !!moment,
+            cameraReady,
+            othersInView: perception.othersInView(),
+            sceneFresh: perception.isFresh(),
+          });
 
         const { entries, session } = useObservationStore.getState();
         const visionContext = [

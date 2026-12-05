@@ -2,14 +2,18 @@ import { LOOK_TOOL, shouldOfferLookTool, buildLookFollowUpMessages } from './loo
 
 describe('shouldOfferLookTool', () => {
   it('offered on any camera when nobody else is in view', () => {
-    expect(shouldOfferLookTool({ hasImage: false, cameraReady: true, othersInView: false })).toBe(true);
+    expect(shouldOfferLookTool({ hasImage: false, cameraReady: true, othersInView: false, sceneFresh: true })).toBe(true);
   });
   it('not offered with others in view', () => {
-    expect(shouldOfferLookTool({ hasImage: false, cameraReady: true, othersInView: true })).toBe(false);
+    expect(shouldOfferLookTool({ hasImage: false, cameraReady: true, othersInView: true, sceneFresh: true })).toBe(false);
+  });
+  it('not offered when the scene is stale', () => {
+    // Without a recent frame nobody knows who is in view
+    expect(shouldOfferLookTool({ hasImage: false, cameraReady: true, othersInView: false, sceneFresh: false })).toBe(false);
   });
   it('not offered with a photo attached or without a camera', () => {
-    expect(shouldOfferLookTool({ hasImage: true, cameraReady: true, othersInView: false })).toBe(false);
-    expect(shouldOfferLookTool({ hasImage: false, cameraReady: false, othersInView: false })).toBe(false);
+    expect(shouldOfferLookTool({ hasImage: true, cameraReady: true, othersInView: false, sceneFresh: true })).toBe(false);
+    expect(shouldOfferLookTool({ hasImage: false, cameraReady: false, othersInView: false, sceneFresh: true })).toBe(false);
   });
 });
 

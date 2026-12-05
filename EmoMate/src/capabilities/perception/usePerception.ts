@@ -56,6 +56,8 @@ export interface UsePerceptionReturn {
   onSnapshot: (s: FrameSnapshot) => void;
   onCameraPositionChange: (p: CameraPosition) => void;
   getPosition: () => CameraPosition;
+  /** Camera running with a recent frame: the scene (and who is in view) is known */
+  isFresh: () => boolean;
   /** A tracked face that is not the user */
   othersInView: () => boolean;
   presentFaces: () => PresentFace[];
@@ -271,7 +273,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
   }, [isFresh]);
 
   return useMemo(
-    () => ({ onSnapshot, onCameraPositionChange, getPosition, othersInView, presentFaces, sceneBlock }),
-    [onSnapshot, onCameraPositionChange, getPosition, othersInView, presentFaces, sceneBlock]
+    () => ({ onSnapshot, onCameraPositionChange, getPosition, isFresh, othersInView, presentFaces, sceneBlock }),
+    [onSnapshot, onCameraPositionChange, getPosition, isFresh, othersInView, presentFaces, sceneBlock]
   );
 }
