@@ -30,7 +30,7 @@ import {
   type FrameOrientation,
 } from './frameMath';
 import { FACE_INTERVAL_MS, FRAME_TARGET, OBJECT_INTERVAL_MS, OBJECT_MIN_SCORE } from './perceptionConfig';
-import type { CameraPosition, FaceSample, FrameSnapshot, ObjectDetection } from './types';
+import type { CameraPosition, FaceSample, FrameSnapshot, NormBox, ObjectDetection } from './types';
 
 const TAG = 'usePerceptionFrames';
 /** Model input side (EfficientDet-Lite0: [1,320,320,3] uint8 RGB) */
@@ -92,10 +92,11 @@ function clock(): number {
 
 function summarize(w: DebugWindow, elapsedMs: number): string {
   const rate = (w.snapshots * 1000) / Math.max(1, elapsedMs);
-  const faces = (w.last?.faces ?? [])
-    .map((f) => `#${f.trackingId}(${f2(f.box.x + f.box.width / 2)},${f2(f.box.y + f.box.height / 2)})`)
-    .join(' ');
-  const objects = w.lastObjects == null ? '-' : w.lastObjects.map((o) => `${o.label}:${f2(o.score)}`).join(',');
+  // Box centers in upright photo coordinates, so face and object (e.g. person) boxes can be compared
+  const center = (b: NormBox): string => `(${f2(b.x + b.width / 2)},${f2(b.y + b.height / 2)})`;
+  const faces = (w.last?.faces ?? []).map((f) => `#${f.trackingId}${center(f.box)}`).join(' ');
+  const objects =
+    w.lastObjects == null ? '-' : w.lastObjects.map((o) => `${o.label}:${f2(o.score)}${center(o.box)}`).join(' ');
   return (
     `cam=${w.last?.position ?? '-'} snapshots/s=${rate.toFixed(1)}` +
     ` faceMs=${(w.faceMsSum / Math.max(1, w.snapshots)).toFixed(1)}` +

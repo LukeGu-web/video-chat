@@ -1,13 +1,22 @@
 /**
  * Pure frame helpers for the perception frame output. All of them are worklets so they run
  * on the camera frame thread; they are plain functions in Jest. Ported from the device-tested
- * spike (branch spike/perception-frames), keeping only the rotation mode confirmed on device.
+ * spike (branch spike/perception-frames).
  *
  * Frame -> model input (VisionCamera 5): the frame output streams `pixelFormat: 'rgb'` frames
  * (32-bit BGRA on iOS, 1024x768 in practice). The buffer is not physically rotated, so
  * `frame.orientation` tells how the pixels are turned. `frameToModelInput` samples that buffer
  * (nearest neighbour) into the upright, stretched `size x size x 3` RGB uint8 tensor the
  * detector expects. vision-camera-resize-plugin only supports VisionCamera 4 and is not used.
+ *
+ * Orientation convention: `frame.orientation` is always read with UIImage.Orientation
+ * semantics, for both the model input and face boxes. That is how the face detector plugin
+ * hands it to MLKit (ML+HybridFrameSpec.swift), and MLKit's bounds are raw-buffer pixels.
+ * 'right' = turn the buffer 90 degrees clockwise to get the upright picture, so a raw point
+ * (u, v) = (x / width, y / height) lands at upright (1 - v, u); 'left' at (v, 1 - u);
+ * 'down' at (1 - u, 1 - v). The front camera's 'right' mapping was measured on device
+ * against photos; tests tie frameToModelInput to frameBoxToUpright.
+ * (The spike's default "auto" mode read 'right' the other way, 180 degrees off.)
  *
  * Box convention (NormBox): 0-1, upright photo coordinates, no extra mirroring.
  */
@@ -26,9 +35,9 @@ export function uprightSize(srcW: number, srcH: number, orientation: FrameOrient
 }
 
 /**
- * Fills `out` (size*size*3 bytes, RGB) from a 4-byte-per-pixel buffer.
- * `orientation` 'right' means the stored pixels are the upright picture turned 90 degrees
- * clockwise (its top row is the stored right column); 'left' is counter-clockwise.
+ * Fills `out` (size*size*3 bytes, RGB) from a 4-byte-per-pixel buffer, turned upright.
+ * `orientation` follows UIImage.Orientation semantics (see the header): 'right' means the
+ * buffer must be turned 90 degrees clockwise to be upright, 'left' counter-clockwise.
  */
 export function frameToModelInput(
   pixels: Uint8Array,
@@ -58,11 +67,13 @@ export function frameToModelInput(
         x = srcW - 1 - u;
         y = srcH - 1 - v;
       } else if (orientation === 'right') {
-        x = srcW - 1 - v;
-        y = u;
-      } else {
+        // Upright (X, Y) = (1 - v, u) of the raw buffer -> raw x from Y, raw y from 1 - X
         x = v;
         y = srcH - 1 - u;
+      } else {
+        // Upright (X, Y) = (v, 1 - u) -> raw x from 1 - Y, raw y from X
+        x = srcW - 1 - v;
+        y = u;
       }
       const i = y * bytesPerRow + x * 4;
       out[o] = pixels[i + rOff];
@@ -79,7 +90,8 @@ function clamp01(n: number): number {
 }
 
 /**
- * MLKit face bounds (pixels in the raw, un-rotated frame buffer) -> upright photo NormBox.
+ * MLKit face bounds (pixels in the raw, un-rotated frame buffer) -> upright photo NormBox,
+ * same orientation convention as frameToModelInput.
  * With u = x / frameWidth and v = y / frameHeight of a point:
  * - 'right' (front camera, measured on device): X = 1 - v, Y = u
  * - 'left'  (back camera, inferred by symmetry, not yet measured): X = v, Y = 1 - u

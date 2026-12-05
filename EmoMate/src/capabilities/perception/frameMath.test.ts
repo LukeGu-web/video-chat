@@ -5,6 +5,7 @@ import {
   modelBoxToNorm,
   parseDetections,
   uprightSize,
+  type FrameOrientation,
 } from './frameMath';
 
 // 3x2 BGRA buffer whose red channel holds the pixel id (row-major, ids 0..5),
@@ -60,23 +61,25 @@ describe('frameToModelInput', () => {
     expect(r[5]).toEqual([3, 3, 4, 4, 5, 5]);
   });
 
-  it('turns a clockwise-stored buffer upright', () => {
-    // Upright picture is 2 wide x 3 tall; stored clockwise its top row is the right column.
+  it("'right' (UIImage semantics): turns the buffer 90 degrees clockwise to upright", () => {
+    // Upright picture is 2 wide x 3 tall; the stored left column becomes the upright top row,
+    // read bottom to top: upright top-left is the stored bottom-left pixel (id 3).
     const { pixels, bytesPerRow } = makeBuffer();
     const out = new Uint8Array(6 * 6 * 3);
     frameToModelInput(pixels, 3, 2, bytesPerRow, 'bgra', 'right', 6, out);
     const r = reds(out, 6, 6);
-    expect(r[0]).toEqual([2, 2, 2, 5, 5, 5]);
-    expect(r[5]).toEqual([0, 0, 0, 3, 3, 3]);
+    expect(r[0]).toEqual([3, 3, 3, 0, 0, 0]);
+    expect(r[5]).toEqual([5, 5, 5, 2, 2, 2]);
   });
 
-  it('turns a counter-clockwise-stored buffer upright', () => {
+  it("'left' (UIImage semantics): turns the buffer 90 degrees counter-clockwise to upright", () => {
+    // Upright top-left is the stored top-right pixel (id 2)
     const { pixels, bytesPerRow } = makeBuffer();
     const out = new Uint8Array(6 * 6 * 3);
     frameToModelInput(pixels, 3, 2, bytesPerRow, 'bgra', 'left', 6, out);
     const r = reds(out, 6, 6);
-    expect(r[0]).toEqual([3, 3, 3, 0, 0, 0]);
-    expect(r[5]).toEqual([5, 5, 5, 2, 2, 2]);
+    expect(r[0]).toEqual([2, 2, 2, 5, 5, 5]);
+    expect(r[5]).toEqual([0, 0, 0, 3, 3, 3]);
   });
 
   it('rotates 180 degrees for down', () => {
@@ -148,6 +151,53 @@ describe('frameBoxToUpright', () => {
   it('returns an empty box for an empty frame size', () => {
     expect(frameBoxToUpright(raw, 0, 0, 'up')).toEqual({ x: 0, y: 0, width: 0, height: 0 });
   });
+});
+
+describe('model input and face boxes share one orientation convention', () => {
+  // A single marked pixel in a raw 8x6 buffer must land, after frameToModelInput, at the
+  // normalized model-input position that frameBoxToUpright gives for the same raw point.
+  const W = 8;
+  const H = 6;
+  const SIZE = 48;
+
+  function markedCenter(x: number, y: number, orientation: FrameOrientation): { x: number; y: number } {
+    const bytesPerRow = W * 4;
+    const pixels = new Uint8Array(bytesPerRow * H);
+    pixels[y * bytesPerRow + x * 4 + 2] = 255; // red, BGRA
+    const out = new Uint8Array(SIZE * SIZE * 3);
+    frameToModelInput(pixels, W, H, bytesPerRow, 'bgra', orientation, SIZE, out);
+    let sx = 0;
+    let sy = 0;
+    let n = 0;
+    for (let oy = 0; oy < SIZE; oy++) {
+      for (let ox = 0; ox < SIZE; ox++) {
+        if (out[(oy * SIZE + ox) * 3] === 255) {
+          sx += (ox + 0.5) / SIZE;
+          sy += (oy + 0.5) / SIZE;
+          n++;
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+    return { x: sx / n, y: sy / n };
+  }
+
+  const orientations: FrameOrientation[] = ['up', 'right', 'down', 'left'];
+  const points: Array<[number, number]> = [
+    [1, 1],
+    [6, 2],
+    [2, 4],
+  ];
+  for (const orientation of orientations) {
+    it(`agrees for '${orientation}'`, () => {
+      for (const [x, y] of points) {
+        const model = markedCenter(x, y, orientation);
+        const box = frameBoxToUpright({ x, y, width: 1, height: 1 }, W, H, orientation);
+        expect(model.x).toBeCloseTo(box.x + box.width / 2, 5);
+        expect(model.y).toBeCloseTo(box.y + box.height / 2, 5);
+      }
+    });
+  }
 });
 
 describe('modelBoxToNorm', () => {
