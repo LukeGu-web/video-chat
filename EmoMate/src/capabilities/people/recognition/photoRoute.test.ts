@@ -21,4 +21,10 @@ describe('photoNeedsVision', () => {
     expect(photoNeedsVision({ trigger: 'keyword', text: '这是什么', otherFaces: 1 })).toBe(true);
     expect(photoNeedsVision({ trigger: 'back-camera-utterance', text: '你看我手里拿的是啥', otherFaces: 1 })).toBe(true);
   });
+
+  it('never sends an introduce photo: it only becomes the person\'s avatar', () => {
+    expect(photoNeedsVision({ trigger: 'introduce', text: '这是我朋友小王', otherFaces: null })).toBe(false);
+    expect(photoNeedsVision({ trigger: 'introduce', text: '这是我朋友小王', otherFaces: 0 })).toBe(false);
+    expect(photoNeedsVision({ trigger: 'introduce', text: '看看这个,这是我朋友小李', otherFaces: 1 })).toBe(false);
+  });
 });
