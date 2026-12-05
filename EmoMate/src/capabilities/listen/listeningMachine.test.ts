@@ -42,10 +42,9 @@ const returned = (now = 0): ListeningEvent => ({
   type: 'CONVERSATION_RETURNED',
   now,
 });
-const transcriptUpdated = (transcript: string, now = 0): ListeningEvent => ({
+const transcriptUpdated = (transcript: string): ListeningEvent => ({
   type: 'TRANSCRIPT_UPDATED',
   transcript,
-  now,
 });
 const timer = (
   id: 'restart' | 'cooldown' | 'turnTimeout' | 'endpoint',
@@ -73,7 +72,7 @@ describe('listeningReducer', () => {
   it('sends a meaningful utterance and moves to processing', () => {
     const { state, effects } = run([open, ended('这是什么')]);
     expect(state.phase).toBe('processing');
-    expect(effects).toContainEqual({ type: 'sendUtterance', text: '这是什么', startedAt: null });
+    expect(effects).toContainEqual({ type: 'sendUtterance', text: '这是什么' });
     expect(has(effects, 'stopStt')).toBe(true);
   });
 
@@ -254,37 +253,8 @@ describe('listeningReducer', () => {
     });
   });
 
-  describe('utterance start time', () => {
-    const sent = (effects: ListeningEffect[]) => effects.find((e) => e.type === 'sendUtterance');
-
-    it('records when the user started talking', () => {
-      const out = run([
-        open,
-        transcriptUpdated('你', 100),
-        transcriptUpdated('你好', 400),
-        ended('你好吗', 900),
-      ]);
-      expect(sent(out.effects)).toEqual({ type: 'sendUtterance', text: '你好吗', startedAt: 100 });
-    });
-
-    it('resets the start time for the next utterance', () => {
-      const listeningAgain = run([
-        open,
-        transcriptUpdated('你', 100),
-        ended('你好吗', 900),
-        busy(true, 1000),
-        returned(1100),
-        busy(false, 5000),
-        timer('cooldown', 5500),
-      ]).state;
-      expect(listeningAgain.phase).toBe('listening');
-      const out = run([transcriptUpdated('好', 9000), ended('好的呀', 9500)], listeningAgain);
-      expect(sent(out.effects)).toEqual({ type: 'sendUtterance', text: '好的呀', startedAt: 9000 });
-    });
-
-    it('sends a null start time when no transcript update was seen', () => {
-      const out = run([open, ended('这是什么')]);
-      expect(sent(out.effects)).toEqual({ type: 'sendUtterance', text: '这是什么', startedAt: null });
-    });
+  it('sends only the text of the utterance', () => {
+    const out = run([open, transcriptUpdated('你'), ended('你好吗', 900)]);
+    expect(out.effects.find((e) => e.type === 'sendUtterance')).toEqual({ type: 'sendUtterance', text: '你好吗' });
   });
 });

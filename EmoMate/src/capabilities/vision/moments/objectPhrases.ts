@@ -1,6 +1,6 @@
 /**
  * Phrases that explicitly ask the character to look at something.
- * Used only as a fallback when no visual moment is near the utterance.
+ * Such a phrase is what takes a photo for the utterance.
  * Order matters: longer phrases come first so the most specific one is returned.
  */
 const ZH_PHRASES = [
