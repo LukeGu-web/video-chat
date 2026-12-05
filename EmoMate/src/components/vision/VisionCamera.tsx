@@ -20,12 +20,8 @@ export interface VisionCameraProps {
   device: CameraDevice | undefined;
   /** Whether camera is active */
   isActive: boolean;
-  /** Camera outputs (face detector output, photo output, ...) */
+  /** Camera outputs (frame output, photo output, ...) */
   outputs?: CameraOutput[];
-  /** Whether to show face detection indicator */
-  showFaceIndicator?: boolean;
-  /** Whether a face is currently detected */
-  faceDetected?: boolean;
   /** Callback when camera is ready */
   onCameraReady?: () => void;
   /** Callback when camera switch is pressed */
@@ -36,11 +32,10 @@ export interface VisionCameraProps {
 
 /**
  * Vision Camera Component
- * Displays camera feed with optional face detection and controls
+ * Displays camera feed with controls
  *
  * Features:
  * - Camera feed display
- * - Face detection indicator
  * - Camera switch button
  * - Drag indicator
  *
@@ -50,8 +45,6 @@ export const VisionCamera: React.FC<VisionCameraProps> = ({
   device,
   isActive,
   outputs = [],
-  showFaceIndicator = false,
-  faceDetected = false,
   onSwitchCamera,
   cameraRef,
 }) => {
@@ -78,13 +71,6 @@ export const VisionCamera: React.FC<VisionCameraProps> = ({
       <View className="absolute top-1 left-0 right-0 items-center">
         <View className="w-[30px] h-[3px] bg-white/70 rounded-full" />
       </View>
-
-      {/* Face Detection Indicator */}
-      {showFaceIndicator && faceDetected && (
-        <View className="absolute bottom-2 left-3">
-          <Text className="text-[#22c55e] text-xs font-bold">●</Text>
-        </View>
-      )}
 
       {/* Camera Switch Button */}
       {onSwitchCamera && (

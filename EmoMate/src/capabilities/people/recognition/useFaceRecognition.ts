@@ -36,7 +36,7 @@ import {
 } from './sessionFaces';
 
 export interface UseFaceRecognitionParams {
-  /** Takes a photo now (temporary file), filled by EmotionDetector */
+  /** Takes a photo now (temporary file), filled by PerceptionCamera */
   captureNowRef: { current: (() => Promise<string | null>) | null };
   /** She is thinking, generating or speaking */
   isBusy: () => boolean;

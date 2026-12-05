@@ -26,7 +26,7 @@ import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
 
 export interface UseVisualMomentsParams {
   apiKey: string | null;
-  /** Filled by EmotionDetector: takes a photo now and resolves to a temporary file path */
+  /** Filled by PerceptionCamera: takes a photo now and resolves to a temporary file path */
   captureNowRef: { current: (() => Promise<string | null>) | null };
   /** Names and aliases of known people without a clear avatar ("小雨来了" then takes a photo) */
   getNamesNeedingPhoto?: () => string[];

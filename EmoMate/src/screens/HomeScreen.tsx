@@ -35,17 +35,15 @@ import {
   StopSpeakingOverlay,
   MicMutedIndicator,
 } from '../components';
-import { EmotionDetector } from '../components/vision';
+import { PerceptionCamera } from '../components/vision';
 import { isDebugMode } from '../utils/debug';
-import { useEmotionStore, useListeningStore } from '../store';
-const EMOTION_DETECTOR_CONFIG = {
-  detectionInterval: 30000,
-} as const;
+import { useListeningStore } from '../store';
+// Snapshots are consumed by the perception module once it is wired in (Task 8)
+const ignoreSnapshot = (): void => {};
 
 // HomeScreen内容组件
 const HomeScreen: React.FC = () => {
   const isFocused = useIsFocused(); // Monitor screen focus state
-  const setFacialEmotion = useEmotionStore((state) => state.setFacialEmotion);
   const isMicMuted = useListeningStore((state) => state.isMicMuted);
   // Debug mode keeps the manual buttons; normal mode listens continuously
   const debug = isDebugMode();
@@ -304,14 +302,12 @@ const HomeScreen: React.FC = () => {
           </>
         )}
 
-        {/* Facial Emotion Detection - Only active when screen is focused */}
-        <EmotionDetector
-          onEmotionDetected={setFacialEmotion}
+        {/* Camera perception - only active when screen is focused */}
+        <PerceptionCamera
+          onSnapshot={ignoreSnapshot}
           captureNowRef={captureNowRef}
           onCameraPositionChange={visualMoments.onCameraPositionChange}
-          onFacePresenceChange={visualMoments.onFacePresenceChange}
-          isActive={isFocused} // Stop detection when screen loses focus
-          {...EMOTION_DETECTOR_CONFIG}
+          isActive={isFocused} // Stop processing when screen loses focus
         />
 
         {/* Function Monitor - Unified Debug Panel */}

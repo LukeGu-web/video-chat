@@ -1,3 +1,6 @@
+import type React from 'react';
+import type { CameraPosition, FrameSnapshot } from '../capabilities/perception/types';
+
 // Plutchik's 8 basic emotions
 export type EmotionType =
   | 'joy'          // 喜悦（快乐）
@@ -78,19 +81,19 @@ export interface FaceData {
   contours?: FaceContours;
 }
 
-export interface EmotionDetectorProps {
-  onEmotionDetected: (emotion: EmotionType) => void;
+export interface PerceptionCameraProps {
   isActive?: boolean;
-  detectionInterval?: number; // milliseconds, default 1000
-  // Filled by EmotionDetector with a function that takes a photo right now
+  // Filled by PerceptionCamera with a function that takes a photo right now
   // (from the camera that is currently active) and resolves to a temporary file path, or null on failure.
   captureNowRef?: { current: (() => Promise<string | null>) | null };
   /** Called when the user switches between the front and back camera */
-  onCameraPositionChange?: (position: 'front' | 'back') => void;
-  /** Called when a face appears in or disappears from the picture */
-  onFacePresenceChange?: (present: boolean) => void;
-  /** Called with the number of faces in the picture whenever it changes */
-  onFaceCountChange?: (count: number) => void;
+  onCameraPositionChange?: (position: CameraPosition) => void;
+  /** Called for every processed camera frame (faces, and objects when the detector ran) */
+  onSnapshot: (snapshot: FrameSnapshot) => void;
+  /** Drawn on top of the camera view (debug overlay) */
+  overlay?: React.ReactNode;
+  /** Whether the camera view can be enlarged (debug mode; wired in the debug overlay task) */
+  expandable?: boolean;
 }
 
 export interface EmotionState {

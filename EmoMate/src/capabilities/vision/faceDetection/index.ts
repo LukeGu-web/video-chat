@@ -6,4 +6,3 @@
 export * from './worklets';
 export * from './faceFeatures';
 export * from './emotionAlgorithm';
-export * from './useFaceDetection';

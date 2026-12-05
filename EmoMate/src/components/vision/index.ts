@@ -5,4 +5,4 @@
 
 export * from './VisionCamera';
 export * from './DraggableCameraView';
-export * from './EmotionDetector';
+export * from './PerceptionCamera';

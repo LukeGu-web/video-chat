@@ -1,14 +1,16 @@
 /**
- * Emotion Detector Component
- * Refactored component that integrates all emotion detection capabilities
+ * Perception Camera Component
  *
- * Replaces: BasicEmotionDetector.tsx (688 lines → ~150 lines)
+ * Floating, draggable camera view that hosts the perception frame output (faces with
+ * tracking + objects, see usePerceptionFrames) next to the photo output used for
+ * on-demand photos.
  *
- * Architecture:
- * - Uses capability hooks for business logic
- * - Uses UI hooks for interaction
- * - Pure component composition
- * - No redundant code
+ * Features:
+ * - One frame output for faces and objects, snapshots sent to `onSnapshot`
+ * - On-demand photos through `captureNowRef`
+ * - Camera permission management
+ * - Front/back camera switching, reported through `onCameraPositionChange`
+ * - Optional overlay drawn on top of the camera view
  */
 
 import React, { useRef, useEffect, useMemo } from 'react';
@@ -19,8 +21,8 @@ import {
   type CameraOutput,
   type CameraRef,
 } from 'react-native-vision-camera';
-import { EmotionDetectorProps } from '../../types/emotion';
-import { useFaceDetection } from '../../capabilities/vision/faceDetection';
+import type { PerceptionCameraProps } from '../../types/emotion';
+import { usePerceptionFrames } from '../../capabilities/perception/usePerceptionFrames';
 import {
   useCamera,
   useCameraPermissions,
@@ -29,33 +31,17 @@ import { CAMERA_CONSTANTS } from '../../constants/vision';
 import { VisionCamera } from './VisionCamera';
 import { DraggableCameraView } from './DraggableCameraView';
 
-/**
- * Emotion Detector Component
- *
- * Features:
- * - MLKit face detection with Plutchik's 8 emotions
- * - Draggable floating camera view
- * - Camera permission management
- * - Front/back camera switching
- * - On-demand photos for visual moments
- *
- * @param props - Component props
- */
-export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
+export const PerceptionCamera: React.FC<PerceptionCameraProps> = (props) => {
   const {
-    onEmotionDetected,
     isActive = true,
-    detectionInterval = 1000,
     captureNowRef,
     onCameraPositionChange,
-    onFacePresenceChange,
-    onFaceCountChange,
+    onSnapshot,
+    overlay,
   } = props;
 
   // Camera ref kept for the VisionCamera component
   const cameraRef = useRef<CameraRef | null>(null);
-  // Photo output used for visual moments (photos are taken on demand only)
-  // Use capability hooks
   const { hasPermission, requestPermission } = useCameraPermissions();
   const { device, position, switchCamera } = useCamera('front');
 
@@ -65,21 +51,18 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
     targetResolution: CommonResolutions.HD_4_3,
     qualityPrioritization: device?.supportsSpeedQualityPrioritization ? 'speed' : 'balanced',
   });
-  const { faceDetectorOutput, faceDetected } = useFaceDetection({
+  const frameOutput = usePerceptionFrames({
     isActive: isActive && hasPermission,
-    cameraFacing: position,
-    detectionInterval,
-    onEmotionDetected,
-    onFacePresenceChange,
-    onFaceCountChange,
+    position,
+    onSnapshot,
   });
 
   const outputs = useMemo<CameraOutput[]>(
-    () => [faceDetectorOutput, photoOutput],
-    [faceDetectorOutput, photoOutput]
+    () => [frameOutput, photoOutput],
+    [frameOutput, photoOutput]
   );
 
-  // Tell the visual moments system which camera is showing
+  // Tell the perception module which camera is showing
   const onCameraPositionChangeRef = useRef(onCameraPositionChange);
   onCameraPositionChangeRef.current = onCameraPositionChange;
   useEffect(() => {
@@ -106,7 +89,7 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
           photo.dispose();
         }
       } catch (error) {
-        console.error('[EmotionDetector] Failed to capture photo:', error);
+        console.error('[PerceptionCamera] Failed to capture photo:', error);
         return null;
       }
     };
@@ -166,14 +149,10 @@ export const EmotionDetector: React.FC<EmotionDetectorProps> = (props) => {
         device={device}
         isActive={isActive && hasPermission}
         outputs={outputs}
-        showFaceIndicator={true}
-        faceDetected={faceDetected}
         onSwitchCamera={switchCamera}
         cameraRef={cameraRef}
       />
+      {overlay}
     </DraggableCameraView>
   );
 };
-
-// Export camera ref type for parent components that need scene capture
-export type EmotionDetectorRef = React.RefObject<CameraRef>;
