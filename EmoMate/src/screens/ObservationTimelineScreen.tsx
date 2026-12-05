@@ -44,7 +44,8 @@ const ObservationTimelineScreen: React.FC<Props> = ({ navigation }) => {
 
   const confirmDelete = useCallback(
     (entry: ObservationEntry) => {
-      Alert.alert('删除这条记录?', '照片也会一起删除。', [
+      const message = entry.kind === 'event' ? '兰兰也会忘掉这一条。' : '照片也会一起删除。';
+      Alert.alert('删除这条记录?', message, [
         { text: '取消', style: 'cancel' },
         { text: '删除', style: 'destructive', onPress: () => deleteEntry(entry.id) },
       ]);
@@ -77,7 +78,7 @@ const ObservationTimelineScreen: React.FC<Props> = ({ navigation }) => {
         contentContainerStyle={{ padding: 16 }}
         ListHeaderComponent={
           <Text className='mb-4 text-xs leading-5 text-gray-500'>
-            照片只保存在这台手机上,7 天后自动删除。发给兰兰看的照片会发送到 Claude 进行识别。
+            照片和观察记录只保存在这台手机上,7 天后自动删除。只有你让兰兰看的照片会发送到 Claude。
           </Text>
         }
         renderSectionHeader={({ section }) => (
@@ -86,7 +87,7 @@ const ObservationTimelineScreen: React.FC<Props> = ({ navigation }) => {
         renderItem={({ item }) => <ObservationCard entry={item} onDelete={confirmDelete} />}
         ListEmptyComponent={
           <Text className='mt-16 text-center text-gray-400'>
-            还没有观察记录。把东西举到镜头前,或者翻转摄像头给兰兰看看吧。
+            还没有观察记录。
           </Text>
         }
         stickySectionHeadersEnabled={false}

@@ -11,3 +11,4 @@ export * from './usePerceptionFrames';
 export * from './sceneBlock';
 export * from './presentPeople';
 export * from './usePerception';
+export * from './overlayMath';

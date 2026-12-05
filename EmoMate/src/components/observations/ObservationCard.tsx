@@ -27,16 +27,31 @@ interface Props {
 /** One visual moment: photo, what the character noted, and the exchange it was part of */
 const ObservationCard: React.FC<Props> = ({ entry, onDelete }) => {
   const [isPhotoOpen, setIsPhotoOpen] = useState(false);
+  const isEvent = entry.kind === 'event';
   const photoExists = useMemo(() => {
+    if (isEvent) return false;
     try {
       return new File(entry.photoUri).exists;
     } catch {
       return false;
     }
-  }, [entry.photoUri]);
+  }, [entry.photoUri, isEvent]);
 
   const observationText =
     entry.observation ?? (entry.observedBy ? '没看出什么' : '还在看…');
+
+  if (isEvent) {
+    return (
+      <View className='flex-row items-center justify-between px-3 py-2 mb-2 bg-white border border-gray-200 rounded-lg'>
+        <Text className='flex-1 mr-2 text-xs text-gray-700'>
+          {formatTime(entry.createdAt)} {entry.text ?? entry.observation}
+        </Text>
+        <TouchableOpacity onPress={() => onDelete(entry)} hitSlop={8}>
+          <Text className='text-xs text-red-500'>删除</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
     <View className='flex-row p-3 mb-3 bg-white border border-gray-200 rounded-xl'>
@@ -53,7 +68,7 @@ const ObservationCard: React.FC<Props> = ({ entry, onDelete }) => {
       <View className='flex-1 ml-3'>
         <View className='flex-row items-center justify-between'>
           <Text className='text-xs text-gray-500'>
-            {formatTime(entry.createdAt)} · {entry.trigger ? TRIGGER_LABELS[entry.trigger] : '感知'}
+            {entry.trigger ? `${formatTime(entry.createdAt)} · ${TRIGGER_LABELS[entry.trigger]}` : formatTime(entry.createdAt)}
           </Text>
           <TouchableOpacity onPress={() => onDelete(entry)} hitSlop={8}>
             <Text className='text-xs text-red-500'>删除</Text>

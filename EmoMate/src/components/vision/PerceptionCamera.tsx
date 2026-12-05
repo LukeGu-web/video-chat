@@ -13,8 +13,8 @@
  * - Optional overlay drawn on top of the camera view
  */
 
-import React, { useRef, useEffect, useMemo } from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
+import { View, Text, TouchableOpacity, Pressable } from 'react-native';
 import {
   usePhotoOutput,
   CommonResolutions,
@@ -30,6 +30,8 @@ import {
 import { CAMERA_CONSTANTS } from '../../constants/vision';
 import { VisionCamera } from './VisionCamera';
 import { DraggableCameraView } from './DraggableCameraView';
+import { PerceptionOverlay } from './PerceptionOverlay';
+import { isDebugMode } from '../../utils/debug';
 
 export const PerceptionCamera: React.FC<PerceptionCameraProps> = (props) => {
   const {
@@ -38,7 +40,9 @@ export const PerceptionCamera: React.FC<PerceptionCameraProps> = (props) => {
     onCameraPositionChange,
     onSnapshot,
     overlay,
+    expandable = isDebugMode(),
   } = props;
+  const [expanded, setExpanded] = useState(false);
 
   // Camera ref kept for the VisionCamera component
   const cameraRef = useRef<CameraRef | null>(null);
@@ -144,6 +148,7 @@ export const PerceptionCamera: React.FC<PerceptionCameraProps> = (props) => {
     <DraggableCameraView
       containerWidth={CAMERA_CONSTANTS.CONTAINER_WIDTH}
       containerHeight={CAMERA_CONSTANTS.CONTAINER_HEIGHT}
+      expanded={expanded}
     >
       <VisionCamera
         device={device}
@@ -152,7 +157,13 @@ export const PerceptionCamera: React.FC<PerceptionCameraProps> = (props) => {
         onSwitchCamera={switchCamera}
         cameraRef={cameraRef}
       />
+      {isDebugMode() && <PerceptionOverlay expanded={expanded} />}
       {overlay}
+      {expandable && (
+        // A tap enlarges or shrinks the view; drags still move it (the parent pan responder takes over).
+        // The bottom strip stays free for the camera switch button.
+        <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 32 }} onPress={() => setExpanded((e) => !e)} />
+      )}
     </DraggableCameraView>
   );
 };
