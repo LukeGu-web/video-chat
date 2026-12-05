@@ -50,12 +50,13 @@ src/
 ├── capabilities/     # domain modules, each with an index.ts barrel
 │   ├── apiKeys/      # user-supplied API keys: Keychain store, validation, key-rejected event
 │   ├── people/       # people memory: profile + people tables, merge rules, avatars, follow-up questions
+│   ├── perception/   # local perception: one camera frame output, face tracking + object detection, pure reducers, passive events
 │   ├── emotion/      # text emotion analysis + emotion state
 │   ├── listen/       # speech-to-text
 │   ├── motion/       # MotionCoordinator (state machine) + motionMapper
 │   ├── retrieval/    # RAG pipeline
 │   ├── speak/        # TTSQueue, FishAudioProvider, ExpoSpeechProvider, AudioCache, textToViseme
-│   └── vision/       # camera, face detection, visual moments (photos the user shows, observation log)
+│   └── vision/       # camera, emotion algorithm, visual moments (on-request photos, look tool, observation log)
 ├── components/       # CharacterWebView (bridge), CharacterAvatar, EmotionAwareCharacter, vision UI
 ├── constants/        # ai.ts (API config, prompts), personality.ts, backgroundScenes.ts, speak.ts
 ├── hooks/            # useChatAI (main loop), hooks/ai/* (context builders, proactive talk), memory hooks
@@ -71,9 +72,10 @@ src/
 - **Memory:** people memory (the main user + people around them, notes, avatars) and episodes/facts in SQLite, preferences in MMKV; extraction keeps a persisted "analyzed up to" cursor; users view and correct people on the "人物" screen (`capabilities/people/`). Extraction runs on message count, silence, background and startup. Details: `docs/MEMORY_SYSTEM.md`.
 - **TTS:** `TTSQueue` synthesises up to 2 sentences in parallel and plays them in order. Provider is Fish Audio; config in `FISH_AUDIO_CONFIG` (`constants/ai.ts`). Details: `docs/TTS_FEATURES.md`.
 - **Avatar control:** `CharacterWebView` sends `VRMCommand`s (see `types/vrm.ts`) to the WebView. `MotionCoordinator` decides which expression/preset/VRMA clip to play based on TTS, thinking and camera-emotion state. The AI requests motions with `<action>{"emotion":"laugh"}` or a VRMA clip name, parsed by `utils/parseVRMAction.ts`. Details: `docs/VRMA_ANIMATION_GUIDE.md`, `../character/CLAUDE.md`.
-- **Face recognition:** on-device MobileFaceNet (react-native-fast-tflite) matches faces against people's avatars; who is in view goes into the next turn's prompt, she greets a recognized person once, and the user can say who a face is (`face=` in `<profile>`). Code in `capabilities/people/recognition/`. Details: `docs/MEMORY_SYSTEM.md`.
-- **Emotion:** MLKit facial emotion + text analysis (Plutchik 8 emotions; text takes priority). Details: `docs/EMOTION_VISION.md`.
-- **Vision (visual moments):** photos are taken only when the user shows something (camera flip, object held in front of the face, speaking on the back camera, "what is this"). The photo goes into that turn's Claude request; unused photos get a short background observation the character may bring up once. Observation timeline screen with deletion; photos kept 7 days. Code in `capabilities/vision/moments/`. Details: `docs/EMOTION_VISION.md`.
+- **Perception:** `capabilities/perception/` runs one camera frame output: MLKit face tracking (~5 Hz) plus on-device EfficientDet-Lite0 object detection (every 2 s). Pure reducers turn frames into people (tracking ids, recognition requested by the tracker, appear/leave, per-person emotion) and objects (debounced appear/gone). Passive events (person appeared/left, emotion changed, object appeared/gone, camera flipped) are logged silently in the observation log, shown on the observation timeline (deletable, kept 7 days), put into each turn's prompt (`# 镜头里现在` + `# 最近的变化`) and piggyback on memory extraction (cursor `analyzedObservationsAt`). In debug mode (`SHOW_TEST_COMPONENTS`) an overlay draws face/object boxes and a tap enlarges the camera window; normal mode draws nothing. Details: `docs/EMOTION_VISION.md`.
+- **Face recognition:** on-device MobileFaceNet (react-native-fast-tflite) matches faces against people's avatars; recognition is requested by the perception tracker (a lone face on the front camera is the user); who is in view goes into the next turn's prompt, she greets a recognized person once, and the user can say who a face is (`face=` in `<profile>`). Code in `capabilities/people/recognition/`. Details: `docs/MEMORY_SYSTEM.md`.
+- **Emotion:** facial emotion from the user's own face only (via perception) + text analysis (Plutchik 8 emotions; text takes priority). Details: `docs/EMOTION_VISION.md`.
+- **Vision (visual moments):** Claude sees a photo only when the user asks ("what is this" / "你看看…" phrases, or the `look_at_camera` tool, offered on either camera when no one else is in view and the scene is fresh). Introduce photos only save an avatar. The photo goes into that turn's Claude request. Observation timeline screen with deletion; photos kept 7 days. Code in `capabilities/vision/moments/`. Details: `docs/EMOTION_VISION.md`.
 - **Continuous listening:** in normal mode the home screen listens automatically (half-duplex: no listening during the AI's turn). Pure state machine `capabilities/listen/listeningMachine.ts` + `speechFilter.ts`, wired by `useContinuousListening`. Mic mute switch lives in the settings menu (`listeningStore`). Debug mode (`SHOW_TEST_COMPONENTS`) keeps the manual buttons. Details: `docs/OTHER_FEATURES.md`.
 - **Proactive talk:** 1/2/3 minute silence stages, falling back to memory-based topic seeds. It only works while the app is in the foreground.
 - **Language:** auto-detected zh/en (`utils/languageDetection.ts`).

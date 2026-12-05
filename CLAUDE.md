@@ -10,11 +10,12 @@ The **Video Chat** repository contains a multi-project ecosystem for VRM charact
 
 - **Multi-Project Architecture**: ✅ Complete with EmoMate + Character integration
 - **Voice Conversation System**: ✅ Claude AI + Fish Audio TTS + Speech Recognition
-- **Emotion Detection System**: ✅ MLKit face detection + text analysis (5 emotions)
+- **Emotion Detection System**: ✅ MLKit face tracking (user's own face) + text analysis
 - **VRM Character System**: ✅ VRM avatar (兰兰) with motion + lip sync support
 - **React Native WebView Bridge**: ✅ Bi-directional communication
 - **Four-Layer Memory System**: ✅ MMKV + SQLite persistent memory across sessions
-- **Visual Moments**: ✅ Photos taken when the user shows something, sent with that turn (Claude Vision) + observation timeline
+- **Perception Module**: ✅ Local face tracking + object detection, passive events in the observation log; Claude sees a photo only when the user asks
+- **Visual Moments**: ✅ On-request photos (phrases or `look_at_camera`), sent with that turn (Claude Vision) + observation timeline
 - **RAG System**: ✅ Retrieval-Augmented Generation for context-aware responses
 - **Capabilities-Based Architecture**: ✅ Modular capability modules (speak/listen/vision/motion/emotion/retrieval)
 - **Cross-Platform Compatibility**: ✅ Mobile and web integration
@@ -29,11 +30,12 @@ video-chat/
 │   │   │   ├── emotion/        # Emotion state management
 │   │   │   ├── listen/         # Speech recognition
 │   │   │   ├── motion/         # MotionCoordinator + motionMapper
+│   │   │   ├── perception/     # Frame output (face tracking + object detection), pure reducers, passive events
 │   │   │   ├── retrieval/      # RAG pipeline (query → retrieve → generate)
 │   │   │   ├── speak/          # TTS system (TTSQueue, providers, cache)
-│   │   │   └── vision/         # Camera, face detection, visual moments (moments/)
+│   │   │   └── vision/         # Camera, emotion algorithm, visual moments (moments/)
 │   │   ├── components/
-│   │   │   ├── vision/         # Camera and emotion detector UI
+│   │   │   ├── vision/         # PerceptionCamera + debug PerceptionOverlay
 │   │   │   ├── observations/   # Observation timeline card
 │   │   │   ├── CharacterWebView.tsx # WebView wrapper for character
 │   │   │   └── FunctionMonitor.tsx # Debug function monitor
@@ -140,13 +142,20 @@ video-chat/
 - **Topic Seeds**: `useTopicSeeds()` generates conversation openers from memory
 - **Key files**: `memoryDatabase.ts`, `memoryStore.ts`, `useMemoryExtraction.ts`, `useMemoryTriggers.ts`, `buildMemoryContext.ts`, `useTopicSeeds.ts`
 
+#### Perception (capabilities/perception/)
+
+- **One frame output**: MLKit face tracking (~5 Hz) + on-device EfficientDet-Lite0 object detection (every 2 s)
+- **Pure reducers**: people (tracking ids, recognition requested by the tracker, appear/leave, per-person emotion) and objects (debounced appear/gone)
+- **Passive events**: person appeared/left, emotion changed, object appeared/gone, camera flipped; logged silently in the observation log, shown on the "观察记录" timeline (deletable, kept 7 days), injected into each turn's prompt (`# 镜头里现在` + `# 最近的变化`) and into memory extraction (piggyback, cursor `analyzedObservationsAt`)
+- **Debug mode** (`SHOW_TEST_COMPONENTS=true`): overlay with face/object boxes, tap the camera window to enlarge; normal mode draws nothing
+- **Key files**: `usePerceptionFrames.ts`, `usePerception.ts`, `trackReducer.ts`, `objectReducer.ts`, `sceneBlock.ts`
+
 #### Visual Moments (capabilities/vision/moments/)
 
-- **Triggers**: camera flip, object held in front of the face, speaking on the back camera, "what is this" phrases
-- **Turn with a photo**: the photo matching the utterance goes into that turn's Claude request; no speech is triggered by the moment itself
-- **Observation log**: unused photos get a short background observation; the session's observations sit in the system prompt and may be mentioned once
+- **Claude sees a photo only when the user asks**: "what is this" / "你看看…" phrases, or the `look_at_camera` tool (offered on either camera when no one else is in view and the scene is fresh)
+- **Turn with a photo**: the photo goes into that turn's Claude request; no speech is triggered by the moment itself. Introduce photos only save an avatar
+- **Observation log**: holds the passive perception events (and photo observations from earlier versions); the session's entries sit in the system prompt and may be mentioned once
 - **Timeline**: "观察记录" screen with deletion; photos kept 7 days
-- **Face Detection**: `useFaceDetection.ts` — MLKit, facial emotion + face presence
 - **Background Scenes**: library of dynamic conversation backgrounds
 
 #### RAG System (capabilities/retrieval/)
@@ -178,7 +187,7 @@ video-chat/
 
 #### Emotion Detection
 
-- **Facial**: MLKit via `useFaceDetection` — smilingProbability + eyeOpenProbability
+- **Facial**: MLKit via the perception module — smilingProbability + eyeOpenProbability, debounced per face; only the user's own face drives the avatar
 - **Text**: keyword matching + Claude semantic analysis
 - **Fusion**: text emotion takes priority over facial
 - **Types** (Plutchik 8): joy, sadness, anger, fear, surprise, disgust, trust, anticipation
@@ -200,6 +209,7 @@ video-chat/
 | System | File |
 |--------|------|
 | AI config + conversation system | `src/constants/ai.ts` |
+| Perception module | `src/capabilities/perception/` |
 | Visual moments | `src/capabilities/vision/moments/` |
 | Background scene library | `src/constants/backgroundScenes.ts` |
 | Main AI chat hook | `src/hooks/useChatAI.ts` |
@@ -294,7 +304,7 @@ The video-chat repository is a **multi-modal AI companion** with:
 
 - **Voice conversation** (Claude AI + Fish Audio TTS)
 - **Four-layer persistent memory** (MMKV + SQLite, extraction via Claude Haiku)
-- **Visual moments** (photos the user shows, sent to Claude Vision + MLKit face detection)
+- **Perception** (local face tracking + object detection, passive events) and **visual moments** (photos sent to Claude Vision only when the user asks)
 - **RAG system** (context-aware retrieval for richer responses)
 - **VRM character animation** (emotion-responsive)
 - Capabilities-based TypeScript architecture
