@@ -145,6 +145,8 @@ describe('pendingObservationLines', () => {
     ...extra,
   });
 
+  const NOW = at(12, 0);
+
   it('pendingObservationLines skips entries at or before since', () => {
     const entries = [
       e('e1', at(10, 0), { kind: 'event', text: '旧' }),
@@ -152,14 +154,39 @@ describe('pendingObservationLines', () => {
       e('e3', at(10, 9), { observation: '桌上有杯咖啡' }),
       e('e4', at(10, 7), { observation: null }),
     ];
-    const out = pendingObservationLines(entries, at(10, 0));
+    const out = pendingObservationLines(entries, at(10, 0), NOW);
     expect(out.lines).toEqual(['10:05 猫来了', '10:09 桌上有杯咖啡']);
     expect(out.newest).toBe(at(10, 9));
   });
 
+  it('a young undescribed photo holds the cursor below it', () => {
+    const entries = [
+      e('e1', at(11, 50), { kind: 'event', text: '猫来了' }),
+      e('e2', at(11, 57), { observation: null }),
+      e('e3', at(11, 58), { kind: 'event', text: '猫走了' }),
+    ];
+    const out = pendingObservationLines(entries, 0, NOW);
+    expect(out.lines).toEqual(['11:50 猫来了']);
+    expect(out.newest).toBe(at(11, 50));
+  });
+
+  it('an old undescribed photo does not block', () => {
+    const entries = [
+      e('e1', at(10, 0), { observation: null }),
+      e('e2', at(11, 58), { kind: 'event', text: '猫走了' }),
+    ];
+    const out = pendingObservationLines(entries, 0, NOW);
+    expect(out.lines).toEqual(['11:58 猫走了']);
+    expect(out.newest).toBe(at(11, 58));
+  });
+
   it('deleted events are not sent to extraction', () => {
-    const entries = [e('e2', at(10, 5), { kind: 'event', text: '猫来了' })];
-    expect(pendingObservationLines(entries, 0).lines).toHaveLength(1);
-    expect(pendingObservationLines([], 0)).toEqual({ lines: [], newest: 0 });
+    const ev = e('e2', at(10, 5), { kind: 'event', text: '猫来了' });
+    const other = e('e3', at(10, 6), { kind: 'event', text: '人来了' });
+    expect(pendingObservationLines([ev, other], 0, NOW).lines.join('\n')).toContain('猫来了');
+    const after = pendingObservationLines([other], 0, NOW);
+    expect(after.lines.join('\n')).not.toContain('猫来了');
+    expect(after.lines).toEqual(['10:06 人来了']);
+    expect(pendingObservationLines([], 0, NOW)).toEqual({ lines: [], newest: 0 });
   });
 });

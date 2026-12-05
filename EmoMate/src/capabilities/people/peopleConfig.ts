@@ -22,3 +22,6 @@ export const CLEAR_FACE_MIN_WIDTH_RATIO = 0.2;
 export const CLEAR_FACE_MAX_YAW_DEG = 25;
 /** Messages looked at by one extraction */
 export const MAX_EXTRACTION_MESSAGES = 60;
+
+/** A photo without a description younger than this may still get one, so extraction waits for it */
+export const PENDING_PHOTO_GRACE_MS = 5 * 60_000;

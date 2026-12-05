@@ -86,7 +86,8 @@ export async function extractNewMessages(): Promise<void> {
     // Passive observations ride along with this run; no extra call for event-only sessions
     const observed = pendingObservationLines(
       useObservationStore.getState().entries,
-      useMemoryStore.getState().analyzedObservationsAt
+      useMemoryStore.getState().analyzedObservationsAt,
+      now
     );
     const result = await callExtractionAPI(
       buildPeopleExtractionPrompt(batch, people, notes, now, observed.lines)

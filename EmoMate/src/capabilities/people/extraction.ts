@@ -6,7 +6,7 @@ import type { Episode, Fact, UserPreferences } from '../../types/memory';
 import type { MemoryOp } from './applyMemoryOps';
 import { formatTime, type ObservationEntry } from '../vision/moments/observationLog';
 import { displayName, FIELD_LABELS, fieldText, fieldsFor } from './fields';
-import { MAX_PROMPT_NOTES } from './peopleConfig';
+import { MAX_PROMPT_NOTES, PENDING_PHOTO_GRACE_MS } from './peopleConfig';
 import type { FieldKey, Person, PersonNote } from './types';
 
 export type AnalyzedCursor = { messageId: string; timestamp: number } | null;
@@ -37,14 +37,20 @@ export function nextBatch(messages: ChatMessage[], cursor: AnalyzedCursor, max: 
 
 /**
  * Observation lines ("HH:MM text") newer than `since`, oldest first, plus the newest
- * createdAt included (`since` when there are none). Photos without a description are skipped.
+ * createdAt included (`since` when there are none). Old photos without a description are skipped; young ones hold back everything after them.
  */
 export function pendingObservationLines(
   entries: ObservationEntry[],
-  since: number
+  since: number,
+  now: number
 ): { lines: string[]; newest: number } {
+  // A young photo still awaiting its description holds the cursor below it, so it is not lost
+  const pendingTimes = entries
+    .filter((e) => e.kind !== 'event' && e.observation == null && now - e.createdAt < PENDING_PHOTO_GRACE_MS)
+    .map((e) => e.createdAt);
+  const limit = pendingTimes.length > 0 ? Math.min(...pendingTimes) : Infinity;
   const picked = entries
-    .filter((e) => e.createdAt > since)
+    .filter((e) => e.createdAt > since && e.createdAt < limit)
     .map((e) => ({ at: e.createdAt, text: e.kind === 'event' ? e.text : e.observation }))
     .filter((e): e is { at: number; text: string } => !!e.text)
     .sort((a, b) => a.at - b.at);
