@@ -61,8 +61,8 @@ async function syncOnce(): Promise<void> {
   cache = loadFaceEmbeddings(EMBEDDING_MODEL_VERSION);
   const perPerson: Record<string, number> = {};
   cache.forEach((f) => (perPerson[f.personId ?? '?'] = (perPerson[f.personId ?? '?'] ?? 0) + 1));
-  console.log(
-    `[FaceDiag] gallery synced: ${photos.length} avatar photos, ${todo.length} computed, ${plan.toDelete.length} removed, ${noFace.size} without face, faces per person ${JSON.stringify(perPerson)}`
+  debugLog('FaceDiag',
+    `gallery synced: ${photos.length} avatar photos, ${todo.length} computed, ${plan.toDelete.length} removed, ${noFace.size} without face, faces per person ${JSON.stringify(perPerson)}`
   );
 }
 

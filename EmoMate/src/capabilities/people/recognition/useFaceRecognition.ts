@@ -120,14 +120,14 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     if (previous) return previous.then(() => recognize(uri, position));
     const run = (async (): Promise<string[] | null> => {
       const now = Date.now();
-      console.log(`[FaceDiag] recognize start (${position}), gallery ${getGallery().length} faces`);
+      debugLog('FaceDiag',`recognize start (${position}), gallery ${getGallery().length} faces`);
       // Someone appearing counts as activity: a long-idle session starts over
       useObservationStore.getState().touch(now);
       const sessionId = currentSessionState().sessionId;
       const faces = await embedFacesInPhoto(uri);
       const verdicts = assignFaces(faces, getGallery(), position);
-      console.log(
-        `[FaceDiag] recognize done in ${Date.now() - now}ms: ${faces.length} faces, ${faces.filter((f) => f.clear).length} clear`,
+      debugLog('FaceDiag',
+        `recognize done in ${Date.now() - now}ms: ${faces.length} faces, ${faces.filter((f) => f.clear).length} clear`,
         JSON.stringify(
           verdicts.map((v) => ({
             i: v.index,
@@ -183,7 +183,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
         format: ImageManipulator.SaveFormat.JPEG,
       });
       uprightUri = upright.uri;
-      console.log(`[FaceDiag] front photo ${upright.width}x${upright.height}`);
+      debugLog('FaceDiag',`front photo ${upright.width}x${upright.height}`);
       const labels = await recognize(uprightUri, 'front');
       if (labels && paramsRef.current.getPosition() === 'front') {
         presenceRef.current = recordFrontRecognition(labels, faceCount);
@@ -233,7 +233,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     async (uri: string, position: Position, waitMs: number) => {
       const started = Date.now();
       const labels = await withTimeout(recognize(uri, position), waitMs);
-      console.log(`[FaceDiag] photo: ${labels === null ? `not ready after ${waitMs}ms` : `other faces ${JSON.stringify(labels)}`} (${Date.now() - started}ms)`);
+      debugLog('FaceDiag',`photo: ${labels === null ? `not ready after ${waitMs}ms` : `other faces ${JSON.stringify(labels)}`} (${Date.now() - started}ms)`);
       return labels;
     },
     [recognize]
@@ -243,15 +243,15 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
 
   const contextBlock = useCallback((present: string[] = []) => {
     const current = currentSessionState();
-    console.log(`[FaceDiag] contextBlock: session ${current.sessionId}, mentioned ${JSON.stringify(current.mentioned)}, present ${JSON.stringify(present)}`);
+    debugLog('FaceDiag',`contextBlock: session ${current.sessionId}, mentioned ${JSON.stringify(current.mentioned)}, present ${JSON.stringify(present)}`);
     const faces = facesInView(current, Date.now(), present);
     offeredRef.current = {
       labels: faces.map((f) => f.label),
       strangers: faces.filter((f) => f.kind === 'stranger').map((f) => f.label),
     };
-    console.log(`[FaceDiag] prompt block: ${faces.map((f) => `${f.label}:${f.kind}${f.mentioned ? '(mentioned)' : ''}${f.presentNow ? '(present)' : ''}`).join(', ') || 'none'}`);
+    debugLog('FaceDiag',`prompt block: ${faces.map((f) => `${f.label}:${f.kind}${f.mentioned ? '(mentioned)' : ''}${f.presentNow ? '(present)' : ''}`).join(', ') || 'none'}`);
     const block = formatRecognitionBlock(faces, describePerson);
-    if (block) console.log(`[FaceDiag] block text:\n${block}`);
+    if (block) debugLog('FaceDiag',`block text:\n${block}`);
     return block;
   }, []);
 
@@ -260,8 +260,8 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       const offered = offeredRef.current;
       offeredRef.current = { labels: [], strangers: [] };
       let state = updateSessionState((s) => markSeen(s, args.seenLabels));
-      console.log(
-        `[FaceDiag] afterReply: session ${state.sessionId}, seen ${JSON.stringify(args.seenLabels)}, faces ${state.faces.map((f) => f.label).join(',')}, mentioned ${JSON.stringify(state.mentioned)}`
+      debugLog('FaceDiag',
+        `afterReply: session ${state.sessionId}, seen ${JSON.stringify(args.seenLabels)}, faces ${state.faces.map((f) => f.label).join(',')}, mentioned ${JSON.stringify(state.mentioned)}`
       );
       const assignments = resolveFaceTags(args.profileEntries, args.createdIds, offered.labels, offered.strangers);
       const overriddenPersonIds: string[] = [];
@@ -291,7 +291,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   // Model and gallery ready at start; the gallery follows avatar changes
   useEffect(() => {
     void warmUpEmbedder()
-      .then(() => console.log('[FaceDiag] model loaded'))
+      .then(() => debugLog('FaceDiag', 'model loaded'))
       .catch((error) => console.warn('[FaceRecognition] Model failed to load', error));
     void syncGallery();
     let timer: ReturnType<typeof setTimeout> | null = null;

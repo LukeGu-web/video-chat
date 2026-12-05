@@ -40,6 +40,7 @@ import {
 } from '../capabilities/people';
 import { loadKV, saveKV } from '../capabilities/people/peopleKV';
 import { usePeopleStore } from '../store/peopleStore';
+import { debugLog } from '../utils/debug';
 import {
   photoNeedsVision,
   RECOGNIZE_WAIT_MS,
@@ -139,7 +140,7 @@ export const useAIConversationFlow = (
         const sendImage =
           !!moment &&
           (!momentEntry || photoNeedsVision({ trigger: momentEntry.trigger, text: inputText, otherFaces: photoLabels?.length ?? null }));
-        if (moment) console.log(`[FaceDiag] photo route: ${sendImage ? 'sent to Claude' : 'kept on the phone'}`);
+        if (moment) debugLog('FaceDiag',`photo route: ${sendImage ? 'sent to Claude' : 'kept on the phone'}`);
 
         const photoReadyAt = Date.now();
         if (sendImage) {
@@ -234,8 +235,8 @@ export const useAIConversationFlow = (
         }
 
         if (!result) return;
-        console.log(
-          `[FaceDiag] reply: ${result.replyText.slice(0, 120)} | seen=${JSON.stringify(result.seenLabels)} profile=${JSON.stringify(result.profileEntries)}`
+        debugLog('FaceDiag',
+          `reply: ${result.replyText.slice(0, 120)} | seen=${JSON.stringify(result.seenLabels)} profile=${JSON.stringify(result.profileEntries)}`
         );
         saveKV(FOLLOW_UP_KEY, recordTurn(followUpState, result.askedKeys, Date.now()));
         let applied: { photos: { personId: string; momentId: string }[]; createdIds: Record<string, string> } = {
