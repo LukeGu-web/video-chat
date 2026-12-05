@@ -4,6 +4,7 @@
 import type { ChatMessage } from '../../store/chatStore';
 import type { Episode, Fact, UserPreferences } from '../../types/memory';
 import type { MemoryOp } from './applyMemoryOps';
+import { formatTime, type ObservationEntry } from '../vision/moments/observationLog';
 import { displayName, FIELD_LABELS, fieldText, fieldsFor } from './fields';
 import { MAX_PROMPT_NOTES } from './peopleConfig';
 import type { FieldKey, Person, PersonNote } from './types';
@@ -34,6 +35,25 @@ export function nextBatch(messages: ChatMessage[], cursor: AnalyzedCursor, max: 
   return selectUnanalyzed(messages, cursor).slice(0, max);
 }
 
+/**
+ * Observation lines ("HH:MM text") newer than `since`, oldest first, plus the newest
+ * createdAt included (`since` when there are none). Photos without a description are skipped.
+ */
+export function pendingObservationLines(
+  entries: ObservationEntry[],
+  since: number
+): { lines: string[]; newest: number } {
+  const picked = entries
+    .filter((e) => e.createdAt > since)
+    .map((e) => ({ at: e.createdAt, text: e.kind === 'event' ? e.text : e.observation }))
+    .filter((e): e is { at: number; text: string } => !!e.text)
+    .sort((a, b) => a.at - b.at);
+  return {
+    lines: picked.map((e) => `${formatTime(e.at)} ${e.text}`),
+    newest: picked.length > 0 ? picked[picked.length - 1].at : since,
+  };
+}
+
 function describePerson(p: Person, notes: PersonNote[]): string {
   const title = p.isMe ? `id=me 主要使用者` : `id=${p.id} ${displayName(p)}`;
   const aliases = p.aliases.length > 0 ? `(别名:${p.aliases.join('、')})` : '';
@@ -57,7 +77,8 @@ export function buildPeopleExtractionPrompt(
   messages: ChatMessage[],
   people: Person[],
   notes: PersonNote[],
-  now: number
+  now: number,
+  observations: string[] = []
 ): string {
   const conversation = messages
     .filter((m) => m.role !== 'system')
@@ -68,6 +89,14 @@ export function buildPeopleExtractionPrompt(
     })
     .join('\n');
   const known = people.map((p) => describePerson(p, notes)).join('\n');
+  const seen =
+    observations.length > 0
+      ? `
+
+## 这段时间兰兰在镜头里看到的
+${observations.join('\n')}
+这些是手机自动记下的画面变化。一次性的、琐碎的不要记;只有能说明用户生活的(比如家里的宠物、常来的人、常做的事)才写进笔记或事实。`
+      : '';
 
   return `下面是用户和陪伴角色兰兰(LanLan)的一段对话,以及目前记录的人物资料。请找出对话里关于用户本人和用户身边的人的新信息。
 
@@ -75,7 +104,7 @@ export function buildPeopleExtractionPrompt(
 ${known || '(还没有)'}
 
 ## 对话
-${conversation}
+${conversation}${seen}
 
 ## 返回格式(只返回 JSON,不要解释,不要 markdown)
 {

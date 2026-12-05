@@ -17,6 +17,7 @@ const STORAGE_KEYS = {
   ANALYZED_CURSOR: 'analyzed_cursor',
   LAST_EXTRACTION_TIMESTAMP: 'last_extraction_timestamp',
   PROCESSED_MESSAGE_COUNT: 'processed_message_count',
+  ANALYZED_OBSERVATIONS_AT: 'analyzed_observations_at',
 } as const;
 
 const DEFAULT_PROFILE: UserProfile = {
@@ -53,6 +54,8 @@ interface MemoryState {
   analyzedCursor: AnalyzedCursor;
   lastExtractionTimestamp: number | null;
   processedMessageCount: number;
+  /** createdAt of the newest observation memory extraction has seen; 0 = none yet */
+  analyzedObservationsAt: number;
 }
 
 interface MemoryActions {
@@ -63,6 +66,7 @@ interface MemoryActions {
   setAnalyzedCursor: (cursor: AnalyzedCursor) => void;
   setLastExtractionTimestamp: (timestamp: number) => void;
   incrementProcessedCount: (count: number) => void;
+  setAnalyzedObservationsAt: (ms: number) => void;
 }
 
 type MemoryStore = MemoryState & MemoryActions;
@@ -75,6 +79,7 @@ export const useMemoryStore = create<MemoryStore>()(
     analyzedCursor: null,
     lastExtractionTimestamp: null,
     processedMessageCount: 0,
+    analyzedObservationsAt: 0,
 
     loadFromStorage: () => {
       const profile = loadJSON(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE);
@@ -86,7 +91,10 @@ export const useMemoryStore = create<MemoryStore>()(
       const processedMessageCount =
         storage.getNumber(STORAGE_KEYS.PROCESSED_MESSAGE_COUNT) ?? 0;
 
+      const analyzedObservationsAt = storage.getNumber(STORAGE_KEYS.ANALYZED_OBSERVATIONS_AT) ?? 0;
+
       set((state) => {
+        state.analyzedObservationsAt = analyzedObservationsAt;
         state.profile = profile;
         state.preferences = preferences;
         state.pendingExtraction = pendingExtraction;
@@ -134,6 +142,13 @@ export const useMemoryStore = create<MemoryStore>()(
       set((state) => {
         state.lastExtractionTimestamp = timestamp;
         storage.set(STORAGE_KEYS.LAST_EXTRACTION_TIMESTAMP, timestamp);
+      });
+    },
+
+    setAnalyzedObservationsAt: (ms) => {
+      set((state) => {
+        state.analyzedObservationsAt = ms;
+        storage.set(STORAGE_KEYS.ANALYZED_OBSERVATIONS_AT, ms);
       });
     },
 

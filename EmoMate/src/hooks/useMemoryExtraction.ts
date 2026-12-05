@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { getClaudeApiKey, getClaudeModelFor, getThinkingOff } from '../constants/ai';
 import { useChatStore } from '../store/chatStore';
 import { useMemoryStore } from '../store/memoryStore';
+import { useObservationStore } from '../store/observationStore';
 import { usePeopleStore } from '../store/peopleStore';
 import { insertEpisode, insertFact } from '../store/memoryDatabase';
 import { debugLog, debugWarn } from '../utils/debug';
@@ -11,6 +12,7 @@ import {
   buildPeopleExtractionPrompt,
   MAX_EXTRACTION_MESSAGES,
   nextBatch,
+  pendingObservationLines,
   parseExtractionResponse,
   type PeopleExtractionResult,
 } from '../capabilities/people';
@@ -81,7 +83,14 @@ export async function extractNewMessages(): Promise<void> {
   try {
     const now = Date.now();
     const { people, notes } = usePeopleStore.getState();
-    const result = await callExtractionAPI(buildPeopleExtractionPrompt(batch, people, notes, now));
+    // Passive observations ride along with this run; no extra call for event-only sessions
+    const observed = pendingObservationLines(
+      useObservationStore.getState().entries,
+      useMemoryStore.getState().analyzedObservationsAt
+    );
+    const result = await callExtractionAPI(
+      buildPeopleExtractionPrompt(batch, people, notes, now, observed.lines)
+    );
 
     const changes = applyMemoryOps(people, notes, result.ops, now, newPersonId);
     changes.people.forEach(savePerson);
@@ -103,6 +112,7 @@ export async function extractNewMessages(): Promise<void> {
 
     const last = batch[batch.length - 1];
     setAnalyzedCursor({ messageId: last.id, timestamp: last.timestamp });
+    if (observed.lines.length > 0) useMemoryStore.getState().setAnalyzedObservationsAt(observed.newest);
     setLastExtractionTimestamp(now);
     setPendingExtraction(false);
     debugLog('useMemoryExtraction', 'Extraction saved', {

@@ -1,6 +1,7 @@
-import { buildPeopleExtractionPrompt, nextBatch, parseExtractionResponse, selectUnanalyzed } from './extraction';
+import { buildPeopleExtractionPrompt, nextBatch, pendingObservationLines, parseExtractionResponse, selectUnanalyzed } from './extraction';
 import { entry, person } from './testPeople';
 import type { ChatMessage } from '../../store/chatStore';
+import type { ObservationEntry } from '../vision/moments/observationLog';
 
 const msg = (id: string, timestamp: number, content = 'hi', extra: Partial<ChatMessage> = {}): ChatMessage => ({
   id,
@@ -111,5 +112,54 @@ describe('nextBatch', () => {
     const batch = nextBatch(many, { messageId: 'm9', timestamp: 9 }, 60);
     expect(batch[0].id).toBe('m10');
     expect(batch).toHaveLength(60);
+  });
+});
+
+describe('observations in the extraction prompt', () => {
+  const build = (obs?: string[]) => buildPeopleExtractionPrompt([msg('a', 1, 'hi')], [], [], 100, obs);
+
+  it('prompt includes observation section when given', () => {
+    const prompt = build(['10:05 一只猫进入画面']);
+    expect(prompt).toContain('## 这段时间兰兰在镜头里看到的\n10:05 一只猫进入画面\n');
+    expect(prompt).toContain('一次性的、琐碎的不要记');
+    expect(prompt.indexOf('## 对话')).toBeLessThan(prompt.indexOf('## 这段时间兰兰在镜头里看到的'));
+  });
+
+  it('no section without observations', () => {
+    expect(build()).not.toContain('镜头里看到的');
+    expect(build([])).not.toContain('镜头里看到的');
+  });
+});
+
+describe('pendingObservationLines', () => {
+  const at = (h: number, m: number) => new Date(2026, 11, 5, h, m).getTime();
+  const e = (id: string, createdAt: number, extra: Partial<ObservationEntry>): ObservationEntry => ({
+    id,
+    sessionId: 's',
+    label: id,
+    photoUri: '',
+    createdAt,
+    observation: null,
+    observedBy: null,
+    mentioned: false,
+    ...extra,
+  });
+
+  it('pendingObservationLines skips entries at or before since', () => {
+    const entries = [
+      e('e1', at(10, 0), { kind: 'event', text: '旧' }),
+      e('e2', at(10, 5), { kind: 'event', text: '猫来了' }),
+      e('e3', at(10, 9), { observation: '桌上有杯咖啡' }),
+      e('e4', at(10, 7), { observation: null }),
+    ];
+    const out = pendingObservationLines(entries, at(10, 0));
+    expect(out.lines).toEqual(['10:05 猫来了', '10:09 桌上有杯咖啡']);
+    expect(out.newest).toBe(at(10, 9));
+  });
+
+  it('deleted events are not sent to extraction', () => {
+    const entries = [e('e2', at(10, 5), { kind: 'event', text: '猫来了' })];
+    expect(pendingObservationLines(entries, 0).lines).toHaveLength(1);
+    expect(pendingObservationLines([], 0)).toEqual({ lines: [], newest: 0 });
   });
 });

@@ -75,7 +75,7 @@ export function nextLabel(entries: ObservationEntry[], sessionId: string): strin
   return `e${max + 1}`;
 }
 
-function formatTime(ms: number): string {
+export function formatTime(ms: number): string {
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
