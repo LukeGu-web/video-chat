@@ -10,6 +10,12 @@ export const IMAGE_RULES = `# 你现在看到的画面
 // Without this the model may describe an old observation as if it were the current view
 const NO_IMAGE_NOTE = `这一回合没有新的照片。不要把上面看到过的东西当成现在的画面;如果用户让你看现在的东西,就说你这次没看清,请对方再给你看一下。`;
 
+// The photo of people stayed on the phone: recognition (as text) is what she knows about it
+const PHOTO_ON_PHONE_NOTE = `用户这句话拍了一张照片,照片里的人已经在手机上认出来了(见"镜头里现在的人")。照片本身没有发给你:不要描述画面,也不要说没看清或看不到,直接按认人结果回应。`;
+
+// Recognized people are in view but no photo was taken: asking who they are needs no picture
+const PEOPLE_IN_VIEW_NOTE = `镜头里的人已经在手机上认出来了(见"镜头里现在的人"),认人不需要看照片:问到他们时不要说没看清或看不到,直接按认人结果回应。这一回合没有新的照片,不要把上面看到过的东西当成现在的画面;如果用户让你看别的东西,就说你这次没看清,请对方再给你看一下。`;
+
 // When the look tool is offered, the model should look instead of saying it did not see
 const NO_IMAGE_NOTE_WITH_LOOK = `这一回合没有新的照片。不要把上面看到过的东西当成现在的画面;如果需要看现在的画面,就调用 look_at_camera 看一眼。`;
 
@@ -24,6 +30,10 @@ ${observationsText}
 
 export function buildVisionContext(args: {
   hasImage: boolean;
+  /** A photo of people was taken this turn but kept on the phone (told by recognition) */
+  photoKeptOnPhone?: boolean;
+  /** Recognized people are in view right now (on the phone, without a photo for Claude) */
+  peopleInView?: boolean;
   observationsText: string;
   /** look_at_camera may be called this turn (tool_choice auto) */
   lookOffered?: boolean;
@@ -31,8 +41,12 @@ export function buildVisionContext(args: {
   const parts: string[] = [];
   if (args.observationsText) {
     parts.push(observationRules(args.observationsText));
-    if (!args.hasImage) parts.push(args.lookOffered ? NO_IMAGE_NOTE_WITH_LOOK : NO_IMAGE_NOTE);
+    if (!args.hasImage && !args.photoKeptOnPhone && !args.peopleInView) {
+      parts.push(args.lookOffered ? NO_IMAGE_NOTE_WITH_LOOK : NO_IMAGE_NOTE);
+    }
   }
+  if (args.photoKeptOnPhone) parts.push(PHOTO_ON_PHONE_NOTE);
+  else if (args.peopleInView && !args.hasImage) parts.push(PEOPLE_IN_VIEW_NOTE);
   if (args.hasImage) parts.push(IMAGE_RULES);
   if (args.lookOffered) parts.push(LOOK_RULES);
   return parts.length > 0 ? parts.join('\n\n') : undefined;

@@ -151,4 +151,18 @@ describe('applyMemoryOps', () => {
     expect(out.people[0].fields.city?.value).toBe('悉尼');
     expect(out.people[0].fields.occupation?.value).toBe('设计师');
   });
+
+  it('reports which person each temp id became', () => {
+    const out = applyMemoryOps(
+      [person('me'), person('p1', { name: entry('小雨') })],
+      [],
+      [
+        { op: 'add_person', tempId: 'new', name: '老王', relation: '同事' },
+        { op: 'add_person', tempId: 'new2', name: '小雨' },
+      ],
+      NOW,
+      newId
+    );
+    expect(out.createdIds).toEqual({ new: 'new1', new2: 'p1' });
+  });
 });

@@ -18,6 +18,8 @@ export interface AppliedChanges {
   /** New notes, source 'ai' */
   notes: Omit<PersonNote, 'id'>[];
   photos: { personId: string; momentId: string }[];
+  /** Temp id of each add_person -> the person it became (new or merged into) */
+  createdIds: Record<string, string>;
 }
 
 const norm = (s: string) => s.trim();
@@ -49,7 +51,7 @@ export function applyMemoryOps(
   const byId = new Map(people.map((p) => [p.id, p]));
   const changed = new Set<string>();
   const ids = new Map<string, string>(); // temp id -> real id
-  const out: AppliedChanges = { people: [], notes: [], photos: [] };
+  const out: AppliedChanges = { people: [], notes: [], photos: [], createdIds: {} };
 
   const resolve = (id: string): Person | undefined => byId.get(ids.get(id) ?? id);
   const touch = (p: Person, next: Person) => {
@@ -125,5 +127,6 @@ export function applyMemoryOps(
   }
 
   out.people = [...changed].map((id) => byId.get(id)!);
+  out.createdIds = Object.fromEntries(ids);
   return out;
 }

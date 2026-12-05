@@ -104,6 +104,8 @@ export interface SendMessageResult {
   askedKeys: string[];
   /** Profile field updates from the user's sentence (from the hidden <profile> tag) */
   profileEntries: string[];
+  /** Face labels of people in view the reply talked about (from the hidden <seen> tag) */
+  seenLabels: string[];
 }
 
 export interface UseChatAIReturn {
@@ -119,6 +121,8 @@ export interface UseChatAIReturn {
   currentSegment: string; // 当前正在播放的语音片段
   enableProactiveMode: (enabled: boolean) => void; // 启用/禁用主动对话
   isProactiveModeEnabled: boolean; // 主动对话模式状态
+  /** Says a fixed line on her own (no Claude call): added to history and spoken */
+  sayProactively: (content: string) => Promise<void>;
   getCacheStats: () => string; // Phase 2: 获取缓存统计报告
   // Phase 3: User feedback system
   shouldShowFeedback: boolean; // 是否应该显示反馈提示
@@ -637,6 +641,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           lookedMomentId,
           askedKeys: hidden.askedKeys,
           profileEntries: hidden.profileEntries,
+          seenLabels: hidden.seenLabels,
         };
       } catch (err) {
         console.error('[ChatAI] Phase 2 error:', err);
@@ -747,8 +752,11 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       setTimeout(() => {
         proactiveConversation.startTimer();
       }, 2000); // 语音结束后2秒开始检测
-    } else if (isStreamSpeaking || isLoading) {
+    } else if (isLoading) {
       proactiveConversation.stopTimer();
+    } else if (isStreamSpeaking) {
+      // Her own speech, which may be a proactive line: stopping would cut that line off
+      proactiveConversation.pauseTimer();
     }
   }, [
     isStreamSpeaking,
@@ -816,6 +824,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     currentSegment: currentStreamSegment,
     enableProactiveMode,
     isProactiveModeEnabled,
+    sayProactively: proactiveConversation.speak,
     getCacheStats, // Phase 2: Cache statistics
     // Phase 3: User feedback
     shouldShowFeedback,

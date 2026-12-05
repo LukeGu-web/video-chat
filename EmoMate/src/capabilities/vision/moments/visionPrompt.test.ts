@@ -44,4 +44,34 @@ describe('buildVisionContext', () => {
     expect(text).toContain('这一回合没有新的照片');
     expect(text).not.toContain('就说你这次没看清');
   });
+
+  it('tells her a photo of people was recognized on the phone, not that she saw nothing', () => {
+    const text = buildVisionContext({
+      hasImage: false,
+      photoKeptOnPhone: true,
+      observationsText: '[o1] 14:02 一个蓝色马克杯(还没提过)',
+    })!;
+    expect(text).toContain('用户这句话拍了一张照片,照片里的人已经在手机上认出来了');
+    expect(text).toContain('不要说没看清或看不到');
+    expect(text).not.toContain('这一回合没有新的照片');
+    expect(text).not.toContain('就说你这次没看清');
+  });
+
+  it('adds the recognized-photo note even without observations', () => {
+    expect(buildVisionContext({ hasImage: false, photoKeptOnPhone: true, observationsText: '' })).toContain(
+      '照片里的人已经在手机上认出来了'
+    );
+  });
+
+  it('does not tell her to say she did not see when recognized people are in view', () => {
+    const text = buildVisionContext({
+      hasImage: false,
+      peopleInView: true,
+      observationsText: '[o1] 14:02 一个蓝色马克杯(还没提过)',
+    })!;
+    expect(text).toContain('镜头里的人已经在手机上认出来了');
+    expect(text).toContain('问到他们时不要说没看清或看不到');
+    // The general note would also cover "who is next to me" and make her say she did not see
+    expect(text).not.toContain('如果用户让你看现在的东西');
+  });
 });

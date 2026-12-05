@@ -32,6 +32,8 @@ export interface UseVisualMomentsParams {
   getNamesNeedingPhoto?: () => string[];
   /** Saves a temporary photo as an avatar of the main user; resolves true when kept */
   saveSelfAvatar?: (tempUri: string) => Promise<boolean>;
+  /** Checked on the phone before an unused photo is observed by Claude; false skips it */
+  shouldObserve?: (photo: { photoUri: string; trigger: MomentTrigger }) => Promise<boolean>;
 }
 
 export interface AttachedMoment {
@@ -91,6 +93,11 @@ export function useVisualMoments(params: UseVisualMomentsParams): UseVisualMomen
     const apiKey = paramsRef.current.apiKey;
     const entry = store.entries.find((e) => e.id === momentId);
     if (!apiKey || !entry || backgroundCountRef.current.count >= MAX_BACKGROUND_OBSERVATIONS) return;
+    const shouldObserve = paramsRef.current.shouldObserve;
+    if (shouldObserve && !(await shouldObserve({ photoUri: entry.photoUri, trigger: entry.trigger }))) {
+      debugLog('VisualMoments', `No background observation for ${momentId}: handled on the phone`);
+      return;
+    }
     backgroundCountRef.current.count += 1;
     try {
       const base64 = await readPhotoBase64(entry.photoUri);

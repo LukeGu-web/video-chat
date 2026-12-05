@@ -89,6 +89,8 @@ export interface EmotionDetectorProps {
   onCameraPositionChange?: (position: 'front' | 'back') => void;
   /** Called when a face appears in or disappears from the picture */
   onFacePresenceChange?: (present: boolean) => void;
+  /** Called with the number of faces in the picture whenever it changes */
+  onFaceCountChange?: (count: number) => void;
 }
 
 export interface EmotionState {
