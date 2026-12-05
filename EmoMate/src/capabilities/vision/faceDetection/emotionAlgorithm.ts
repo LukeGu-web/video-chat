@@ -158,6 +158,6 @@ export const detectEmotionFromFace = (
   // Default to neutral for unclear expressions
   return {
     emotion: 'neutral',
-    confidence: 0.5,
+    confidence: 1,
   };
 };

@@ -1,0 +1,20 @@
+export const FACE_INTERVAL_MS = 200;
+export const OBJECT_INTERVAL_MS = 1000;
+export const FRAME_TARGET = { width: 640, height: 480 };
+
+export const TRACK_STABLE_MS = 1000;
+export const TRACK_LOST_MS = 1500;
+export const PERSON_LEFT_CONFIRM_MS = 10_000;
+export const MAX_RECOGNIZE_ATTEMPTS = 2;
+export const MATCH_MAX_DISTANCE = 0.25;
+
+export const EMOTION_SAMPLE_MS = 2500;
+export const EMOTION_STABILITY_COUNT = 3;
+export const EMOTION_MIN_CONFIDENCE = 0.6;
+
+export const OBJECT_MIN_SCORE = 0.5;
+export const OBJECT_APPEAR_WINDOW_MS = 3000;
+export const OBJECT_GONE_MS = 10_000;
+
+export const MAX_EVENTS_PER_SESSION = 60;
+export const DEBUG_OVERLAY_INTERVAL_MS = 200;

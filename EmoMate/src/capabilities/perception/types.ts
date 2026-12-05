@@ -1,0 +1,55 @@
+import type { EmotionType } from '../../types/emotion';
+
+export type CameraPosition = 'front' | 'back';
+
+/** Normalized box, 0-1, upright, as shown on screen (front camera mirrored) */
+export interface NormBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface FaceSample {
+  trackingId: number;
+  box: NormBox;
+  smilingProbability: number;
+  avgEyeOpen: number;
+  mouthAspectRatio: number;
+  yaw: number;
+  pitch: number;
+}
+
+/** label = COCO English name */
+export interface ObjectDetection {
+  label: string;
+  score: number;
+  box: NormBox;
+}
+
+/** objects null = detector did not run on this frame */
+export interface FrameSnapshot {
+  at: number;
+  position: CameraPosition;
+  faces: FaceSample[];
+  objects: ObjectDetection[] | null;
+}
+
+export type PerceptionEventType =
+  | 'person-appeared'
+  | 'person-left'
+  | 'emotion-changed'
+  | 'object-appeared'
+  | 'object-gone'
+  | 'camera-flipped';
+
+export interface PerceptionEventDraft {
+  type: PerceptionEventType;
+  at: number;
+  /** 'me' | face label like 'f2' | 'obj:cup' | 'camera' */
+  subjectKey: string;
+  faceLabel?: string;
+  emotion?: EmotionType;
+  objectLabel?: string;
+  position?: CameraPosition;
+}
