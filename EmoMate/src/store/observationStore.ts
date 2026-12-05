@@ -118,7 +118,6 @@ export const useObservationStore = create<ObservationStore>()((set, get) => {
         id: `ev${input.at}-${++eventCounter}`,
         sessionId: session.sessionId,
         label: nextLabel(get().entries, session.sessionId),
-        trigger: 'flip',
         photoUri: '',
         createdAt: input.at,
         observation: null,

@@ -14,7 +14,8 @@ export interface ObservationEntry {
   sessionId: string;
   /** "e1", "e2"... per session (photos and events share the counter); used in prompts and <mentioned> tags */
   label: string;
-  trigger: MomentTrigger;
+  /** Photos only; events have no trigger */
+  trigger?: MomentTrigger;
   photoUri: string;
   createdAt: number;
   observation: string | null;
@@ -64,8 +65,14 @@ export function touchSession(session: SessionState, now: number): SessionState {
 }
 
 export function nextLabel(entries: ObservationEntry[], sessionId: string): string {
-  const count = entries.filter((e) => e.sessionId === sessionId).length;
-  return `e${count + 1}`;
+  // Max suffix + 1, so a label freed by deletion is never reused within the session
+  let max = 0;
+  for (const e of entries) {
+    if (e.sessionId !== sessionId) continue;
+    const m = /^e(\d+)$/.exec(e.label);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `e${max + 1}`;
 }
 
 function formatTime(ms: number): string {

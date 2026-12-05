@@ -92,7 +92,7 @@ export function useVisualMoments(params: UseVisualMomentsParams): UseVisualMomen
     }
     const apiKey = paramsRef.current.apiKey;
     const entry = store.entries.find((e) => e.id === momentId);
-    if (!apiKey || !entry || backgroundCountRef.current.count >= MAX_BACKGROUND_OBSERVATIONS) return;
+    if (!apiKey || !entry || !entry.trigger || backgroundCountRef.current.count >= MAX_BACKGROUND_OBSERVATIONS) return;
     const shouldObserve = paramsRef.current.shouldObserve;
     if (shouldObserve && !(await shouldObserve({ photoUri: entry.photoUri, trigger: entry.trigger }))) {
       debugLog('VisualMoments', `No background observation for ${momentId}: handled on the phone`);

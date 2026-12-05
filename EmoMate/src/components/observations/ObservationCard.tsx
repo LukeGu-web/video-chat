@@ -53,7 +53,7 @@ const ObservationCard: React.FC<Props> = ({ entry, onDelete }) => {
       <View className='flex-1 ml-3'>
         <View className='flex-row items-center justify-between'>
           <Text className='text-xs text-gray-500'>
-            {formatTime(entry.createdAt)} · {TRIGGER_LABELS[entry.trigger]}
+            {formatTime(entry.createdAt)} · {entry.trigger ? TRIGGER_LABELS[entry.trigger] : '感知'}
           </Text>
           <TouchableOpacity onPress={() => onDelete(entry)} hitSlop={8}>
             <Text className='text-xs text-red-500'>删除</Text>

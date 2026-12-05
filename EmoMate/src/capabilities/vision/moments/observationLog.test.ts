@@ -49,6 +49,15 @@ describe('nextLabel', () => {
   });
 });
 
+describe('nextLabel after deletion', () => {
+  it('never reuses a live label', () => {
+    const all = [entry({ id: 'a', label: 'e1' }), entry({ id: 'b', label: 'e2' }), entry({ id: 'c', label: 'e3' })];
+    expect(nextLabel(all.filter((e) => e.id !== 'a'), 's1')).toBe('e4');
+    expect(nextLabel(all.filter((e) => e.id !== 'b'), 's1')).toBe('e4');
+    expect(nextLabel([entry({ label: 'o7' })], 's1')).toBe('e1');
+  });
+});
+
 describe('formatObservationsForPrompt', () => {
   it('lists observations of the current session with their mention state', () => {
     const text = formatObservationsForPrompt(

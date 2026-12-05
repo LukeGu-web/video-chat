@@ -139,7 +139,7 @@ export const useAIConversationFlow = (
         // A photo of people is told by the recognition text; only things need Claude to see it
         const sendImage =
           !!moment &&
-          (!momentEntry || photoNeedsVision({ trigger: momentEntry.trigger, text: inputText, otherFaces: photoLabels?.length ?? null }));
+          (!momentEntry || !momentEntry.trigger || photoNeedsVision({ trigger: momentEntry.trigger, text: inputText, otherFaces: photoLabels?.length ?? null }));
         if (moment) debugLog('FaceDiag',`photo route: ${sendImage ? 'sent to Claude' : 'kept on the phone'}`);
 
         const photoReadyAt = Date.now();
