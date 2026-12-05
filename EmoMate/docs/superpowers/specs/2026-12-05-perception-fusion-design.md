@@ -155,3 +155,27 @@
 - 代码放在 `src/capabilities/perception/`(新 domain,带 `index.ts`),现有 `vision/faceDetection` 和 `people/recognition` 的触发部分并入或删除。
 - 纯逻辑(跟踪绑定、事件去抖、提示格式化)写成纯函数并配单元测试,沿用现有风格。
 - 文档更新:`docs/EMOTION_VISION.md`、`docs/MEMORY_SYSTEM.md`、两份 CLAUDE.md 里的视觉段落。
+
+## 试验结果(2026-12-05,iPhone 真机,分支 `spike/perception-frames`)
+
+**关卡通过**:MLKit 人脸跟踪和 tflite 物体检测在同一个 `useFrameOutput` 里稳定运行,没有报错;边跑边拍照正常(70–260 ms)。
+
+| | 前置刚开始 | 前置约 40 秒后 | 后置 |
+|---|---|---|---|
+| 人脸检测 | 约 7 ms | 15–17 ms | 约 1.6 ms(无脸) |
+| 物体检测(转换 + 推理) | 约 45 ms(转换 26) | 80–110 ms(转换 50–66) | 约 60 ms |
+| 帧率 / 每秒掉帧 | 58 / 1–2 | 49–55 / 4–10 | 58 / 2 |
+
+- 前置跑一段时间后耗时翻倍,像是升温降频;按退路降低物体检测频率。
+- 帧实际是 1024×768(`targetResolution` 640×480 没生效),`rgb-bgra-8-bit`,`isMirrored` 为 false;方向前置 `right`、后置 `left`。
+- 物体:笔记本电脑 0.74、杯子 0.46、手机 0.46、键盘;person 0.5–0.88;低分误检(knife 0.31、book 0.35)会被 0.5 门槛过滤。
+- 跟踪编号:转头时前置约 1 分钟变 4 次,任务 3 的"同一个人换编号不记离开/出现"是必要的。
+- 照片:必须先转正(重新编码)再做静态人脸检测,否则一张脸都检测不到;正式认人流程本来就有这一步。
+
+**定下的值和做法**
+
+- `FACE_INTERVAL_MS = 200`,MLKit `performanceMode: 'fast'`。
+- `OBJECT_INTERVAL_MS = 2000`,`OBJECT_APPEAR_WINDOW_MS = 4000`(窗口里约 3 次检测,需要 2 次以上命中)。
+- 模型:EfficientDet-Lite0(Apache-2.0),输入 uint8 [1,320,320,3] RGB,输出 boxes [1,25,4]、classes [1,25]、scores [1,25]、count [1]。`vision-camera-resize-plugin` 只支持 VisionCamera 4,输入用 `frame.getPixelBuffer()` 在 worklet 里手动转正、缩放、BGRA→RGB。
+- **人脸坐标**:MLKit 在帧上给的框是没转正的原始缓冲区坐标(1024×768)。设 `u = 框中心x / 帧宽`、`v = 框中心y / 帧高`,前置换算到转正照片坐标是 `x = 1 − v, y = u`(3 次实测里 2 次误差约 0.01–0.05,第 3 次脸一半出了画面)。后置(方向 `left`)这次没拿到同时有帧和照片人脸的样本,公式按对称推为 `x = v, y = 1 − u`,在任务 7 的真机检查里用 debug 叠加层确认。
+- 统一坐标约定:跟踪框和认人照片的脸中心都用"转正照片坐标"(和照片文件一致,不额外镜像);debug 叠加层在显示前置时再按预览是否镜像做翻转。
