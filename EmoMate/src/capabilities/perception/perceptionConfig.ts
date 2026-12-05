@@ -1,5 +1,5 @@
 export const FACE_INTERVAL_MS = 200;
-export const OBJECT_INTERVAL_MS = 1000;
+export const OBJECT_INTERVAL_MS = 2000;
 export const FRAME_TARGET = { width: 640, height: 480 };
 
 export const TRACK_STABLE_MS = 1000;
@@ -13,7 +13,7 @@ export const EMOTION_STABILITY_COUNT = 3;
 export const EMOTION_MIN_CONFIDENCE = 0.6;
 
 export const OBJECT_MIN_SCORE = 0.5;
-export const OBJECT_APPEAR_WINDOW_MS = 3000;
+export const OBJECT_APPEAR_WINDOW_MS = 4000;
 export const OBJECT_GONE_MS = 10_000;
 
 export const MAX_EVENTS_PER_SESSION = 60;

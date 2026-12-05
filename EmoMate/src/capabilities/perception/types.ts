@@ -2,7 +2,7 @@ import type { EmotionType } from '../../types/emotion';
 
 export type CameraPosition = 'front' | 'back';
 
-/** Normalized box, 0-1, upright, as shown on screen (front camera mirrored) */
+/** Normalized box, 0-1, upright photo coordinates (same as the photo file, no extra mirroring) */
 export interface NormBox {
   x: number;
   y: number;

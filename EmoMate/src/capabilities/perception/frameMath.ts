@@ -1,0 +1,155 @@
+/**
+ * Pure frame helpers for the perception frame output. All of them are worklets so they run
+ * on the camera frame thread; they are plain functions in Jest. Ported from the device-tested
+ * spike (branch spike/perception-frames), keeping only the rotation mode confirmed on device.
+ *
+ * Frame -> model input (VisionCamera 5): the frame output streams `pixelFormat: 'rgb'` frames
+ * (32-bit BGRA on iOS, 1024x768 in practice). The buffer is not physically rotated, so
+ * `frame.orientation` tells how the pixels are turned. `frameToModelInput` samples that buffer
+ * (nearest neighbour) into the upright, stretched `size x size x 3` RGB uint8 tensor the
+ * detector expects. vision-camera-resize-plugin only supports VisionCamera 4 and is not used.
+ *
+ * Box convention (NormBox): 0-1, upright photo coordinates, no extra mirroring.
+ */
+
+import { COCO_LABELS } from './cocoLabels';
+import type { NormBox } from './types';
+
+export type FrameOrientation = 'up' | 'right' | 'down' | 'left';
+export type ChannelOrder = 'bgra' | 'rgba';
+
+/** Size of the upright picture for a buffer of srcW x srcH turned by `orientation` */
+export function uprightSize(srcW: number, srcH: number, orientation: FrameOrientation): { width: number; height: number } {
+  'worklet';
+  const turned = orientation === 'left' || orientation === 'right';
+  return turned ? { width: srcH, height: srcW } : { width: srcW, height: srcH };
+}
+
+/**
+ * Fills `out` (size*size*3 bytes, RGB) from a 4-byte-per-pixel buffer.
+ * `orientation` 'right' means the stored pixels are the upright picture turned 90 degrees
+ * clockwise (its top row is the stored right column); 'left' is counter-clockwise.
+ */
+export function frameToModelInput(
+  pixels: Uint8Array,
+  srcW: number,
+  srcH: number,
+  bytesPerRow: number,
+  channels: ChannelOrder,
+  orientation: FrameOrientation,
+  size: number,
+  out: Uint8Array
+): void {
+  'worklet';
+  const up = uprightSize(srcW, srcH, orientation);
+  const rOff = channels === 'bgra' ? 2 : 0;
+  const bOff = channels === 'bgra' ? 0 : 2;
+  let o = 0;
+  for (let oy = 0; oy < size; oy++) {
+    const v = Math.min(up.height - 1, Math.floor(((oy + 0.5) * up.height) / size));
+    for (let ox = 0; ox < size; ox++) {
+      const u = Math.min(up.width - 1, Math.floor(((ox + 0.5) * up.width) / size));
+      let x: number;
+      let y: number;
+      if (orientation === 'up') {
+        x = u;
+        y = v;
+      } else if (orientation === 'down') {
+        x = srcW - 1 - u;
+        y = srcH - 1 - v;
+      } else if (orientation === 'right') {
+        x = srcW - 1 - v;
+        y = u;
+      } else {
+        x = v;
+        y = srcH - 1 - u;
+      }
+      const i = y * bytesPerRow + x * 4;
+      out[o] = pixels[i + rOff];
+      out[o + 1] = pixels[i + 1];
+      out[o + 2] = pixels[i + bOff];
+      o += 3;
+    }
+  }
+}
+
+function clamp01(n: number): number {
+  'worklet';
+  return n < 0 ? 0 : n > 1 ? 1 : n;
+}
+
+/**
+ * MLKit face bounds (pixels in the raw, un-rotated frame buffer) -> upright photo NormBox.
+ * With u = x / frameWidth and v = y / frameHeight of a point:
+ * - 'right' (front camera, measured on device): X = 1 - v, Y = u
+ * - 'left'  (back camera, inferred by symmetry, not yet measured): X = v, Y = 1 - u
+ * - 'down': X = 1 - u, Y = 1 - v;  'up': identity
+ * The whole box is converted, so width and height swap for left/right. Clipped to 0..1.
+ */
+export function frameBoxToUpright(
+  bounds: { x: number; y: number; width: number; height: number },
+  frameWidth: number,
+  frameHeight: number,
+  orientation: FrameOrientation
+): NormBox {
+  'worklet';
+  if (frameWidth <= 0 || frameHeight <= 0) return { x: 0, y: 0, width: 0, height: 0 };
+  const u0 = clamp01(bounds.x / frameWidth);
+  const u1 = clamp01((bounds.x + bounds.width) / frameWidth);
+  const v0 = clamp01(bounds.y / frameHeight);
+  const v1 = clamp01((bounds.y + bounds.height) / frameHeight);
+  if (orientation === 'right') return { x: 1 - v1, y: u0, width: v1 - v0, height: u1 - u0 };
+  if (orientation === 'left') return { x: v0, y: 1 - u1, width: v1 - v0, height: u1 - u0 };
+  if (orientation === 'down') return { x: 1 - u1, y: 1 - v1, width: u1 - u0, height: v1 - v0 };
+  return { x: u0, y: v0, width: u1 - u0, height: v1 - v0 };
+}
+
+/** Detector box [ymin, xmin, ymax, xmax] (already upright, 0-1) -> NormBox, clipped to 0..1 */
+export function modelBoxToNorm(box: readonly number[]): NormBox {
+  'worklet';
+  const y0 = clamp01(box[0]);
+  const x0 = clamp01(box[1]);
+  const y1 = clamp01(box[2]);
+  const x1 = clamp01(box[3]);
+  return { x: x0, y: y0, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) };
+}
+
+export interface RawDetection {
+  classId: number;
+  score: number;
+  /** Normalized [ymin, xmin, ymax, xmax] in the model input (upright picture) */
+  box: [number, number, number, number];
+}
+
+/**
+ * Reads TFLite_Detection_PostProcess outputs (boxes [1,N,4], classes [1,N], scores [1,N],
+ * count [1]) and keeps detections at or above minScore, best first.
+ */
+export function parseDetections(
+  boxes: Float32Array,
+  classes: Float32Array,
+  scores: Float32Array,
+  count: number,
+  minScore: number
+): RawDetection[] {
+  'worklet';
+  const n = Math.min(Math.floor(count), scores.length, classes.length, Math.floor(boxes.length / 4));
+  const result: RawDetection[] = [];
+  for (let i = 0; i < n; i++) {
+    if (scores[i] < minScore) continue;
+    result.push({
+      classId: Math.round(classes[i]),
+      score: scores[i],
+      box: [boxes[i * 4], boxes[i * 4 + 1], boxes[i * 4 + 2], boxes[i * 4 + 3]],
+    });
+  }
+  result.sort((a, b) => b.score - a.score);
+  return result;
+}
+
+/** COCO English name for a model class id, null for unused ('???') or unknown ids */
+export function classLabel(classId: number): string | null {
+  'worklet';
+  const label = classId >= 0 && classId < COCO_LABELS.length ? COCO_LABELS[classId] : undefined;
+  return label == null || label === '???' ? null : label;
+}

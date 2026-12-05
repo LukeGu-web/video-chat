@@ -1,0 +1,191 @@
+import {
+  classLabel,
+  frameBoxToUpright,
+  frameToModelInput,
+  modelBoxToNorm,
+  parseDetections,
+  uprightSize,
+} from './frameMath';
+
+// 3x2 BGRA buffer whose red channel holds the pixel id (row-major, ids 0..5),
+// with 4 bytes of row padding to check bytesPerRow handling.
+function makeBuffer(): { pixels: Uint8Array; bytesPerRow: number } {
+  const w = 3;
+  const h = 2;
+  const bytesPerRow = w * 4 + 4;
+  const pixels = new Uint8Array(bytesPerRow * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * bytesPerRow + x * 4;
+      pixels[i] = 200; // B
+      pixels[i + 1] = 100; // G
+      pixels[i + 2] = y * w + x; // R = id
+      pixels[i + 3] = 255;
+    }
+  }
+  return { pixels, bytesPerRow };
+}
+
+/** Red channel of each output pixel, as rows */
+function reds(out: Uint8Array, width: number, height: number): number[][] {
+  const rows: number[][] = [];
+  for (let y = 0; y < height; y++) {
+    const row: number[] = [];
+    for (let x = 0; x < width; x++) row.push(out[(y * width + x) * 3]);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function expectBox(
+  actual: { x: number; y: number; width: number; height: number },
+  expected: { x: number; y: number; width: number; height: number },
+) {
+  expect(actual.x).toBeCloseTo(expected.x);
+  expect(actual.y).toBeCloseTo(expected.y);
+  expect(actual.width).toBeCloseTo(expected.width);
+  expect(actual.height).toBeCloseTo(expected.height);
+}
+
+describe('frameToModelInput', () => {
+  it('copies an upright buffer and swaps BGRA to RGB', () => {
+    const { pixels, bytesPerRow } = makeBuffer();
+    // size 6 samples each of the 3 columns twice and each of the 2 rows three times
+    const out = new Uint8Array(6 * 6 * 3);
+    frameToModelInput(pixels, 3, 2, bytesPerRow, 'bgra', 'up', 6, out);
+    expect(out[1]).toBe(100);
+    expect(out[2]).toBe(200);
+    const r = reds(out, 6, 6);
+    expect(r[0]).toEqual([0, 0, 1, 1, 2, 2]);
+    expect(r[5]).toEqual([3, 3, 4, 4, 5, 5]);
+  });
+
+  it('turns a clockwise-stored buffer upright', () => {
+    // Upright picture is 2 wide x 3 tall; stored clockwise its top row is the right column.
+    const { pixels, bytesPerRow } = makeBuffer();
+    const out = new Uint8Array(6 * 6 * 3);
+    frameToModelInput(pixels, 3, 2, bytesPerRow, 'bgra', 'right', 6, out);
+    const r = reds(out, 6, 6);
+    expect(r[0]).toEqual([2, 2, 2, 5, 5, 5]);
+    expect(r[5]).toEqual([0, 0, 0, 3, 3, 3]);
+  });
+
+  it('turns a counter-clockwise-stored buffer upright', () => {
+    const { pixels, bytesPerRow } = makeBuffer();
+    const out = new Uint8Array(6 * 6 * 3);
+    frameToModelInput(pixels, 3, 2, bytesPerRow, 'bgra', 'left', 6, out);
+    const r = reds(out, 6, 6);
+    expect(r[0]).toEqual([3, 3, 3, 0, 0, 0]);
+    expect(r[5]).toEqual([5, 5, 5, 2, 2, 2]);
+  });
+
+  it('rotates 180 degrees for down', () => {
+    const { pixels, bytesPerRow } = makeBuffer();
+    // Size 2 on a 3x2 buffer samples columns 0 and 2
+    const sq = new Uint8Array(2 * 2 * 3);
+    frameToModelInput(pixels, 3, 2, bytesPerRow, 'bgra', 'down', 2, sq);
+    expect(reds(sq, 2, 2)).toEqual([
+      [5, 3],
+      [2, 0],
+    ]);
+  });
+
+  it('reads RGBA in order', () => {
+    const pixels = new Uint8Array([10, 20, 30, 255]);
+    const out = new Uint8Array(3);
+    frameToModelInput(pixels, 1, 1, 4, 'rgba', 'up', 1, out);
+    expect(Array.from(out)).toEqual([10, 20, 30]);
+  });
+});
+
+describe('uprightSize', () => {
+  it('swaps width and height for left/right', () => {
+    expect(uprightSize(640, 480, 'right')).toEqual({ width: 480, height: 640 });
+    expect(uprightSize(640, 480, 'left')).toEqual({ width: 480, height: 640 });
+    expect(uprightSize(640, 480, 'down')).toEqual({ width: 640, height: 480 });
+    expect(uprightSize(640, 480, 'up')).toEqual({ width: 640, height: 480 });
+  });
+});
+
+describe('frameBoxToUpright', () => {
+  // Raw MLKit bounds on a 1024x768 buffer: u spans 0.1..0.3, v spans 0.2..0.6
+  const W = 1024;
+  const H = 768;
+  const raw = { x: 0.1 * W, y: 0.2 * H, width: 0.2 * W, height: 0.4 * H };
+
+  it('up is the identity', () => {
+    expectBox(frameBoxToUpright(raw, W, H, 'up'), { x: 0.1, y: 0.2, width: 0.2, height: 0.4 });
+  });
+
+  it('front (right): x = 1 - v, y = u, width and height swap', () => {
+    // x range 1-0.6 .. 1-0.2 = 0.4..0.8, y range 0.1..0.3
+    expectBox(frameBoxToUpright(raw, W, H, 'right'), { x: 0.4, y: 0.1, width: 0.4, height: 0.2 });
+  });
+
+  it('back (left): x = v, y = 1 - u, width and height swap', () => {
+    // x range 0.2..0.6, y range 1-0.3 .. 1-0.1 = 0.7..0.9
+    expectBox(frameBoxToUpright(raw, W, H, 'left'), { x: 0.2, y: 0.7, width: 0.4, height: 0.2 });
+  });
+
+  it('down rotates 180 degrees', () => {
+    // x range 1-0.3 .. 1-0.1 = 0.7..0.9, y range 1-0.6 .. 1-0.2 = 0.4..0.8
+    expectBox(frameBoxToUpright(raw, W, H, 'down'), { x: 0.7, y: 0.4, width: 0.2, height: 0.4 });
+  });
+
+  it('maps the measured front center the same way as the spike formula', () => {
+    // Center (u, v) = (0.2, 0.4) -> upright center (1 - v, u) = (0.6, 0.2)
+    const b = frameBoxToUpright(raw, W, H, 'right');
+    expect(b.x + b.width / 2).toBeCloseTo(0.6);
+    expect(b.y + b.height / 2).toBeCloseTo(0.2);
+  });
+
+  it('clips boxes that stick out of the frame', () => {
+    const out = { x: -0.1 * W, y: 0.9 * H, width: 0.3 * W, height: 0.2 * H };
+    // u -0.1..0.2 -> 0..0.2, v 0.9..1.1 -> 0.9..1
+    expectBox(frameBoxToUpright(out, W, H, 'up'), { x: 0, y: 0.9, width: 0.2, height: 0.1 });
+  });
+
+  it('returns an empty box for an empty frame size', () => {
+    expect(frameBoxToUpright(raw, 0, 0, 'up')).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+  });
+});
+
+describe('modelBoxToNorm', () => {
+  it('turns [ymin, xmin, ymax, xmax] into x/y/width/height', () => {
+    expectBox(modelBoxToNorm([0.1, 0.2, 0.5, 0.6]), { x: 0.2, y: 0.1, width: 0.4, height: 0.4 });
+  });
+
+  it('clips to 0..1', () => {
+    expectBox(modelBoxToNorm([-0.2, 0.8, 0.5, 1.3]), { x: 0.8, y: 0, width: 0.2, height: 0.5 });
+  });
+});
+
+describe('parseDetections', () => {
+  it('keeps detections above the score, best first, and respects count', () => {
+    const boxes = new Float32Array([0, 0, 1, 1, 0.1, 0.2, 0.3, 0.4, 0, 0, 0.5, 0.5]);
+    const classes = new Float32Array([0, 16, 46]);
+    const scores = new Float32Array([0.4, 0.9, 0.8]);
+    const result = parseDetections(boxes, classes, scores, 2, 0.3);
+    expect(result.map((d) => d.classId)).toEqual([16, 0]);
+    expect(Array.from(result[0].box)).toEqual([
+      expect.closeTo(0.1),
+      expect.closeTo(0.2),
+      expect.closeTo(0.3),
+      expect.closeTo(0.4),
+    ]);
+  });
+});
+
+describe('classLabel', () => {
+  it('maps class ids to COCO names', () => {
+    expect(classLabel(0)).toBe('person');
+    expect(classLabel(46)).toBe('cup');
+    expect(classLabel(76)).toBe('cell phone');
+  });
+
+  it('returns null for unused or out-of-range ids', () => {
+    expect(classLabel(11)).toBeNull();
+    expect(classLabel(-1)).toBeNull();
+    expect(classLabel(500)).toBeNull();
+  });
+});
