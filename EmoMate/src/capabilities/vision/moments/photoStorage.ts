@@ -27,10 +27,6 @@ export async function savePhoto(
   return { uri: dest.uri, base64: result.base64 ?? (await dest.base64()) };
 }
 
-export async function readPhotoBase64(uri: string): Promise<string> {
-  return new File(uri).base64();
-}
-
 /** Deletes a stored photo; a missing file is not an error */
 export function deletePhoto(uri: string): void {
   void safeDeleteFile(uri);

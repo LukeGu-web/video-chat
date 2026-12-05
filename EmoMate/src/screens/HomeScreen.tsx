@@ -14,17 +14,13 @@ import { useMemoryTriggers } from '../hooks/useMemoryTriggers';
 import { usePeopleStore } from '../store/peopleStore';
 import { namesNeedingPhoto } from '../capabilities/people';
 import { saveSelfAvatar } from '../capabilities/people/personPhotos';
-import {
-  BACKGROUND_RECOGNIZE_WAIT_MS,
-  photoNeedsVision,
-  useFaceRecognition,
-} from '../capabilities/people/recognition';
+import { useFaceRecognition } from '../capabilities/people/recognition';
 import { useSpeechToText, useContinuousListening } from '../capabilities/listen';
 import { useTTS } from '../capabilities/speak';
 import { subscribeKeyRejected } from '../capabilities/apiKeys';
-import { useVisualMoments, type MomentTrigger } from '../capabilities/vision/moments';
-import { usePerception, type CameraPosition } from '../capabilities/perception';
-import { PERSONALITY_PROMPTS, getClaudeApiKey } from '../constants';
+import { useVisualMoments } from '../capabilities/vision/moments';
+import { usePerception } from '../capabilities/perception';
+import { PERSONALITY_PROMPTS } from '../constants';
 import {
   Header,
   VoiceControl,
@@ -108,23 +104,15 @@ const HomeScreen: React.FC = () => {
     });
   }, [showError]);
 
-  const apiKey = getClaudeApiKey();
-
-  // Visual moments: photos are taken only when the user shows something
+  // Visual moments: photos are taken only when the user asks her to look
   const captureNowRef = useRef<(() => Promise<string | null>) | null>(null);
-  // Set below once face recognition exists: a photo of people is not sent for an observation
-  const shouldObserveRef = useRef<(photo: { photoUri: string; trigger: MomentTrigger }) => Promise<boolean>>(
-    async () => true
-  );
   const visualMoments = useVisualMoments({
-    apiKey: apiKey ?? null,
     captureNowRef,
     getNamesNeedingPhoto: () => {
       const { people, photos } = usePeopleStore.getState();
       return namesNeedingPhoto(people, photos);
     },
     saveSelfAvatar,
-    shouldObserve: (photo) => shouldObserveRef.current(photo),
   });
 
   // Face recognition: who is on camera, fed into the next turn and a one-time greeting
@@ -142,18 +130,6 @@ const HomeScreen: React.FC = () => {
     onUserEmotion: setFacialEmotion,
     isActive: isFocused,
   });
-  const onCameraPositionChange = useCallback(
-    (position: CameraPosition) => {
-      perception.onCameraPositionChange(position);
-      visualMoments.onCameraPositionChange(position);
-    },
-    [perception, visualMoments.onCameraPositionChange]
-  );
-  shouldObserveRef.current = async ({ photoUri, trigger }) => {
-    const position = perception.getPosition();
-    const labels = await faceRecognition.recognizePhoto(photoUri, position, BACKGROUND_RECOGNIZE_WAIT_MS);
-    return photoNeedsVision({ trigger, text: '', otherFaces: labels?.length ?? null });
-  };
 
   // Debug button state
   const [isRecognizing, setIsRecognizing] = useState(false);
@@ -320,7 +296,7 @@ const HomeScreen: React.FC = () => {
         <PerceptionCamera
           onSnapshot={perception.onSnapshot}
           captureNowRef={captureNowRef}
-          onCameraPositionChange={onCameraPositionChange}
+          onCameraPositionChange={perception.onCameraPositionChange}
           isActive={isFocused} // Stop processing when screen loses focus
         />
 

@@ -15,8 +15,6 @@ export const STRANGER_MATCH = 0.42;
 export const AUTO_AVATAR_MAX_SIMILARITY = 0.85;
 /** How long a turn with a photo waits for recognition before it is sent */
 export const RECOGNIZE_WAIT_MS = 300;
-/** How long a photo nobody talked about waits for recognition before its observation */
-export const BACKGROUND_RECOGNIZE_WAIT_MS = 5000;
 /** Silence before she may greet a recognized person on her own */
 export const GREET_SILENCE_MS = 5000;
 /** Stored embeddings with another version are recomputed */

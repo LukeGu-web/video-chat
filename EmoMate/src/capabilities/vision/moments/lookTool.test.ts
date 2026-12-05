@@ -1,19 +1,22 @@
 import { LOOK_TOOL, shouldOfferLookTool, buildLookFollowUpMessages } from './lookTool';
 
 describe('shouldOfferLookTool', () => {
-  it('offers on the front camera when no photo is attached and the camera is ready', () => {
-    expect(shouldOfferLookTool({ position: 'front', hasImage: false, cameraReady: true })).toBe(true);
+  it('offered on any camera when nobody else is in view', () => {
+    expect(shouldOfferLookTool({ hasImage: false, cameraReady: true, othersInView: false })).toBe(true);
   });
-  it('does not offer on the back camera, with a photo attached, or without a camera', () => {
-    expect(shouldOfferLookTool({ position: 'back', hasImage: false, cameraReady: true })).toBe(false);
-    expect(shouldOfferLookTool({ position: 'front', hasImage: true, cameraReady: true })).toBe(false);
-    expect(shouldOfferLookTool({ position: 'front', hasImage: false, cameraReady: false })).toBe(false);
+  it('not offered with others in view', () => {
+    expect(shouldOfferLookTool({ hasImage: false, cameraReady: true, othersInView: true })).toBe(false);
+  });
+  it('not offered with a photo attached or without a camera', () => {
+    expect(shouldOfferLookTool({ hasImage: true, cameraReady: true, othersInView: false })).toBe(false);
+    expect(shouldOfferLookTool({ hasImage: false, cameraReady: false, othersInView: false })).toBe(false);
   });
 });
 
 describe('LOOK_TOOL', () => {
   it('takes no input', () => {
     expect(LOOK_TOOL.name).toBe('look_at_camera');
+    expect(LOOK_TOOL.description).toBe('看一眼用户摄像头现在的画面。只在回答需要看到用户正在展示的东西时使用。');
     expect(LOOK_TOOL.input_schema).toEqual({ type: 'object', properties: {} });
   });
 });

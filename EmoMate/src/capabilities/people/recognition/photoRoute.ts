@@ -10,13 +10,11 @@ import type { MomentTrigger } from '../../vision/moments/types';
 
 export function photoNeedsVision(args: {
   trigger: MomentTrigger;
-  /** The utterance the photo belongs to ('' for a photo nobody talked about) */
+  /** The utterance the photo belongs to */
   text: string;
   /** Faces in the photo other than the user; null when recognition did not finish */
   otherFaces: number | null;
 }): boolean {
   if (!args.otherFaces) return true;
-  // Something held in front of the face is what the user is showing
-  if (args.trigger === 'occlusion') return true;
   return detectObjectPhrase(args.text) !== null;
 }

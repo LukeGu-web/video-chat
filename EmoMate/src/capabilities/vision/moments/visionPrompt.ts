@@ -22,7 +22,7 @@ const NO_IMAGE_NOTE_WITH_LOOK = `这一回合没有新的照片。不要把上�
 const LOOK_RULES = `你可以调用 look_at_camera 看一眼用户摄像头现在的画面。只有当回答这句话需要看到用户正在给你看的东西时才调用(比如用户问"好看吗""这个怎么样",而你们在聊他手里或身上的东西)。普通聊天不要调用。调用前可以先自然地说一句,比如"我看看~"。`;
 
 function observationRules(observationsText: string): string {
-  return `# 这次聊天里你看到过的
+  return `# 最近的变化
 ${observationsText}
 和当前话题相关、或者看到类似的东西时,可以自然地提起;标了(已提过)的不要再主动提;不相关就不提。
 如果这次回复提到了某条还没提过的观察,在回复最后写 <mentioned>编号,用逗号分隔</mentioned>,这一行不会被读出来。`;

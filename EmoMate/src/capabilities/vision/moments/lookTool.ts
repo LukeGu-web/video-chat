@@ -1,9 +1,8 @@
 /**
- * The look_at_camera tool: lets the character decide to glance at the front camera
- * when answering needs the picture. Definition is sent on every user turn (stable
+ * The look_at_camera tool: lets the character decide to glance at the camera
+ * (front or back) when answering needs the picture. Definition is sent on every user turn (stable
  * cache prefix); only tool_choice switches between auto and none.
  */
-import { CameraPosition } from './types';
 import { IMAGE_RULES } from './visionPrompt';
 
 export const LOOK_TOOL_NAME = 'look_at_camera' as const;
@@ -14,19 +13,23 @@ export const LOOK_TOOL: {
   input_schema: { type: 'object'; properties: Record<string, never> };
 } = {
   name: LOOK_TOOL_NAME,
-  description: '看一眼用户前置摄像头现在的画面。只在回答需要看到用户正在展示的东西时使用。',
+  description: '看一眼用户摄像头现在的画面。只在回答需要看到用户正在展示的东西时使用。',
   input_schema: { type: 'object', properties: {} },
 };
 
 export type ApiMessage = { role: 'user' | 'assistant'; content: unknown };
 
-/** The tool may be called only on the front camera, with a running camera, when no photo is attached yet */
+/**
+ * The tool may be called on either camera when it is running, no photo is attached yet
+ * and nobody but the user is in view (a question then is about the people, answered by
+ * on-device recognition).
+ */
 export function shouldOfferLookTool(args: {
-  position: CameraPosition;
   hasImage: boolean;
   cameraReady: boolean;
+  othersInView: boolean;
 }): boolean {
-  return args.position === 'front' && !args.hasImage && args.cameraReady;
+  return !args.hasImage && args.cameraReady && !args.othersInView;
 }
 
 const CAPTURE_FAILED_TEXT = '这次没拍到画面';

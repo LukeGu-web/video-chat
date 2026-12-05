@@ -2,12 +2,12 @@
  * AI Conversation Flow Hook
  *
  * Runs one conversation turn:
- * 1. Finds the photo that belongs to the utterance (a visual moment, or one taken now)
+ * 1. Takes a photo when the utterance asks for one (a "look at this" phrase or an introduction)
  * 2. Plays short filler speech while a turn with a photo sent to Claude waits for its first sentence
  * 3. Recognizes people in the photo on the phone; a photo of people is told as text,
  *    only photos of things go to Claude
- * 4. Sends the message with the session's observations; on the front camera without a
- *    photo and without people in view, lets the character call look_at_camera itself
+ * 4. Sends the message with the session's observations; on either camera, without a
+ *    photo and with nobody but the user in view, lets the character call look_at_camera itself
  * 5. Records what the character saw and which observations it brought up
  *
  * @module useAIConversationFlow
@@ -20,11 +20,9 @@ import { FISH_AUDIO_CONFIG } from '../constants/ai';
 import type { ChatAIConfig, SendMessageResult } from './useChatAI';
 import {
   buildVisionContext,
-  DEFAULT_UTTERANCE_MS,
   formatObservationsForPrompt,
   shouldOfferLookTool,
   type AttachedMoment,
-  type CameraPosition,
 } from '../capabilities/vision/moments';
 import { useObservationStore } from '../store/observationStore';
 import { attachMomentPhoto, maybeCaptureSelfAvatar } from '../capabilities/people/personPhotos';
@@ -56,14 +54,10 @@ export interface AIConversationFlowConfig {
   backgroundContext: BackgroundContext | null;
 
   visualMoments: {
-    takeForUtterance: (args: {
-      text: string;
-      startedAt: number;
-      endedAt: number;
-    }) => Promise<AttachedMoment | null>;
+    takeForUtterance: (args: { text: string }) => Promise<AttachedMoment | null>;
     captureForLook: () => Promise<AttachedMoment | null>;
     captureSelfAvatar: () => Promise<boolean>;
-    getCameraState: () => { position: CameraPosition; cameraReady: boolean };
+    getCameraReady: () => boolean;
   };
 
   setToast: (message: string, type: 'error' | 'success') => void;
@@ -80,11 +74,11 @@ export interface AIConversationFlowConfig {
   recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'afterReply'>;
 
   /** Live camera perception: the scene right now and who is in view */
-  perception?: Pick<UsePerceptionReturn, 'presentFaces' | 'sceneBlock'>;
+  perception: Pick<UsePerceptionReturn, 'getPosition' | 'othersInView' | 'presentFaces' | 'sceneBlock'>;
 }
 
 export interface UseAIConversationFlowReturn {
-  startConversation: (inputText: string, meta?: { startedAt?: number }) => Promise<void>;
+  startConversation: (inputText: string) => Promise<void>;
 }
 
 export const useAIConversationFlow = (
@@ -106,19 +100,14 @@ export const useAIConversationFlow = (
   useEffect(() => stopSmallTalk, [stopSmallTalk]);
 
   const startConversation = useCallback(
-    async (inputText: string, meta?: { startedAt?: number }) => {
+    async (inputText: string) => {
       if (!inputText.trim()) return;
 
       const endedAt = Date.now();
-      const startedAt = meta?.startedAt ?? endedAt - DEFAULT_UTTERANCE_MS;
       useObservationStore.getState().touch(endedAt);
 
       try {
-        const moment = await visualMoments.takeForUtterance({
-          text: inputText,
-          startedAt,
-          endedAt,
-        });
+        const moment = await visualMoments.takeForUtterance({ text: inputText });
 
         const startSmallTalk = () => {
           if (!smallTalkTTS) return;
@@ -131,7 +120,8 @@ export const useAIConversationFlow = (
           manager.start();
         };
 
-        const { position, cameraReady } = visualMoments.getCameraState();
+        const position = perception.getPosition();
+        const cameraReady = visualMoments.getCameraReady();
         // Who is in the photo goes into this turn's prompt (short wait, never blocks the turn)
         const momentEntry = moment
           ? useObservationStore.getState().entries.find((e) => e.id === moment.momentId)
@@ -140,10 +130,12 @@ export const useAIConversationFlow = (
           recognition && momentEntry
             ? await recognition.recognizePhoto(momentEntry.photoUri, position, RECOGNIZE_WAIT_MS)
             : null;
-        // A photo of people is told by the recognition text; only things need Claude to see it
+        // A photo of people is told by the recognition text; only things need Claude to see it.
+        // A photo without a known trigger stays on the phone (fail closed)
         const sendImage =
           !!moment &&
-          (!momentEntry || !momentEntry.trigger || photoNeedsVision({ trigger: momentEntry.trigger, text: inputText, otherFaces: photoLabels?.length ?? null }));
+          !!momentEntry?.trigger &&
+          photoNeedsVision({ trigger: momentEntry.trigger, text: inputText, otherFaces: photoLabels?.length ?? null });
         if (moment) debugLog('FaceDiag',`photo route: ${sendImage ? 'sent to Claude' : 'kept on the phone'}`);
 
         const photoReadyAt = Date.now();
@@ -154,10 +146,12 @@ export const useAIConversationFlow = (
 
         // Who is here right now: tracked faces plus the faces in this turn's photo
         const peopleBlock = recognition?.contextBlock(
-          mergePresentFaces(perception?.presentFaces() ?? [], photoLabels)
+          mergePresentFaces(perception.presentFaces(), photoLabels)
         );
         // With people in view, looking at the camera would be about them: recognition answers that
-        const lookOffered = !peopleBlock && shouldOfferLookTool({ position, hasImage: !!moment, cameraReady });
+        const lookOffered =
+          !peopleBlock &&
+          shouldOfferLookTool({ hasImage: !!moment, cameraReady, othersInView: perception.othersInView() });
 
         const { entries, session } = useObservationStore.getState();
         const visionContext = [
@@ -168,7 +162,7 @@ export const useAIConversationFlow = (
             observationsText: formatObservationsForPrompt(entries, session.sessionId),
             lookOffered,
           }),
-          perception?.sceneBlock(),
+          perception.sceneBlock(),
           peopleBlock,
         ]
           .filter(Boolean)

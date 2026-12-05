@@ -5,6 +5,8 @@ describe('photoNeedsVision', () => {
     expect(photoNeedsVision({ trigger: 'back-camera-utterance', text: '这是我老婆', otherFaces: 1 })).toBe(false);
     expect(photoNeedsVision({ trigger: 'flip', text: '你好呀', otherFaces: 2 })).toBe(false);
     expect(photoNeedsVision({ trigger: 'introduce', text: '这是我朋友小王', otherFaces: 1 })).toBe(false);
+    // Old persisted trigger: no longer special
+    expect(photoNeedsVision({ trigger: 'occlusion', text: '嘿嘿', otherFaces: 1 })).toBe(false);
   });
 
   it('sends a photo with no one else in it', () => {
@@ -18,9 +20,5 @@ describe('photoNeedsVision', () => {
   it('sends the photo when the user asks her to look at something', () => {
     expect(photoNeedsVision({ trigger: 'keyword', text: '这是什么', otherFaces: 1 })).toBe(true);
     expect(photoNeedsVision({ trigger: 'back-camera-utterance', text: '你看我手里拿的是啥', otherFaces: 1 })).toBe(true);
-  });
-
-  it('sends the photo when something was held in front of the face', () => {
-    expect(photoNeedsVision({ trigger: 'occlusion', text: '嘿嘿', otherFaces: 1 })).toBe(true);
   });
 });

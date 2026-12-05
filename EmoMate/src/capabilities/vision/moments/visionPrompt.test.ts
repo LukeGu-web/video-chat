@@ -14,6 +14,8 @@ describe('buildVisionContext', () => {
     const text = buildVisionContext({ hasImage: false, observationsText: '[o1] 14:02 你在窗边(还没提过)' });
     expect(text).toContain('[o1] 14:02 你在窗边(还没提过)');
     expect(text).toContain('<mentioned>');
+    expect(text).toContain('# 最近的变化');
+    expect(text).not.toContain('# 这次聊天里你看到过的');
 
     expect(buildVisionContext({ hasImage: true, observationsText: '' })).not.toContain('<mentioned>');
   });
