@@ -35,12 +35,9 @@ import {
   type RecognizedFace as VerdictFace,
 } from './sessionFaces';
 
-type Position = CameraPosition;
-
 export interface UseFaceRecognitionParams {
   /** Takes a photo now (temporary file), filled by EmotionDetector */
   captureNowRef: { current: (() => Promise<string | null>) | null };
-  getPosition: () => Position;
   /** She is thinking, generating or speaking */
   isBusy: () => boolean;
   /** Says a fixed line on her own */
@@ -58,7 +55,7 @@ export interface UseFaceRecognitionReturn {
    * Recognizes the faces in a photo, waiting at most `waitMs`; resolves to the labels of
    * the faces other than the user, or null when recognition did not finish
    */
-  recognizePhoto: (uri: string, position: Position, waitMs: number) => Promise<string[] | null>;
+  recognizePhoto: (uri: string, position: CameraPosition, waitMs: number) => Promise<string[] | null>;
   /** Prompt block of people in view (remembers what was offered); `present` are here right now */
   contextBlock: (present: { faceLabel: string; emotion: EmotionType }[]) => string | undefined;
   /** Bookkeeping after a reply; returns people who got a face crop instead of the turn photo */
@@ -107,12 +104,14 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   const paramsRef = useRef(params);
   paramsRef.current = params;
   const runningRef = useRef<Promise<RecognizedFace[] | null> | null>(null);
+  // A recognizeNow request is in flight (capture and resize happen before recognize starts)
+  const requestingRef = useRef(false);
   // Labels offered in the last prompt, so tags in the reply can be checked against them
   const offeredRef = useRef<{ labels: string[]; strangers: string[] }>({ labels: [], strangers: [] });
   const lastBusyAtRef = useRef(0);
   const greetCountRef = useRef(0);
 
-  const recognize = useCallback((uri: string, position: Position): Promise<RecognizedFace[] | null> => {
+  const recognize = useCallback((uri: string, position: CameraPosition): Promise<RecognizedFace[] | null> => {
     // One recognition at a time; a later photo waits for the running one
     const previous = runningRef.current;
     if (previous) return previous.then(() => recognize(uri, position));
@@ -172,10 +171,12 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   }, []);
 
   const recognizeNow = useCallback(
-    async (position: Position): Promise<RecognizedFace[] | null> => {
+    async (position: CameraPosition): Promise<RecognizedFace[] | null> => {
       const capture = paramsRef.current.captureNowRef.current;
-      // One recognition at a time: a request while one runs is dropped
-      if (!capture || runningRef.current) return null;
+      // One recognition at a time: a request while another request or any recognition
+      // (turn photos included) is running is dropped
+      if (!capture || requestingRef.current || runningRef.current) return null;
+      requestingRef.current = true;
       let tempUri: string | null = null;
       let uprightUri: string | null = null;
       try {
@@ -194,6 +195,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
         console.warn('[FaceRecognition] Recognition photo failed', error);
         return null;
       } finally {
+        requestingRef.current = false;
         if (tempUri) void safeDeleteFile(tempUri);
         if (uprightUri) void safeDeleteFile(uprightUri);
       }
@@ -202,7 +204,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   );
 
   const recognizePhoto = useCallback(
-    async (uri: string, position: Position, waitMs: number) => {
+    async (uri: string, position: CameraPosition, waitMs: number) => {
       const started = Date.now();
       const faces = await withTimeout(recognize(uri, position), waitMs);
       const labels = faces === null ? null : faces.filter((f) => !f.isMe && f.faceLabel !== null).map((f) => f.faceLabel!);

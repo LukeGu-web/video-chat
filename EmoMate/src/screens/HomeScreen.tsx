@@ -135,7 +135,6 @@ const HomeScreen: React.FC = () => {
   busyRef.current = isAILoading || isGenerating || isSpeaking;
   const faceRecognition = useFaceRecognition({
     captureNowRef,
-    getPosition: () => visualMoments.getCameraState().position,
     isBusy: () => busyRef.current,
     sayProactively,
   });
