@@ -2,7 +2,7 @@ import React, { useEffect, useCallback, useState, useRef } from 'react';
 import { View, Text, ImageBackground, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
-import { useAIStatus } from '../store';
+import { useAIStatus, useEmotionStore } from '../store';
 import {
   useChatAI,
   useToast,
@@ -23,6 +23,7 @@ import { useSpeechToText, useContinuousListening } from '../capabilities/listen'
 import { useTTS } from '../capabilities/speak';
 import { subscribeKeyRejected } from '../capabilities/apiKeys';
 import { useVisualMoments, type MomentTrigger } from '../capabilities/vision/moments';
+import { usePerception, type CameraPosition } from '../capabilities/perception';
 import { PERSONALITY_PROMPTS, getClaudeApiKey } from '../constants';
 import {
   Header,
@@ -38,8 +39,6 @@ import {
 import { PerceptionCamera } from '../components/vision';
 import { isDebugMode } from '../utils/debug';
 import { useListeningStore } from '../store';
-// Snapshots are consumed by the perception module once it is wired in (Task 8)
-const ignoreSnapshot = (): void => {};
 
 // HomeScreen内容组件
 const HomeScreen: React.FC = () => {
@@ -136,8 +135,22 @@ const HomeScreen: React.FC = () => {
     isBusy: () => busyRef.current,
     sayProactively,
   });
+  // Perception: faces, objects and events from the live camera; the user's face drives the avatar
+  const setFacialEmotion = useEmotionStore((state) => state.setFacialEmotion);
+  const perception = usePerception({
+    recognition: faceRecognition,
+    onUserEmotion: setFacialEmotion,
+    isActive: isFocused,
+  });
+  const onCameraPositionChange = useCallback(
+    (position: CameraPosition) => {
+      perception.onCameraPositionChange(position);
+      visualMoments.onCameraPositionChange(position);
+    },
+    [perception, visualMoments.onCameraPositionChange]
+  );
   shouldObserveRef.current = async ({ photoUri, trigger }) => {
-    const position = visualMoments.getCameraState().position;
+    const position = perception.getPosition();
     const labels = await faceRecognition.recognizePhoto(photoUri, position, BACKGROUND_RECOGNIZE_WAIT_MS);
     return photoNeedsVision({ trigger, text: '', otherFaces: labels?.length ?? null });
   };
@@ -187,6 +200,7 @@ const HomeScreen: React.FC = () => {
     smallTalkTTS,
     setLooking,
     recognition: faceRecognition,
+    perception,
   });
 
   // Debug "recognize object" button: asks to look, which takes a photo via the keyword fallback
@@ -304,9 +318,9 @@ const HomeScreen: React.FC = () => {
 
         {/* Camera perception - only active when screen is focused */}
         <PerceptionCamera
-          onSnapshot={ignoreSnapshot}
+          onSnapshot={perception.onSnapshot}
           captureNowRef={captureNowRef}
-          onCameraPositionChange={visualMoments.onCameraPositionChange}
+          onCameraPositionChange={onCameraPositionChange}
           isActive={isFocused} // Stop processing when screen loses focus
         />
 

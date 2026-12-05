@@ -1,0 +1,113 @@
+import type { Person } from '../people/types';
+import { initialEmotionStabilizer } from './emotionStabilizer';
+import {
+  mergePresentFaces,
+  nameForFace,
+  othersInTracks,
+  presentFacesFromTracks,
+  trackableFaces,
+  userEmotionFromTracks,
+} from './presentPeople';
+import type { Track } from './trackReducer';
+import type { FaceSample } from './types';
+
+const person = (id: string, name: string): Person => ({
+  id,
+  isMe: false,
+  aliases: [],
+  fields: { name: { value: name } } as Person['fields'],
+  createdAt: 0,
+  updatedAt: 0,
+  lastMentionedAt: null,
+});
+
+const track = (over: Partial<Track>): Track => ({
+  trackingId: 1,
+  box: { x: 0, y: 0, width: 0.1, height: 0.1 },
+  firstSeenAt: 0,
+  lastSeenAt: 0,
+  isMe: false,
+  faceLabel: null,
+  recognizeAttempts: 0,
+  recognizing: false,
+  emotion: initialEmotionStabilizer,
+  ...over,
+});
+
+const face = (trackingId: number): FaceSample => ({
+  trackingId,
+  box: { x: 0, y: 0, width: 0.1, height: 0.1 },
+  smilingProbability: 0,
+  avgEyeOpen: 1,
+  mouthAspectRatio: 0,
+  yaw: 0,
+  pitch: 0,
+});
+
+describe('nameForFace', () => {
+  const faces = [
+    { label: 'f1', personId: 'p1' },
+    { label: 'f2', personId: null },
+    { label: 'f3', personId: 'gone' },
+  ];
+  const people = [person('p1', 'Tracy')];
+
+  it('uses the name of the person bound to the face', () => {
+    expect(nameForFace('f1', faces, people)).toBe('Tracy');
+  });
+
+  it('strangers, unknown labels and deleted people are a stranger', () => {
+    expect(nameForFace('f2', faces, people)).toBe('一个陌生人');
+    expect(nameForFace('f9', faces, people)).toBe('一个陌生人');
+    expect(nameForFace('f3', faces, people)).toBe('一个陌生人');
+    expect(nameForFace('', faces, people)).toBe('一个陌生人');
+  });
+});
+
+describe('trackableFaces', () => {
+  it('drops faces without a tracking id', () => {
+    expect(trackableFaces([face(-1), face(3), face(-1)]).map((f) => f.trackingId)).toEqual([3]);
+  });
+});
+
+describe('track selectors', () => {
+  const joy = { ...initialEmotionStabilizer, current: 'joy' as const };
+  const tracks = [
+    track({ trackingId: 1, isMe: true, emotion: joy }),
+    track({ trackingId: 2, faceLabel: 'f1', emotion: joy }),
+    track({ trackingId: 3 }),
+    track({ trackingId: 4, faceLabel: 'f1' }),
+  ];
+
+  it('present faces are the labelled tracks, one per label', () => {
+    expect(presentFacesFromTracks(tracks)).toEqual([{ faceLabel: 'f1', emotion: 'joy' }]);
+  });
+
+  it('user emotion comes from the isMe track only', () => {
+    expect(userEmotionFromTracks(tracks)).toBe('joy');
+    expect(userEmotionFromTracks(tracks.slice(1))).toBeNull();
+  });
+
+  it('others in view are tracks that are not the user', () => {
+    expect(othersInTracks(tracks)).toBe(true);
+    expect(othersInTracks([tracks[0]])).toBe(false);
+    expect(othersInTracks([])).toBe(false);
+  });
+});
+
+describe('mergePresentFaces', () => {
+  it('keeps tracked faces first and adds photo labels as neutral, without duplicates', () => {
+    expect(
+      mergePresentFaces([{ faceLabel: 'f1', emotion: 'joy' }], ['f1', 'f2', 'f2'])
+    ).toEqual([
+      { faceLabel: 'f1', emotion: 'joy' },
+      { faceLabel: 'f2', emotion: 'neutral' },
+    ]);
+  });
+
+  it('no photo labels', () => {
+    expect(mergePresentFaces([{ faceLabel: 'f1', emotion: 'joy' }], null)).toEqual([
+      { faceLabel: 'f1', emotion: 'joy' },
+    ]);
+  });
+});

@@ -46,6 +46,7 @@ import {
   RECOGNIZE_WAIT_MS,
   type UseFaceRecognitionReturn,
 } from '../capabilities/people/recognition';
+import { mergePresentFaces, type UsePerceptionReturn } from '../capabilities/perception';
 
 const FOLLOW_UP_KEY = 'follow_up_state';
 
@@ -77,6 +78,9 @@ export interface AIConversationFlowConfig {
 
   /** Face recognition: who is in this turn's photo and in view */
   recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'afterReply'>;
+
+  /** Live camera perception: the scene right now and who is in view */
+  perception?: Pick<UsePerceptionReturn, 'presentFaces' | 'sceneBlock'>;
 }
 
 export interface UseAIConversationFlowReturn {
@@ -86,7 +90,7 @@ export interface UseAIConversationFlowReturn {
 export const useAIConversationFlow = (
   config: AIConversationFlowConfig
 ): UseAIConversationFlowReturn => {
-  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, recognition } =
+  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, recognition, perception } =
     config;
 
   const smallTalkManagerRef = useRef<SmallTalkManager | null>(null);
@@ -148,8 +152,10 @@ export const useAIConversationFlow = (
           startSmallTalk();
         }
 
-        // Who is here right now comes from face tracking (wired in a later step)
-        const peopleBlock = recognition?.contextBlock([]);
+        // Who is here right now: tracked faces plus the faces in this turn's photo
+        const peopleBlock = recognition?.contextBlock(
+          mergePresentFaces(perception?.presentFaces() ?? [], photoLabels)
+        );
         // With people in view, looking at the camera would be about them: recognition answers that
         const lookOffered = !peopleBlock && shouldOfferLookTool({ position, hasImage: !!moment, cameraReady });
 
@@ -162,6 +168,7 @@ export const useAIConversationFlow = (
             observationsText: formatObservationsForPrompt(entries, session.sessionId),
             lookOffered,
           }),
+          perception?.sceneBlock(),
           peopleBlock,
         ]
           .filter(Boolean)
@@ -275,7 +282,7 @@ export const useAIConversationFlow = (
         setToast(error instanceof Error ? error.message : '对话处理失败', 'error');
       }
     },
-    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk, recognition]
+    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk, recognition, perception]
   );
 
   return { startConversation };
