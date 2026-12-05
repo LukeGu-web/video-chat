@@ -230,6 +230,39 @@ describe('trackReducer', () => {
     expect(r.state.tracks[0].emotion.current).toBe('joy');
   });
 
+  it('new tracking id bound to a label still held by the old track logs nothing', () => {
+    // A (id 2) bound to f1 at 1000, vanishes; B (id 8) appears 100 ms later
+    const a = boundF1(1000);
+    const appear = run(a.state, 1100, 2100, () => [face(8, 0.42)]);
+    expect(appear.recognize[appear.recognize.length - 1].ids).toEqual([8]);
+    // B bound to f1 at +1200 from A's last sighting, before A is dropped
+    const bound = onRecognized(
+      onRecognitionStarted(appear.state, [8]),
+      [8],
+      [{ faceLabel: 'f1', isMe: false, center: centerOf(0.42) }],
+      2200
+    );
+    expect(bound.state.tracks.map((t) => t.trackingId)).toContain(2);
+    const later = run(bound.state, 2300, 20_000, () => [face(8, 0.42)]);
+    expect([...appear.events, ...bound.events, ...later.events]).toEqual([]);
+    expect(later.state.departed).toEqual([]);
+    expect(later.state.tracks).toEqual([
+      expect.objectContaining({ trackingId: 8, faceLabel: 'f1' }),
+    ]);
+  });
+
+  it('front camera: isMe moves to the new lone face after a tracking id change', () => {
+    const a = run(initialTrackState, 0, 1000, () => [face(1, 0.4)]);
+    expect(a.state.tracks[0].isMe).toBe(true);
+    // A vanishes, B appears alone 100 ms later
+    const b = run(a.state, 1100, 4000, () => [face(9, 0.42)]);
+    expect(b.recognize.every((x) => x.ids.length === 0)).toBe(true);
+    expect(b.state.tracks).toEqual([
+      expect.objectContaining({ trackingId: 9, isMe: true }),
+    ]);
+    expect(b.events).toEqual([]);
+  });
+
   it('matchFacesToTracks ignores faces farther than MATCH_MAX_DISTANCE', () => {
     const tracks = [
       { trackingId: 1, box: { x: 0.0, y: 0.3, width: 0.2, height: 0.3 } },

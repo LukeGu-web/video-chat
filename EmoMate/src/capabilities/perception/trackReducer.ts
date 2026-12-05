@@ -116,14 +116,13 @@ export function onFaces(
   // Update seen tracks, drop tracks lost for TRACK_LOST_MS
   const departed = [...s.departed];
   const tracks: Track[] = [];
+  const dropped: Track[] = [];
   for (const t of s.tracks) {
     const f = byId.get(t.trackingId);
     if (f) {
       tracks.push({ ...t, box: f.box, lastSeenAt: now });
     } else if (now - t.lastSeenAt >= TRACK_LOST_MS) {
-      if (t.faceLabel !== null) {
-        departed.push({ faceLabel: t.faceLabel, lostAt: now, logged: false });
-      }
+      dropped.push(t);
     } else {
       tracks.push(t);
     }
@@ -132,15 +131,24 @@ export function onFaces(
   for (const f of faces) {
     if (!known.has(f.trackingId)) tracks.push(newTrack(f, now));
   }
+  // A dropped label still held by a live track (new tracking id, same person) has not left
+  for (const t of dropped) {
+    if (t.faceLabel !== null && !tracks.some((o) => o.faceLabel === t.faceLabel)) {
+      departed.push({ faceLabel: t.faceLabel, lostAt: now, logged: false });
+    }
+  }
 
-  // Lone face on the front camera is the user
+  // Lone face on the front camera is the user; isMe moves to it from tracks no longer in view
   if (
     s.position === 'front' &&
     faces.length === 1 &&
-    !tracks.some((t) => t.isMe)
+    !tracks.some((t) => t.isMe && byId.has(t.trackingId))
   ) {
     const i = tracks.findIndex((t) => t.trackingId === faces[0].trackingId);
     if (i >= 0 && tracks[i].faceLabel === null) {
+      for (let j = 0; j < tracks.length; j++) {
+        if (tracks[j].isMe) tracks[j] = { ...tracks[j], isMe: false };
+      }
       tracks[i] = { ...tracks[i], isMe: true };
     }
   }
@@ -182,9 +190,11 @@ export function onFaces(
     }
   }
 
+  // Only faces in this snapshot can be photographed
   const recognize = tracks
     .filter(
       (t) =>
+        byId.has(t.trackingId) &&
         !t.isMe &&
         t.faceLabel === null &&
         !t.recognizing &&
@@ -239,6 +249,10 @@ export function onRecognized(
     if (face.faceLabel === null || t.isMe || t.faceLabel !== null) return t;
 
     const label = face.faceLabel;
+    // Same person under a new tracking id while the old track is still kept: continuation
+    if (s.tracks.some((o) => o.trackingId !== t.trackingId && o.faceLabel === label)) {
+      return { ...t, faceLabel: label };
+    }
     const prior = departed.find((d) => d.faceLabel === label);
     if (prior) departed = departed.filter((d) => d !== prior);
     // Back before person-left was confirmed: same visit, no event
