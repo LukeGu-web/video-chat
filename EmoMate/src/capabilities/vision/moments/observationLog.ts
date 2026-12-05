@@ -4,13 +4,15 @@
  */
 
 import { MAX_PROMPT_OBSERVATIONS, RETENTION_MS, SESSION_IDLE_MS } from './momentsConfig';
+import type { PerceptionEventType } from '../../perception/types';
+import { MAX_EVENTS_PER_SESSION } from '../../perception/perceptionConfig';
 import type { MomentTrigger } from './types';
 
 export interface ObservationEntry {
   /** Same as the moment id */
   id: string;
   sessionId: string;
-  /** "o1", "o2"... per session; used in prompts and <mentioned> tags */
+  /** "e1", "e2"... per session (photos and events share the counter); used in prompts and <mentioned> tags */
   label: string;
   trigger: MomentTrigger;
   photoUri: string;
@@ -20,6 +22,32 @@ export interface ObservationEntry {
   userText?: string;
   replyText?: string;
   mentioned: boolean;
+  /** Absent = photo (entries persisted before events existed) */
+  kind?: 'photo' | 'event';
+  eventType?: PerceptionEventType;
+  subjectKey?: string;
+  /** Event description; events have photoUri '' and observation null */
+  text?: string;
+}
+
+export interface EventInput {
+  type: PerceptionEventType;
+  subjectKey: string;
+  text: string;
+  at: number;
+}
+
+/** False when the session is at the event cap or the same emotion was already logged for that subject */
+export function shouldAddEvent(entries: ObservationEntry[], sessionId: string, input: EventInput): boolean {
+  const events = entries.filter((e) => e.sessionId === sessionId && e.kind === 'event');
+  if (events.length >= MAX_EVENTS_PER_SESSION) return false;
+  if (
+    input.type === 'emotion-changed' &&
+    events.some((e) => e.eventType === 'emotion-changed' && e.subjectKey === input.subjectKey && e.text === input.text)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export interface SessionState {
@@ -37,7 +65,7 @@ export function touchSession(session: SessionState, now: number): SessionState {
 
 export function nextLabel(entries: ObservationEntry[], sessionId: string): string {
   const count = entries.filter((e) => e.sessionId === sessionId).length;
-  return `o${count + 1}`;
+  return `e${count + 1}`;
 }
 
 function formatTime(ms: number): string {
@@ -46,15 +74,19 @@ function formatTime(ms: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function lineText(e: ObservationEntry): string | null | undefined {
+  return e.kind === 'event' ? e.text : e.observation;
+}
+
 /** One line per observation of the session, newest 10, oldest first; '' when none */
 export function formatObservationsForPrompt(entries: ObservationEntry[], sessionId: string): string {
   return entries
-    .filter((e) => e.sessionId === sessionId && e.observation !== null)
+    .filter((e) => e.sessionId === sessionId && lineText(e) != null)
     .sort((a, b) => a.createdAt - b.createdAt)
     .slice(-MAX_PROMPT_OBSERVATIONS)
     .map(
       (e) =>
-        `[${e.label}] ${formatTime(e.createdAt)} ${e.observation}${e.mentioned ? '(已提过)' : '(还没提过)'}`
+        `[${e.label}] ${formatTime(e.createdAt)} ${lineText(e)}${e.mentioned ? '(已提过)' : '(还没提过)'}`
     )
     .join('\n');
 }

@@ -40,7 +40,7 @@ describe('observationStore', () => {
   it('adds an entry with a session label and persists it', () => {
     const store = loadStore();
     const created = add(store, 'm1');
-    expect(created.label).toBe('o1');
+    expect(created.label).toBe('e1');
     expect(created.sessionId).toBe(store.getState().session.sessionId);
     expect(mockSet).toHaveBeenCalled();
 
@@ -54,7 +54,7 @@ describe('observationStore', () => {
     store.getState().endSession();
     const second = add(store, 'm2');
     expect(second.sessionId).not.toBe(first.sessionId);
-    expect(second.label).toBe('o1');
+    expect(second.label).toBe('e1');
     expect(store.getState().entries).toHaveLength(2);
   });
 
@@ -76,7 +76,7 @@ describe('observationStore', () => {
     add(store, 'old');
     store.getState().endSession();
     add(store, 'new');
-    store.getState().markMentioned(['o1']);
+    store.getState().markMentioned(['e1']);
     const byId = Object.fromEntries(store.getState().entries.map((e) => [e.id, e.mentioned]));
     expect(byId).toEqual({ old: false, new: true });
   });

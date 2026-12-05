@@ -9,13 +9,19 @@ import { createMMKV } from 'react-native-mmkv';
 import {
   nextLabel,
   selectExpired,
+  shouldAddEvent,
   touchSession,
   type ObservationEntry,
   type SessionState,
 } from '../capabilities/vision/moments/observationLog';
-import { deletePhoto } from '../capabilities/vision/moments/photoStorage';
+import type { PerceptionEventType } from '../capabilities/perception/types';
+import { deletePhoto as deletePhotoFile } from '../capabilities/vision/moments/photoStorage';
 import type { MomentTrigger } from '../capabilities/vision/moments/types';
 import { toCurrentDocumentUri } from '../utils/fileSystemHelpers';
+
+const deletePhoto = (uri: string) => {
+  if (uri) deletePhotoFile(uri);
+};
 
 const storage = createMMKV({ id: 'observation-storage' });
 const ENTRIES_KEY = 'entries';
@@ -36,6 +42,7 @@ function saveEntries(entries: ObservationEntry[]): void {
 
 // The counter keeps ids distinct when a session ends in the same millisecond it began
 let sessionCounter = 0;
+let eventCounter = 0;
 const newSession = (now: number): SessionState => ({
   sessionId: `s${now}-${++sessionCounter}`,
   lastActivityAt: now,
@@ -53,6 +60,12 @@ export interface ObservationStore {
     photoUri: string;
     createdAt: number;
   }) => ObservationEntry;
+  addEvent: (input: {
+    type: PerceptionEventType;
+    subjectKey: string;
+    text: string;
+    at: number;
+  }) => ObservationEntry | null;
   setObservation: (id: string, text: string | null, by: 'reply' | 'background') => void;
   recordReply: (
     id: string,
@@ -92,6 +105,29 @@ export const useObservationStore = create<ObservationStore>()((set, get) => {
         observation: null,
         observedBy: null,
         mentioned: false,
+      };
+      set({ session });
+      update([...get().entries, entry]);
+      return entry;
+    },
+
+    addEvent: (input) => {
+      const session = touchSession(get().session, input.at);
+      if (!shouldAddEvent(get().entries, session.sessionId, input)) return null;
+      const entry: ObservationEntry = {
+        id: `ev${input.at}-${++eventCounter}`,
+        sessionId: session.sessionId,
+        label: nextLabel(get().entries, session.sessionId),
+        trigger: 'flip',
+        photoUri: '',
+        createdAt: input.at,
+        observation: null,
+        observedBy: null,
+        mentioned: false,
+        kind: 'event',
+        eventType: input.type,
+        subjectKey: input.subjectKey,
+        text: input.text,
       };
       set({ session });
       update([...get().entries, entry]);
