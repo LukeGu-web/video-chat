@@ -311,7 +311,6 @@ const HomeScreen: React.FC = () => {
           captureNowRef={captureNowRef}
           onCameraPositionChange={visualMoments.onCameraPositionChange}
           onFacePresenceChange={visualMoments.onFacePresenceChange}
-          onFaceCountChange={faceRecognition.onFaceCountChange}
           isActive={isFocused} // Stop detection when screen loses focus
           {...EMOTION_DETECTOR_CONFIG}
         />

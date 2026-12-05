@@ -20,6 +20,8 @@ export interface EmbeddedFace {
   clear: boolean;
   /** Temporary jpg of a square around the face with margin (for saving as an avatar) */
   cropUri: string;
+  /** Center of the face box, normalized 0-1 to the upright photo (photo pixels as stored, not mirrored) */
+  center: { x: number; y: number };
 }
 
 let modelPromise: Promise<TfliteModel> | null = null;
@@ -98,6 +100,10 @@ export async function embedFacesInPhoto(uri: string): Promise<EmbeddedFace[]> {
       roll: f.rollAngle,
       clear: isClearFace(f, image.width),
       cropUri: path.startsWith('file://') ? path : `file://${path}`,
+      center: {
+        x: (f.bounds.x + f.bounds.width / 2) / image.width,
+        y: (f.bounds.y + f.bounds.height / 2) / image.height,
+      },
     });
   }
   return result;

@@ -1,7 +1,7 @@
 /**
  * Recognizes people on camera and feeds the result into the conversation:
- * - front camera: a recognition photo when the face count rises (not an observation,
- *   never sent to Claude)
+ * - on request (from face tracking): a recognition photo with per-face results (not an
+ *   observation, never sent to Claude)
  * - turns with a photo: the photo is recognized before the turn is sent (short wait)
  * - the prompt block for the next turn, the <seen>/<profile face=> bookkeeping after a
  *   reply, automatic avatars, and one greeting per person after a quiet moment
@@ -10,19 +10,18 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { usePeopleStore } from '../../../store/peopleStore';
 import { useObservationStore } from '../../../store/observationStore';
+import type { EmotionType } from '../../../types/emotion';
 import { debugLog } from '../../../utils/debug';
 import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
+import type { CameraPosition, RecognizedFace } from '../../perception';
 import { withTimeout } from '../../vision/moments/withTimeout';
 import { displayName, fieldText } from '../fields';
 import { savePersonPhoto } from '../personPhotos';
 import { assignFaces } from './classify';
 import { embedFacesInPhoto, warmUpEmbedder } from './faceEmbedder';
-import { initialTriggerState, onFaceCount, type TriggerState } from './faceCountTrigger';
 import { resolveFaceTags } from './faceTag';
-import { emptyPresence, onPresenceFaceCount, recordFrontRecognition, type Presence } from './presence';
 import { getGallery, syncGallery } from './gallerySync';
 import { formatRecognitionBlock } from './recognitionPrompt';
-import { FACE_COUNT_STABLE_MS } from './recognitionConfig';
 import { currentSessionState, updateSessionState } from './recognitionStore';
 import {
   greetingText,
@@ -33,10 +32,10 @@ import {
   facesInView,
   recordAutoSave,
   shouldAutoSave,
-  type RecognizedFace,
+  type RecognizedFace as VerdictFace,
 } from './sessionFaces';
 
-type Position = 'front' | 'back';
+type Position = CameraPosition;
 
 export interface UseFaceRecognitionParams {
   /** Takes a photo now (temporary file), filled by EmotionDetector */
@@ -49,16 +48,19 @@ export interface UseFaceRecognitionParams {
 }
 
 export interface UseFaceRecognitionReturn {
-  onFaceCountChange: (count: number) => void;
+  /**
+   * Takes a recognition photo now (not an observation, never sent to Claude) and
+   * recognizes every face in it, the user included. Resolves to null on any failure or
+   * when a recognition is already running; never rejects.
+   */
+  recognizeNow: (position: CameraPosition) => Promise<RecognizedFace[] | null>;
   /**
    * Recognizes the faces in a photo, waiting at most `waitMs`; resolves to the labels of
    * the faces other than the user, or null when recognition did not finish
    */
   recognizePhoto: (uri: string, position: Position, waitMs: number) => Promise<string[] | null>;
-  /** People recognized in front of the front camera who are still there */
-  presentLabels: () => string[];
-  /** Prompt block of people in view (remembers what was offered); `presentLabels` are here right now */
-  contextBlock: (presentLabels?: string[]) => string | undefined;
+  /** Prompt block of people in view (remembers what was offered); `present` are here right now */
+  contextBlock: (present: { faceLabel: string; emotion: EmotionType }[]) => string | undefined;
   /** Bookkeeping after a reply; returns people who got a face crop instead of the turn photo */
   afterReply: (args: {
     seenLabels: string[];
@@ -69,8 +71,8 @@ export interface UseFaceRecognitionReturn {
 
 const GALLERY_SYNC_DEBOUNCE_MS = 1000;
 const GREETING_CHECK_MS = 1000;
-/** Front recognition photos are resized to this height (a face stays well above the size limit) */
-const FRONT_PHOTO_HEIGHT_PX = 1280;
+/** Recognition photos are resized to this height (a face stays well above the size limit) */
+const RECOGNITION_PHOTO_HEIGHT_PX = 1280;
 
 function describePerson(personId: string): { name: string; text: string } {
   const person = usePeopleStore.getState().people.find((p) => p.id === personId);
@@ -104,21 +106,17 @@ async function autoSaveAvatars(labels: string[]): Promise<void> {
 export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRecognitionReturn {
   const paramsRef = useRef(params);
   paramsRef.current = params;
-  const triggerRef = useRef<TriggerState>(initialTriggerState);
-  const presenceRef = useRef<Presence>(emptyPresence);
-  const lastCountRef = useRef(0);
-  const recheckRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const runningRef = useRef<Promise<string[] | null> | null>(null);
+  const runningRef = useRef<Promise<RecognizedFace[] | null> | null>(null);
   // Labels offered in the last prompt, so tags in the reply can be checked against them
   const offeredRef = useRef<{ labels: string[]; strangers: string[] }>({ labels: [], strangers: [] });
   const lastBusyAtRef = useRef(0);
   const greetCountRef = useRef(0);
 
-  const recognize = useCallback((uri: string, position: Position): Promise<string[] | null> => {
+  const recognize = useCallback((uri: string, position: Position): Promise<RecognizedFace[] | null> => {
     // One recognition at a time; a later photo waits for the running one
     const previous = runningRef.current;
     if (previous) return previous.then(() => recognize(uri, position));
-    const run = (async (): Promise<string[] | null> => {
+    const run = (async (): Promise<RecognizedFace[] | null> => {
       const now = Date.now();
       debugLog('FaceDiag',`recognize start (${position}), gallery ${getGallery().length} faces`);
       // Someone appearing counts as activity: a long-idle session starts over
@@ -137,7 +135,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
           }))
         )
       );
-      const recognized: RecognizedFace[] = verdicts.map((v) => ({
+      const recognized: VerdictFace[] = verdicts.map((v) => ({
         ...v,
         embedding: faces[v.index].embedding,
         cropUri: faces[v.index].cropUri,
@@ -154,7 +152,13 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       await autoSaveAvatars(sureLabels);
       // The user's own crop is not needed
       recognized.filter((r) => r.isMe).forEach((r) => void safeDeleteFile(r.cropUri));
-      return photoLabels;
+      // Labels come in the order of the faces other than the user
+      let next = 0;
+      return verdicts.map((v) => ({
+        faceLabel: v.isMe ? null : (photoLabels[next++] ?? null),
+        isMe: v.isMe,
+        center: faces[v.index].center,
+      }));
     })()
       .catch((error) => {
         console.warn('[FaceRecognition] Recognition failed', error);
@@ -167,84 +171,55 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     return run;
   }, []);
 
-  const captureAndRecognize = useCallback(async () => {
-    const capture = paramsRef.current.captureNowRef.current;
-    if (!capture || runningRef.current) return;
-    const tempUri = await withTimeout(capture(), 3000);
-    if (!tempUri) return;
-    let uprightUri: string | null = null;
-    // The face count that triggered this photo: fewer faces later means someone left
-    const faceCount = lastCountRef.current;
-    try {
-      // The camera file may be stored sideways with an orientation flag; the face
-      // detector needs the pixels upright (turn photos get this from savePhoto)
-      const upright = await ImageManipulator.manipulateAsync(tempUri, [{ resize: { height: FRONT_PHOTO_HEIGHT_PX } }], {
-        compress: 0.9,
-        format: ImageManipulator.SaveFormat.JPEG,
-      });
-      uprightUri = upright.uri;
-      debugLog('FaceDiag',`front photo ${upright.width}x${upright.height}`);
-      const labels = await recognize(uprightUri, 'front');
-      if (labels && paramsRef.current.getPosition() === 'front') {
-        presenceRef.current = recordFrontRecognition(labels, faceCount);
-      }
-    } catch (error) {
-      console.warn('[FaceRecognition] Front photo failed', error);
-    } finally {
-      void safeDeleteFile(tempUri);
-      if (uprightUri) void safeDeleteFile(uprightUri);
-    }
-  }, [recognize]);
-
-  const feedCount = useCallback(
-    (count: number) => {
-      if (recheckRef.current) {
-        clearTimeout(recheckRef.current);
-        recheckRef.current = null;
-      }
-      // The front camera only: the user is assumed to be one of the faces
-      if (paramsRef.current.getPosition() !== 'front') {
-        triggerRef.current = initialTriggerState;
-        presenceRef.current = emptyPresence;
-        return;
-      }
-      presenceRef.current = onPresenceFaceCount(presenceRef.current, count);
-      const { state, fire } = onFaceCount(triggerRef.current, count, Date.now());
-      triggerRef.current = state;
-      if (fire) {
-        void captureAndRecognize();
-      } else if (state.pendingSince !== null) {
-        // The count only reports changes: look again once it may have been stable long enough
-        recheckRef.current = setTimeout(() => feedCount(lastCountRef.current), FACE_COUNT_STABLE_MS);
+  const recognizeNow = useCallback(
+    async (position: Position): Promise<RecognizedFace[] | null> => {
+      const capture = paramsRef.current.captureNowRef.current;
+      // One recognition at a time: a request while one runs is dropped
+      if (!capture || runningRef.current) return null;
+      let tempUri: string | null = null;
+      let uprightUri: string | null = null;
+      try {
+        tempUri = await withTimeout(capture(), 3000);
+        if (!tempUri) return null;
+        // The camera file may be stored sideways with an orientation flag; the face
+        // detector needs the pixels upright (turn photos get this from savePhoto)
+        const upright = await ImageManipulator.manipulateAsync(tempUri, [{ resize: { height: RECOGNITION_PHOTO_HEIGHT_PX } }], {
+          compress: 0.9,
+          format: ImageManipulator.SaveFormat.JPEG,
+        });
+        uprightUri = upright.uri;
+        debugLog('FaceDiag', `recognition photo (${position}) ${upright.width}x${upright.height}`);
+        return await recognize(uprightUri, position);
+      } catch (error) {
+        console.warn('[FaceRecognition] Recognition photo failed', error);
+        return null;
+      } finally {
+        if (tempUri) void safeDeleteFile(tempUri);
+        if (uprightUri) void safeDeleteFile(uprightUri);
       }
     },
-    [captureAndRecognize]
-  );
-
-  const onFaceCountChange = useCallback(
-    (count: number) => {
-      lastCountRef.current = count;
-      feedCount(count);
-    },
-    [feedCount]
+    [recognize]
   );
 
   const recognizePhoto = useCallback(
     async (uri: string, position: Position, waitMs: number) => {
       const started = Date.now();
-      const labels = await withTimeout(recognize(uri, position), waitMs);
+      const faces = await withTimeout(recognize(uri, position), waitMs);
+      const labels = faces === null ? null : faces.filter((f) => !f.isMe && f.faceLabel !== null).map((f) => f.faceLabel!);
       debugLog('FaceDiag',`photo: ${labels === null ? `not ready after ${waitMs}ms` : `other faces ${JSON.stringify(labels)}`} (${Date.now() - started}ms)`);
       return labels;
     },
     [recognize]
   );
 
-  const presentLabels = useCallback(() => presenceRef.current.labels, []);
-
-  const contextBlock = useCallback((present: string[] = []) => {
+  const contextBlock = useCallback((present: { faceLabel: string; emotion: EmotionType }[]) => {
     const current = currentSessionState();
     debugLog('FaceDiag',`contextBlock: session ${current.sessionId}, mentioned ${JSON.stringify(current.mentioned)}, present ${JSON.stringify(present)}`);
-    const faces = facesInView(current, Date.now(), present);
+    const faces = facesInView(
+      current,
+      Date.now(),
+      present.map((p) => p.faceLabel)
+    ).map((f) => ({ ...f, emotion: present.find((p) => p.faceLabel === f.label)?.emotion }));
     offeredRef.current = {
       labels: faces.map((f) => f.label),
       strangers: faces.filter((f) => f.kind === 'stranger').map((f) => f.label),
@@ -303,7 +278,6 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     return () => {
       unsubscribe();
       if (timer) clearTimeout(timer);
-      if (recheckRef.current) clearTimeout(recheckRef.current);
     };
   }, []);
 
@@ -325,7 +299,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   }, []);
 
   return useMemo(
-    () => ({ onFaceCountChange, recognizePhoto, presentLabels, contextBlock, afterReply }),
-    [onFaceCountChange, recognizePhoto, presentLabels, contextBlock, afterReply]
+    () => ({ recognizeNow, recognizePhoto, contextBlock, afterReply }),
+    [recognizeNow, recognizePhoto, contextBlock, afterReply]
   );
 }

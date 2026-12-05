@@ -52,4 +52,18 @@ describe('formatRecognitionBlock', () => {
     expect(block).toContain('- [f2] 画面里有一个人看着像老王(同事),但不确定:可以试探地问一句"是老王吗?"');
     expect(block).toContain('- [f3] 画面里有一个你不认识的人:可以自然地问一句这是谁、和用户什么关系。');
   });
+
+  it('present recognized face shows its emotion', () => {
+    const block = formatRecognitionBlock(
+      [
+        { ...f('f1', 'sure', 'p1'), presentNow: true, emotion: 'joy' },
+        { ...f('f2', 'stranger', null), presentNow: true, emotion: 'neutral' },
+      ],
+      describePerson
+    )!;
+    const lines = block.split('\n');
+    expect(lines.find((l) => l.startsWith('- [f1]'))).toContain('看起来开心');
+    // Neutral adds nothing
+    expect(lines.find((l) => l.startsWith('- [f2]'))).not.toContain('看起来');
+  });
 });

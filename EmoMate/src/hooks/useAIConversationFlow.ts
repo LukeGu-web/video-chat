@@ -76,7 +76,7 @@ export interface AIConversationFlowConfig {
   setLooking?: (value: boolean) => void;
 
   /** Face recognition: who is in this turn's photo and in view */
-  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'presentLabels' | 'contextBlock' | 'afterReply'>;
+  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'afterReply'>;
 }
 
 export interface UseAIConversationFlowReturn {
@@ -148,9 +148,8 @@ export const useAIConversationFlow = (
           startSmallTalk();
         }
 
-        // Here right now: the people in this turn's photo, and on the front camera the ones recognized in front of it
-        const present = [...new Set([...(photoLabels ?? []), ...(position === 'front' ? (recognition?.presentLabels() ?? []) : [])])];
-        const peopleBlock = recognition?.contextBlock(present);
+        // Who is here right now comes from face tracking (wired in a later step)
+        const peopleBlock = recognition?.contextBlock([]);
         // With people in view, looking at the camera would be about them: recognition answers that
         const lookOffered = !peopleBlock && shouldOfferLookTool({ position, hasImage: !!moment, cameraReady });
 
@@ -159,7 +158,7 @@ export const useAIConversationFlow = (
           buildVisionContext({
             hasImage: sendImage,
             photoKeptOnPhone: !!moment && !sendImage,
-            peopleInView: present.length > 0,
+            peopleInView: (photoLabels?.length ?? 0) > 0,
             observationsText: formatObservationsForPrompt(entries, session.sessionId),
             lookOffered,
           }),
