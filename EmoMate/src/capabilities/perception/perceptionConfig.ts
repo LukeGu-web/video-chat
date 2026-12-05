@@ -6,6 +6,8 @@ export const TRACK_STABLE_MS = 1000;
 export const TRACK_LOST_MS = 1500;
 export const PERSON_LEFT_CONFIRM_MS = 10_000;
 export const MAX_RECOGNIZE_ATTEMPTS = 2;
+/** Minimum gap between recognition attempts of one track */
+export const RECOGNIZE_RETRY_MS = 2000;
 export const MATCH_MAX_DISTANCE = 0.25;
 
 export const EMOTION_SAMPLE_MS = 2500;

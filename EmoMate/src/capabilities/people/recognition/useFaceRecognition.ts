@@ -47,10 +47,13 @@ export interface UseFaceRecognitionParams {
 export interface UseFaceRecognitionReturn {
   /**
    * Takes a recognition photo now (not an observation, never sent to Claude) and
-   * recognizes every face in it, the user included. Resolves to null on any failure or
-   * when a recognition is already running; never rejects.
+   * recognizes every face in it, the user included. Resolves to 'busy' when nothing was
+   * tried (a recognition is already running or the camera is not ready), to null when the
+   * photo or the recognition failed; never rejects.
    */
-  recognizeNow: (position: CameraPosition) => Promise<RecognizedFace[] | null>;
+  recognizeNow: (position: CameraPosition) => Promise<RecognizedFace[] | null | 'busy'>;
+  /** A recognition request or recognition (turn photos included) is running */
+  isRecognizing: () => boolean;
   /**
    * Recognizes the faces in a photo, waiting at most `waitMs`; resolves to the labels of
    * the faces other than the user, or null when recognition did not finish
@@ -171,11 +174,11 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   }, []);
 
   const recognizeNow = useCallback(
-    async (position: CameraPosition): Promise<RecognizedFace[] | null> => {
+    async (position: CameraPosition): Promise<RecognizedFace[] | null | 'busy'> => {
       const capture = paramsRef.current.captureNowRef.current;
       // One recognition at a time: a request while another request or any recognition
-      // (turn photos included) is running is dropped
-      if (!capture || requestingRef.current || runningRef.current) return null;
+      // (turn photos included) is running is dropped without trying
+      if (!capture || requestingRef.current || runningRef.current) return 'busy';
       requestingRef.current = true;
       let tempUri: string | null = null;
       let uprightUri: string | null = null;
@@ -202,6 +205,8 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     },
     [recognize]
   );
+
+  const isRecognizing = useCallback(() => requestingRef.current || runningRef.current !== null, []);
 
   const recognizePhoto = useCallback(
     async (uri: string, position: CameraPosition, waitMs: number) => {
@@ -301,7 +306,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   }, []);
 
   return useMemo(
-    () => ({ recognizeNow, recognizePhoto, contextBlock, afterReply }),
-    [recognizeNow, recognizePhoto, contextBlock, afterReply]
+    () => ({ recognizeNow, isRecognizing, recognizePhoto, contextBlock, afterReply }),
+    [recognizeNow, isRecognizing, recognizePhoto, contextBlock, afterReply]
   );
 }

@@ -1,3 +1,4 @@
+import { RECOGNIZE_RETRY_MS } from './perceptionConfig';
 import type { FaceSample, PerceptionEventDraft } from './types';
 import {
   initialTrackState,
@@ -5,6 +6,7 @@ import {
   onCameraFlipped,
   onFaces,
   onRecognitionStarted,
+  onRecognitionSkipped,
   onRecognized,
   RecognizedFace,
   TrackState,
@@ -134,11 +136,27 @@ describe('trackReducer', () => {
   it('stops asking to recognize after MAX_RECOGNIZE_ATTEMPTS', () => {
     let s = run(back, 0, 1000, () => [face(2, 0.4)]).state;
     s = onRecognized(onRecognitionStarted(s, [2]), [2], null, 1000).state;
-    s = onRecognized(onRecognitionStarted(s, [2]), [2], null, 1100).state;
-    const r = run(s, 1200, 5000, () => [face(2, 0.4)]);
+    s = onRecognized(onRecognitionStarted(s, [2]), [2], null, 1000 + RECOGNIZE_RETRY_MS).state;
+    const r = run(s, 1100 + RECOGNIZE_RETRY_MS, 4000 + 2 * RECOGNIZE_RETRY_MS, () => [face(2, 0.4)]);
     expect(r.recognize.every((x) => x.ids.length === 0)).toBe(true);
     expect(r.state.tracks[0].recognizeAttempts).toBe(2);
     expect(r.state.tracks[0].faceLabel).toBeNull();
+  });
+
+  it('a skipped recognition clears the flag without using an attempt', () => {
+    const a = run(back, 0, 1000, () => [face(2, 0.4)]);
+    const s = onRecognitionSkipped(onRecognitionStarted(a.state, [2]), [2]);
+    expect(s.tracks[0].recognizing).toBe(false);
+    expect(s.tracks[0].recognizeAttempts).toBe(0);
+    expect(onFaces(s, [face(2, 0.4)], 1100).recognize).toEqual([2]);
+  });
+
+  it('waits RECOGNIZE_RETRY_MS after a failed attempt before asking again', () => {
+    let s = run(back, 0, 1000, () => [face(2, 0.4)]).state;
+    s = onRecognized(onRecognitionStarted(s, [2]), [2], null, 1000).state;
+    const early = onFaces(s, [face(2, 0.4)], 1000 + RECOGNIZE_RETRY_MS - 100);
+    expect(early.recognize).toEqual([]);
+    expect(onFaces(early.state, [face(2, 0.4)], 1000 + RECOGNIZE_RETRY_MS).recognize).toEqual([2]);
   });
 
   it('rebinding the same face within PERSON_LEFT_CONFIRM_MS logs nothing', () => {

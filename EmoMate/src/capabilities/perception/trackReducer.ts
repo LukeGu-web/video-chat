@@ -8,6 +8,7 @@ import {
   MATCH_MAX_DISTANCE,
   MAX_RECOGNIZE_ATTEMPTS,
   PERSON_LEFT_CONFIRM_MS,
+  RECOGNIZE_RETRY_MS,
   TRACK_LOST_MS,
   TRACK_STABLE_MS,
 } from './perceptionConfig';
@@ -27,6 +28,8 @@ export interface Track {
   /** session face label from sessionFaces ('f1'…), null until recognized */
   faceLabel: string | null;
   recognizeAttempts: number;
+  /** Time of the last finished attempt (success or failure), -Infinity before the first */
+  lastAttemptAt: number;
   recognizing: boolean;
   emotion: EmotionStabilizer;
 }
@@ -99,6 +102,7 @@ function newTrack(face: FaceSample, now: number): Track {
     isMe: false,
     faceLabel: null,
     recognizeAttempts: 0,
+    lastAttemptAt: -Infinity,
     recognizing: false,
     emotion: initialEmotionStabilizer,
   };
@@ -199,6 +203,7 @@ export function onFaces(
         t.faceLabel === null &&
         !t.recognizing &&
         t.recognizeAttempts < MAX_RECOGNIZE_ATTEMPTS &&
+        now - t.lastAttemptAt >= RECOGNIZE_RETRY_MS &&
         now - t.firstSeenAt >= TRACK_STABLE_MS
     )
     .map((t) => t.trackingId);
@@ -215,6 +220,15 @@ export function onRecognitionStarted(s: TrackState, trackingIds: number[]): Trac
   };
 }
 
+/** The request was not taken (recognizer busy, camera not ready): clear the flag, no attempt used. */
+export function onRecognitionSkipped(s: TrackState, trackingIds: number[]): TrackState {
+  const ids = new Set(trackingIds);
+  return {
+    ...s,
+    tracks: s.tracks.map((t) => (ids.has(t.trackingId) ? { ...t, recognizing: false } : t)),
+  };
+}
+
 /**
  * Apply a recognition result for the given tracks. faces === null means the
  * request failed: the attempt still counts, nothing is bound.
@@ -228,7 +242,7 @@ export function onRecognized(
   const ids = new Set(trackingIds);
   let tracks = s.tracks.map((t) =>
     ids.has(t.trackingId)
-      ? { ...t, recognizeAttempts: t.recognizeAttempts + 1, recognizing: false }
+      ? { ...t, recognizeAttempts: t.recognizeAttempts + 1, lastAttemptAt: now, recognizing: false }
       : t
   );
   if (faces === null) return { state: { ...s, tracks }, events: [] };

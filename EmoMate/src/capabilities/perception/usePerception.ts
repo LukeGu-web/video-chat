@@ -35,6 +35,7 @@ import {
   initialTrackState,
   onCameraFlipped,
   onFaces,
+  onRecognitionSkipped,
   onRecognitionStarted,
   onRecognized,
   type TrackState,
@@ -44,9 +45,9 @@ import type { CameraPosition, FrameSnapshot, ObjectDetection, PerceptionEventDra
 const TAG = 'Perception';
 
 export interface UsePerceptionParams {
-  recognition: Pick<UseFaceRecognitionReturn, 'recognizeNow'>;
-  /** The user's stabilized facial emotion, sent when it changes (nothing while the user is not in view) */
-  onUserEmotion: (e: EmotionType) => void;
+  recognition: Pick<UseFaceRecognitionReturn, 'recognizeNow' | 'isRecognizing'>;
+  /** The user's stabilized facial emotion when it changes; null once when the user is no longer in view (clear) */
+  onUserEmotion: (e: EmotionType | null) => void;
   /** Camera running (screen focused); when false the scene is forgotten without events */
   isActive?: boolean;
 }
@@ -79,7 +80,8 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
   // Bumped whenever the scene is forgotten (flip, inactive, gap): late recognition results are dropped
   const epochRef = useRef(0);
   const recognizingRef = useRef(false);
-  const lastUserEmotionRef = useRef<EmotionType | null>(null);
+  // undefined = nothing sent yet
+  const lastUserEmotionRef = useRef<EmotionType | null | undefined>(undefined);
   const lastDebugAtRef = useRef(0);
 
   const logEvents = useCallback((events: PerceptionEventDraft[]) => {
@@ -93,21 +95,25 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
 
   const syncUserEmotion = useCallback(() => {
     const emotion = userEmotionFromTracks(tracksRef.current.tracks);
-    if (emotion === null || emotion === lastUserEmotionRef.current) return;
+    if (emotion === lastUserEmotionRef.current) return;
     lastUserEmotionRef.current = emotion;
     debugLog(TAG, `user emotion -> ${emotion}`);
     paramsRef.current.onUserEmotion(emotion);
   }, []);
 
   /** Forget everyone and everything in view without events */
-  const forgetScene = useCallback((reason: string) => {
-    tracksRef.current = { ...initialTrackState, position: tracksRef.current.position };
-    objectsRef.current = initialObjectState;
-    lastDetectionsRef.current = [];
-    lastUserEmotionRef.current = null;
-    epochRef.current++;
-    debugLog(TAG, `scene reset (${reason})`);
-  }, []);
+  const forgetScene = useCallback(
+    (reason: string) => {
+      tracksRef.current = { ...initialTrackState, position: tracksRef.current.position };
+      objectsRef.current = initialObjectState;
+      lastDetectionsRef.current = [];
+      epochRef.current++;
+      debugLog(TAG, `scene reset (${reason})`);
+      // The user is no longer in view: clear the avatar's facial emotion
+      syncUserEmotion();
+    },
+    [syncUserEmotion]
+  );
 
   const publishDebug = useCallback(
     (now: number, force = false) => {
@@ -141,16 +147,18 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       // What was in view belongs to the other camera: no "gone" events for it
       objectsRef.current = initialObjectState;
       lastDetectionsRef.current = [];
-      lastUserEmotionRef.current = null;
       epochRef.current++;
       debugLog(TAG, `camera flipped to ${position}`);
       logEvents(r.events);
+      syncUserEmotion();
     },
-    [logEvents]
+    [logEvents, syncUserEmotion]
   );
 
   const startRecognition = useCallback(
     (ids: number[]) => {
+      // Recognizer busy (e.g. a turn photo): do not even start, the tracks ask again later
+      if (paramsRef.current.recognition.isRecognizing()) return;
       recognizingRef.current = true;
       tracksRef.current = onRecognitionStarted(tracksRef.current, ids);
       const position = tracksRef.current.position;
@@ -164,6 +172,12 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
           if (epoch !== epochRef.current) {
             // Tracks from before a flip or reset are gone; new tracks never had the flag set
             debugLog(TAG, `recognition result dropped (scene changed)`);
+            return;
+          }
+          if (faces === 'busy') {
+            // Nothing was tried: no attempt used
+            debugLog(TAG, `recognition for ${JSON.stringify(ids)} skipped (busy)`);
+            tracksRef.current = onRecognitionSkipped(tracksRef.current, ids);
             return;
           }
           debugLog(
@@ -183,13 +197,14 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
   const onSnapshot = useCallback(
     (s: FrameSnapshot) => {
       if (!activeRef.current) return;
+      // Flips come only from onCameraPositionChange; a queued frame of the other camera is stale
+      if (s.position !== tracksRef.current.position) return;
       const now = s.at;
       // The camera was off for a while (background, blur): what was in view is stale
       if (lastSnapshotAtRef.current > 0 && now - lastSnapshotAtRef.current > OBJECT_GONE_MS) {
         forgetScene('gap');
       }
       lastSnapshotAtRef.current = now;
-      if (s.position !== tracksRef.current.position) flipTo(s.position, now);
 
       const faces = onFaces(tracksRef.current, trackableFaces(s.faces), now);
       tracksRef.current = faces.state;
@@ -205,7 +220,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       if (faces.recognize.length > 0 && !recognizingRef.current) startRecognition(faces.recognize);
       publishDebug(now);
     },
-    [forgetScene, flipTo, logEvents, syncUserEmotion, startRecognition, publishDebug]
+    [forgetScene, logEvents, syncUserEmotion, startRecognition, publishDebug]
   );
 
   const onCameraPositionChange = useCallback(
@@ -233,19 +248,27 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
     return () => sub.remove();
   }, [forgetScene]);
 
+  /** Camera running and a recent frame: the tracked scene is current */
+  const isFresh = useCallback(
+    () => activeRef.current && Date.now() - lastSnapshotAtRef.current <= OBJECT_GONE_MS,
+    []
+  );
   const getPosition = useCallback(() => tracksRef.current.position, []);
-  const othersInView = useCallback(() => othersInTracks(tracksRef.current.tracks), []);
-  const presentFaces = useCallback(() => presentFacesFromTracks(tracksRef.current.tracks), []);
+  const othersInView = useCallback(() => isFresh() && othersInTracks(tracksRef.current.tracks), [isFresh]);
+  const presentFaces = useCallback(
+    () => (isFresh() ? presentFacesFromTracks(tracksRef.current.tracks) : []),
+    [isFresh]
+  );
 
   const sceneBlock = useCallback((): string | undefined => {
     // Camera not running or no recent frame: nothing current to describe
-    if (!activeRef.current || Date.now() - lastSnapshotAtRef.current > OBJECT_GONE_MS) return undefined;
+    if (!isFresh()) return undefined;
     return formatSceneBlock({
       position: tracksRef.current.position,
       userEmotion: userEmotionFromTracks(tracksRef.current.tracks),
       objects: objectsInView(objectsRef.current),
     });
-  }, []);
+  }, [isFresh]);
 
   return useMemo(
     () => ({ onSnapshot, onCameraPositionChange, getPosition, othersInView, presentFaces, sceneBlock }),
