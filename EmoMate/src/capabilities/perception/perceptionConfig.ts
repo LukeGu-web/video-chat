@@ -11,9 +11,13 @@ export const MAX_RECOGNIZE_ATTEMPTS = 2;
 export const RECOGNIZE_RETRY_MS = 2000;
 export const MATCH_MAX_DISTANCE = 0.25;
 
-export const EMOTION_SAMPLE_MS = 2500;
-export const EMOTION_STABILITY_COUNT = 3;
-export const EMOTION_MIN_CONFIDENCE = 0.6;
+/** Facial emotion is confirmed by a vote over the samples of the last EMOTION_WINDOW_MS */
+export const EMOTION_WINDOW_MS = 1000;
+/** When the 1 s window has too few samples (several faces share the model), look back this far */
+export const EMOTION_MAX_WINDOW_MS = 2000;
+export const EMOTION_MIN_SAMPLES = 3;
+/** Share of the window one emotion needs to be confirmed */
+export const EMOTION_AGREE_RATIO = 0.75;
 
 // Facial emotion model thresholds, from the 2026-12-06 device data (front camera):
 // smiles scored 0.92-1.0, surprise 0.63-0.87 (calm faces leak up to 0.5),

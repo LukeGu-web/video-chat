@@ -1,56 +1,93 @@
-import {
-  initialEmotionStabilizer,
-  sampleEmotion,
-  EmotionStabilizer,
-} from './emotionStabilizer';
+import { initialEmotionStabilizer, sampleEmotion, type EmotionStabilizer } from './emotionStabilizer';
+import type { FaceEmotion } from './faceEmotion';
 
-const joy = { emotion: 'joy' as const, confidence: 0.8 };
+function feed(s: EmotionStabilizer, list: [FaceEmotion, number][]): { state: EmotionStabilizer; changes: boolean[] } {
+  let state = s;
+  const changes: boolean[] = [];
+  for (const [emotion, at] of list) {
+    const r = sampleEmotion(state, emotion, at);
+    state = r.state;
+    changes.push(r.changed);
+  }
+  return { state, changes };
+}
 
 describe('sampleEmotion', () => {
-  it('ignores samples closer than EMOTION_SAMPLE_MS', () => {
-    const a = sampleEmotion(initialEmotionStabilizer, joy, 0);
-    const b = sampleEmotion(a.state, joy, 1000);
-    expect(a.state.count).toBe(1);
-    expect(b.state.count).toBe(1);
-    expect(b.changed).toBe(false);
+  it('confirms joy after about 1 s at 5 samples/s', () => {
+    const r = feed(initialEmotionStabilizer, [
+      ['joy', 0],
+      ['joy', 200],
+      ['joy', 400],
+      ['joy', 600],
+      ['joy', 800],
+    ]);
+    expect(r.state.current).toBe('joy');
+    expect(r.changes.indexOf(true)).toBe(2);
   });
 
-  it('changes after EMOTION_STABILITY_COUNT equal samples', () => {
-    const a = sampleEmotion(initialEmotionStabilizer, joy, 0);
-    const b = sampleEmotion(a.state, joy, 2500);
-    const c = sampleEmotion(b.state, joy, 5000);
-    expect(a.changed).toBe(false);
-    expect(b.changed).toBe(false);
-    expect(c.changed).toBe(true);
-    expect(c.state.current).toBe('joy');
+  it('one off-sample in the window does not block confirmation', () => {
+    const r = feed(initialEmotionStabilizer, [
+      ['joy', 0],
+      ['neutral', 200],
+      ['joy', 400],
+      ['joy', 600],
+      ['joy', 800],
+    ]);
+    expect(r.state.current).toBe('joy');
   });
 
-  it('neutral passes regardless of confidence', () => {
-    let s: EmotionStabilizer = { ...initialEmotionStabilizer, current: 'joy', candidate: 'joy' };
-    const neutral = { emotion: 'neutral' as const, confidence: 0.5 };
-    let changed = false;
-    [0, 2500, 5000].forEach((t) => {
-      const r = sampleEmotion(s, neutral, t);
-      s = r.state;
-      changed = r.changed;
-    });
-    expect(s.current).toBe('neutral');
-    expect(changed).toBe(true);
+  it('a mixed window does not confirm', () => {
+    const r = feed(initialEmotionStabilizer, [
+      ['joy', 0],
+      ['neutral', 200],
+      ['joy', 400],
+      ['neutral', 600],
+    ]);
+    expect(r.state.current).toBe('neutral');
+    expect(r.changes).toEqual([false, false, false, false]);
   });
 
-  it('low-confidence non-neutral sample is ignored', () => {
-    const a = sampleEmotion(initialEmotionStabilizer, joy, 0);
-    const b = sampleEmotion(a.state, { emotion: 'anger', confidence: 0.55 }, 2500);
-    expect(b.state.count).toBe(1);
-    expect(b.state.candidate).toBe('joy');
-    expect(b.changed).toBe(false);
+  it('returns to neutral in about 1 s', () => {
+    const joy = feed(initialEmotionStabilizer, [
+      ['joy', 0],
+      ['joy', 200],
+      ['joy', 400],
+    ]).state;
+    const r = feed(joy, [
+      ['neutral', 1600],
+      ['neutral', 1800],
+      ['neutral', 2000],
+    ]);
+    expect(r.state.current).toBe('neutral');
+    expect(r.changes[2]).toBe(true);
   });
 
-  it('a different emotion resets the candidate', () => {
-    const a = sampleEmotion(initialEmotionStabilizer, joy, 0);
-    const b = sampleEmotion(a.state, joy, 2500);
-    const c = sampleEmotion(b.state, { emotion: 'sadness', confidence: 0.8 }, 5000);
-    expect(c.state.count).toBe(1);
-    expect(c.state.candidate).toBe('sadness');
+  it('stretches the window to 2 s when samples are sparse', () => {
+    const r = feed(initialEmotionStabilizer, [
+      ['sadness', 0],
+      ['sadness', 600],
+      ['sadness', 1200],
+    ]);
+    expect(r.state.current).toBe('sadness');
+  });
+
+  it('drops samples older than 2 s', () => {
+    const r = feed(initialEmotionStabilizer, [
+      ['joy', 0],
+      ['joy', 100],
+      ['joy', 2500],
+    ]);
+    expect(r.state.current).toBe('neutral');
+    expect(r.state.samples).toHaveLength(1);
+  });
+
+  it('does not report the same confirmed emotion again', () => {
+    const r = feed(initialEmotionStabilizer, [
+      ['joy', 0],
+      ['joy', 200],
+      ['joy', 400],
+      ['joy', 600],
+    ]);
+    expect(r.changes).toEqual([false, false, true, false]);
   });
 });
