@@ -7,6 +7,7 @@ import {
   EMOTION_JOY_MIN,
   EMOTION_MAX_YAW,
   EMOTION_SAD_MIN,
+  EMOTION_SAD_MIN_EYES_CLOSED,
   EMOTION_SAD_MIN_EYE_OPEN,
   EMOTION_SURPRISE_MIN,
 } from './perceptionConfig';
@@ -30,9 +31,10 @@ const SURPRISE = 6;
 
 /**
  * Turns the 7 model scores into one emotion, or null when the frame should not count (head
- * turned beyond EMOTION_MAX_YAW). Sadness with (nearly) closed eyes, which the model confuses
- * with sadness, counts as neutral, so sleepy / squinting frames vote against sadness instead
- * of leaving only the drooping-lid frames in the vote. anger / disgust / fear never win.
+ * turned beyond EMOTION_MAX_YAW). With (nearly) closed eyes sadness needs
+ * EMOTION_SAD_MIN_EYES_CLOSED: a frowning sad face reads as closed eyes and scores high, while
+ * squinting / sleepy faces score lower; those count as neutral, so they vote against sadness.
+ * anger / disgust / fear never win.
  */
 export function classifyFaceEmotion(scores: ArrayLike<number>, avgEyeOpen: number, yaw: number): FaceEmotion | null {
   'worklet';
@@ -53,6 +55,8 @@ export function classifyFaceEmotion(scores: ArrayLike<number>, avgEyeOpen: numbe
     }
   }
 
-  if (best === 'sadness' && avgEyeOpen < EMOTION_SAD_MIN_EYE_OPEN) return 'neutral';
+  if (best === 'sadness' && avgEyeOpen < EMOTION_SAD_MIN_EYE_OPEN && bestScore < EMOTION_SAD_MIN_EYES_CLOSED) {
+    return 'neutral';
+  }
   return best;
 }

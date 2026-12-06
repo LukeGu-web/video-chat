@@ -21,12 +21,16 @@ export const EMOTION_AGREE_RATIO = 0.75;
 
 // Facial emotion model thresholds, from the 2026-12-06 device data (front camera):
 // smiles scored 0.92-1.0, surprise 0.63-0.87 (calm faces leak up to 0.5),
-// sadness with open eyes 0.43-0.67; closed eyes read as sadness.
+// sadness with open eyes 0.43-0.67. A frowning sad face reads as closed eyes to MLKit
+// (eye-open 0.01-0.02) with sadness 0.61-0.91, while squinting / half-closed eyes scored
+// sadness <= 0.34 and looking down at the phone about 0.05.
 export const EMOTION_JOY_MIN = 0.6;
 export const EMOTION_SURPRISE_MIN = 0.6;
 export const EMOTION_SAD_MIN = 0.4;
-/** Below this MLKit eye-open probability, a sadness result counts as neutral */
+/** Below this MLKit eye-open probability the eyes count as closed */
 export const EMOTION_SAD_MIN_EYE_OPEN = 0.35;
+/** With closed eyes, sadness needs this score; weaker sadness counts as neutral */
+export const EMOTION_SAD_MIN_EYES_CLOSED = 0.6;
 /** Beyond this head yaw (degrees), a frame is not trusted */
 export const EMOTION_MAX_YAW = 25;
 

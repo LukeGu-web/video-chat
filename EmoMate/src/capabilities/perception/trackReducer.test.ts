@@ -32,6 +32,8 @@ function face(
 /** Model scores (anger, disgust, fear, happiness, neutral, sadness, surprise) */
 const joyScores = [0, 0, 0, 0.95, 0.05, 0, 0];
 const sadScores = [0, 0.15, 0, 0, 0.05, 0.8, 0];
+/** Squinting / half-closed eyes: some sadness, mostly disgust (device data 2026-12-06) */
+const squintScores = [0.15, 0.5, 0, 0.05, 0.05, 0.25, 0];
 const joy = { emotionScores: joyScores, avgEyeOpen: 0.9 };
 
 /** Center of the box built by face(id, x) */
@@ -256,8 +258,8 @@ describe('trackReducer', () => {
     expect(byId.get(3)).toBe('neutral');
   });
 
-  it('sadness with closed eyes never confirms', () => {
-    const r = run(initialTrackState, 0, 2000, () => [face(1, 0.4, { emotionScores: sadScores, avgEyeOpen: 0.03 })], 200);
+  it('squinting never confirms sadness', () => {
+    const r = run(initialTrackState, 0, 2000, () => [face(1, 0.4, { emotionScores: squintScores, avgEyeOpen: 0.03 })], 200);
     expect(r.events.filter((e) => e.type === 'emotion-changed')).toEqual([]);
     expect(r.state.tracks[0].emotion.current).toBe('neutral');
   });
@@ -339,15 +341,22 @@ describe('trackReducer', () => {
     expect(m.get(1)).toBe(b);
   });
 
-  it('half-closed eyes hovering around the gate never confirm sadness', () => {
-    // Sleepy / squinting: eye-open alternates 0.3 / 0.4 while the model reads sadness
+  it('half-closed eyes hovering around the gate never confirm weak sadness', () => {
+    // Sleepy: eye-open alternates 0.3 / 0.4 while the model reads some sadness (0.5)
+    const weakSad = [0, 0.1, 0, 0.1, 0.3, 0.5, 0];
     const r = run(
       initialTrackState,
       0,
       5000,
-      (t) => [face(1, 0.4, { emotionScores: sadScores, avgEyeOpen: (t / 200) % 2 === 0 ? 0.3 : 0.4 })],
+      (t) => [face(1, 0.4, { emotionScores: weakSad, avgEyeOpen: (t / 200) % 2 === 0 ? 0.3 : 0.4 })],
       200
     );
     expect(r.events.filter((e) => e.type === 'emotion-changed')).toEqual([]);
+  });
+
+  it('a frowning sad face (eyes read as closed) is confirmed', () => {
+    const frown = [0.01, 0.05, 0.01, 0.01, 0.01, 0.91, 0];
+    const r = run(initialTrackState, 0, 1000, () => [face(1, 0.4, { emotionScores: frown, avgEyeOpen: 0.02 })], 200);
+    expect(r.events).toEqual([expect.objectContaining({ type: 'emotion-changed', emotion: 'sadness', subjectKey: 'me' })]);
   });
 });

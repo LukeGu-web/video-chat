@@ -28,8 +28,14 @@ describe('classifyFaceEmotion', () => {
     expect(classifyFaceEmotion(s({ sadness: 0.43, neutral: 0.25 }), 0.73, -11)).toBe('sadness');
   });
 
-  it('sadness with closed eyes counts as neutral, voting against sadness', () => {
-    expect(classifyFaceEmotion(s({ sadness: 0.79, disgust: 0.15 }), 0.03, 1)).toBe('neutral');
+  it('a frowning sad face reads as closed eyes but still counts when the model is sure', () => {
+    expect(classifyFaceEmotion(s({ sadness: 0.84, disgust: 0.08 }), 0.01, 1)).toBe('sadness');
+    expect(classifyFaceEmotion(s({ sadness: 0.6 }), 0.02, 0)).toBe('sadness');
+  });
+
+  it('weaker sadness with closed eyes counts as neutral, voting against sadness', () => {
+    expect(classifyFaceEmotion(s({ sadness: 0.59, neutral: 0.2 }), 0.03, 1)).toBe('neutral');
+    expect(classifyFaceEmotion(s({ disgust: 0.39, sadness: 0.34 }), 0.02, -2)).toBe('neutral');
   });
 
   it('sadness at eye-open exactly 0.35 is trusted', () => {
