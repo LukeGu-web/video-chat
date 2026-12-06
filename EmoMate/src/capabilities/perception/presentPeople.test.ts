@@ -1,9 +1,9 @@
 import type { Person } from '../people/types';
 import { initialEmotionStabilizer } from './emotionStabilizer';
 import {
+  lookBlockedByTracks,
   mergePresentFaces,
   nameForFace,
-  othersInTracks,
   presentFacesFromTracks,
   trackableFaces,
   unrecognizedOthersCount,
@@ -89,10 +89,14 @@ describe('track selectors', () => {
     expect(userEmotionFromTracks(tracks.slice(1))).toBeNull();
   });
 
-  it('others in view are tracks that are not the user', () => {
-    expect(othersInTracks(tracks)).toBe(true);
-    expect(othersInTracks([tracks[0]])).toBe(false);
-    expect(othersInTracks([])).toBe(false);
+  it('a lone face never blocks look, recognized or not', () => {
+    expect(lookBlockedByTracks([tracks[1]])).toBe(false); // someone else, alone
+    expect(lookBlockedByTracks([{ ...tracks[1], faceLabel: null }])).toBe(false); // unrecognized, alone
+    expect(lookBlockedByTracks([])).toBe(false);
+  });
+  it('two or more faces block look when one of them is not the user', () => {
+    expect(lookBlockedByTracks(tracks)).toBe(true); // user + someone
+    expect(lookBlockedByTracks([tracks[1], { ...tracks[1], trackingId: 99, faceLabel: null }])).toBe(true);
   });
 
   it('counts tracked others without a label, never the user or labelled ones', () => {

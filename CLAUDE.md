@@ -152,7 +152,7 @@ video-chat/
 
 #### Visual Moments (capabilities/vision/moments/)
 
-- **Claude sees a photo only when the user asks**: "what is this" / "你看看…" phrases, or the `look_at_camera` tool (offered on either camera when no one else is in view and the scene is fresh)
+- **Claude sees a photo only when the user asks**: "what is this" / "你看看…" phrases, or the `look_at_camera` tool (offered on either camera when the scene is fresh and shows one face at most, recognized or not; not offered with two or more faces when one of them is not the user)
 - **Turn with a photo**: the photo goes into that turn's Claude request; no speech is triggered by the moment itself. Introduce photos only save an avatar
 - **Observation log**: holds the passive perception events (and photo observations from earlier versions); the session's entries sit in the system prompt and may be mentioned once
 - **Timeline**: "观察记录" screen with deletion; photos kept 7 days

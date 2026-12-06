@@ -23,8 +23,8 @@ import { describeEvent } from './eventText';
 import { initialObjectState, objectsInView, onObjects, type ObjectState } from './objectReducer';
 import { DEBUG_OVERLAY_INTERVAL_MS, OBJECT_GONE_MS } from './perceptionConfig';
 import {
+  lookBlockedByTracks,
   nameForFace,
-  othersInTracks,
   presentFacesFromTracks,
   trackableFaces,
   unrecognizedOthersCount,
@@ -60,7 +60,7 @@ export interface UsePerceptionReturn {
   /** Camera running with a recent frame: the scene (and who is in view) is known */
   isFresh: () => boolean;
   /** A tracked face that is not the user */
-  othersInView: () => boolean;
+  lookBlockedByPeople: () => boolean;
   presentFaces: () => PresentFace[];
   sceneBlock: () => string | undefined;
 }
@@ -257,7 +257,10 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
     []
   );
   const getPosition = useCallback(() => tracksRef.current.position, []);
-  const othersInView = useCallback(() => isFresh() && othersInTracks(tracksRef.current.tracks), [isFresh]);
+  const lookBlockedByPeople = useCallback(
+    () => isFresh() && lookBlockedByTracks(tracksRef.current.tracks),
+    [isFresh]
+  );
   const presentFaces = useCallback(
     () => (isFresh() ? presentFacesFromTracks(tracksRef.current.tracks) : []),
     [isFresh]
@@ -275,7 +278,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
   }, [isFresh]);
 
   return useMemo(
-    () => ({ onSnapshot, onCameraPositionChange, getPosition, isFresh, othersInView, presentFaces, sceneBlock }),
-    [onSnapshot, onCameraPositionChange, getPosition, isFresh, othersInView, presentFaces, sceneBlock]
+    () => ({ onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneBlock }),
+    [onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneBlock]
   );
 }

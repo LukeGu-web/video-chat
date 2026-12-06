@@ -74,7 +74,7 @@ export interface AIConversationFlowConfig {
   recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'afterReply'>;
 
   /** Live camera perception: the scene right now and who is in view */
-  perception: Pick<UsePerceptionReturn, 'getPosition' | 'isFresh' | 'othersInView' | 'presentFaces' | 'sceneBlock'>;
+  perception: Pick<UsePerceptionReturn, 'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneBlock'>;
 }
 
 export interface UseAIConversationFlowReturn {
@@ -147,15 +147,12 @@ export const useAIConversationFlow = (
         // Who is here right now: tracked faces plus the faces in this turn's photo
         const presentFaces = mergePresentFaces(perception.presentFaces(), photoLabels);
         const peopleBlock = recognition?.contextBlock(presentFaces);
-        // With people in view, looking at the camera would be about them: recognition answers that
-        const lookOffered =
-          !peopleBlock &&
-          shouldOfferLookTool({
-            hasImage: !!moment,
-            cameraReady,
-            othersInView: perception.othersInView(),
-            sceneFresh: perception.isFresh(),
-          });
+        const lookOffered = shouldOfferLookTool({
+          hasImage: !!moment,
+          cameraReady,
+          peopleBlockLook: perception.lookBlockedByPeople(),
+          sceneFresh: perception.isFresh(),
+        });
 
         const { entries, session } = useObservationStore.getState();
         const visionContext = [
@@ -163,7 +160,7 @@ export const useAIConversationFlow = (
             hasImage: sendImage,
             photoKeptOnPhone: !!moment && !sendImage,
             // Tracked faces count too: without them the note tells her to say she did not see clearly
-            peopleInView: !!peopleBlock && presentFaces.length > 0,
+            peopleInView: presentFaces.length > 0,
             observationsText: formatObservationsForPrompt(entries, session.sessionId),
             lookOffered,
           }),

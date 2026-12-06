@@ -21,18 +21,18 @@ export type ApiMessage = { role: 'user' | 'assistant'; content: unknown };
 
 /**
  * The tool may be called on either camera when it is running, no photo is attached yet
- * and the live scene is current and shows nobody but the user (a question then is about
- * the people, answered by on-device recognition). A stale scene says nothing about who
- * is in view, so the tool is not offered.
+ * and the live scene is current. It is offered unless the people in view block it (two or
+ * more faces, one of them not the user). A stale scene says nothing about who is in view,
+ * so the tool is not offered.
  */
 export function shouldOfferLookTool(args: {
   hasImage: boolean;
   cameraReady: boolean;
-  othersInView: boolean;
+  peopleBlockLook: boolean;
   /** Perception has a recent frame from a running camera */
   sceneFresh: boolean;
 }): boolean {
-  return !args.hasImage && args.cameraReady && args.sceneFresh && !args.othersInView;
+  return !args.hasImage && args.cameraReady && args.sceneFresh && !args.peopleBlockLook;
 }
 
 const CAPTURE_FAILED_TEXT = '这次没拍到画面';

@@ -47,9 +47,13 @@ export function userEmotionFromTracks(tracks: Track[]): EmotionType | null {
   return tracks.find((t) => t.isMe)?.emotion.current ?? null;
 }
 
-/** A tracked face that is not the user (recognized or not) */
-export function othersInTracks(tracks: Track[]): boolean {
-  return tracks.some((t) => !t.isMe);
+/**
+ * Whether the faces in view keep the camera private from look_at_camera. A lone face may be
+ * the user at an awkward angle or not recognized yet; only a second face that is not the user
+ * keeps the camera private.
+ */
+export function lookBlockedByTracks(tracks: Track[]): boolean {
+  return tracks.length >= 2 && tracks.some((t) => !t.isMe);
 }
 
 /** Tracked faces that are not the user and have no recognized label (failed or pending recognition) */
