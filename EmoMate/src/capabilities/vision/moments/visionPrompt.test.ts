@@ -76,4 +76,16 @@ describe('buildVisionContext', () => {
     // The general note would also cover "who is next to me" and make her say she did not see
     expect(text).not.toContain('如果用户让你看现在的东西');
   });
+
+  it('points people-in-view turns to the look tool when it is offered', () => {
+    const text = buildVisionContext({
+      hasImage: false,
+      peopleInView: true,
+      lookOffered: true,
+      observationsText: '',
+    })!;
+    expect(text).toContain('问到他们时不要说没看清或看不到');
+    expect(text).toContain('如果需要看现在的画面,就调用 look_at_camera 看一眼');
+    expect(text).not.toContain('就说你这次没看清');
+  });
 });

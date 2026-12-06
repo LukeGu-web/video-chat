@@ -16,6 +16,9 @@ const PHOTO_ON_PHONE_NOTE = `用户这句话拍了一张照片,照片里的人�
 // Recognized people are in view but no photo was taken: asking who they are needs no picture
 const PEOPLE_IN_VIEW_NOTE = `镜头里的人已经在手机上认出来了(见"镜头里现在的人"),认人不需要看照片:问到他们时不要说没看清或看不到,直接按认人结果回应。这一回合没有新的照片,不要把上面看到过的东西当成现在的画面;如果用户让你看别的东西,就说你这次没看清,请对方再给你看一下。`;
 
+// Same note when the look tool is offered: look instead of saying it did not see
+const PEOPLE_IN_VIEW_NOTE_WITH_LOOK = `镜头里的人已经在手机上认出来了(见"镜头里现在的人"),认人不需要看照片:问到他们时不要说没看清或看不到,直接按认人结果回应。这一回合没有新的照片,不要把上面看到过的东西当成现在的画面;如果需要看现在的画面,就调用 look_at_camera 看一眼。`;
+
 // When the look tool is offered, the model should look instead of saying it did not see
 const NO_IMAGE_NOTE_WITH_LOOK = `这一回合没有新的照片。不要把上面看到过的东西当成现在的画面;如果需要看现在的画面,就调用 look_at_camera 看一眼。`;
 
@@ -46,7 +49,8 @@ export function buildVisionContext(args: {
     }
   }
   if (args.photoKeptOnPhone) parts.push(PHOTO_ON_PHONE_NOTE);
-  else if (args.peopleInView && !args.hasImage) parts.push(PEOPLE_IN_VIEW_NOTE);
+  else if (args.peopleInView && !args.hasImage)
+    parts.push(args.lookOffered ? PEOPLE_IN_VIEW_NOTE_WITH_LOOK : PEOPLE_IN_VIEW_NOTE);
   if (args.hasImage) parts.push(IMAGE_RULES);
   if (args.lookOffered) parts.push(LOOK_RULES);
   return parts.length > 0 ? parts.join('\n\n') : undefined;
