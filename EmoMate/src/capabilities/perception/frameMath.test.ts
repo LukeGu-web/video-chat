@@ -1,7 +1,9 @@
 import {
   classLabel,
+  faceToModelInput,
   frameBoxToUpright,
   frameToModelInput,
+  nextEmotionFace,
   modelBoxToNorm,
   parseDetections,
   uprightSize,
@@ -237,5 +239,83 @@ describe('classLabel', () => {
     expect(classLabel(11)).toBeNull();
     expect(classLabel(-1)).toBeNull();
     expect(classLabel(500)).toBeNull();
+  });
+});
+
+// w x h BGRA buffer with R = x, G = y, B = 7, and 8 bytes of row padding
+function makeCoordBuffer(w: number, h: number): { pixels: Uint8Array; bytesPerRow: number } {
+  const bytesPerRow = w * 4 + 8;
+  const pixels = new Uint8Array(bytesPerRow * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * bytesPerRow + x * 4;
+      pixels[i] = 7; // B
+      pixels[i + 1] = y; // G
+      pixels[i + 2] = x; // R
+      pixels[i + 3] = 255;
+    }
+  }
+  return { pixels, bytesPerRow };
+}
+
+/** RGB of output pixel (ox, oy) */
+function at(out: Uint8Array, size: number, ox: number, oy: number): [number, number, number] {
+  const i = (oy * size + ox) * 3;
+  return [out[i], out[i + 1], out[i + 2]];
+}
+
+describe('faceToModelInput', () => {
+  it("'up': the centre of a square crop is the face centre", () => {
+    const { pixels, bytesPerRow } = makeCoordBuffer(40, 40);
+    const out = new Uint8Array(10 * 10 * 3);
+    faceToModelInput(pixels, 40, 40, bytesPerRow, 'bgra', 'up', { x: 10, y: 10, width: 10, height: 10 }, 10, out);
+    expect(at(out, 10, 5, 5)).toEqual([15, 15, 7]);
+    expect(at(out, 10, 0, 0)).toEqual([10, 10, 7]);
+  });
+
+  it("'up': a tall face gets a square crop with side = height", () => {
+    const { pixels, bytesPerRow } = makeCoordBuffer(40, 40);
+    const out = new Uint8Array(20 * 20 * 3);
+    faceToModelInput(pixels, 40, 40, bytesPerRow, 'bgra', 'up', { x: 10, y: 5, width: 6, height: 20 }, 20, out);
+    expect(at(out, 20, 0, 0)).toEqual([3, 5, 7]);
+    expect(at(out, 20, 19, 19)).toEqual([22, 24, 7]);
+  });
+
+  it('clamps at the picture edge', () => {
+    const { pixels, bytesPerRow } = makeCoordBuffer(40, 40);
+    const out = new Uint8Array(10 * 10 * 3);
+    faceToModelInput(pixels, 40, 40, bytesPerRow, 'bgra', 'up', { x: 0, y: 0, width: 10, height: 4 }, 10, out);
+    expect(at(out, 10, 0, 0)).toEqual([0, 0, 7]);
+    expect(at(out, 10, 9, 9)).toEqual([9, 6, 7]);
+    expect(Array.from(out).every((v) => Number.isInteger(v) && v >= 0 && v <= 39)).toBe(true);
+  });
+
+  it('rgba channel order', () => {
+    const { pixels, bytesPerRow } = makeCoordBuffer(40, 40);
+    const out = new Uint8Array(10 * 10 * 3);
+    faceToModelInput(pixels, 40, 40, bytesPerRow, 'rgba', 'up', { x: 10, y: 10, width: 10, height: 10 }, 10, out);
+    expect(at(out, 10, 5, 5)).toEqual([7, 15, 15]);
+  });
+
+  it.each<FrameOrientation>(['right', 'left', 'down'])(
+    "'%s': a whole-picture crop matches frameToModelInput",
+    (orientation) => {
+      const { pixels, bytesPerRow } = makeCoordBuffer(12, 12);
+      const a = new Uint8Array(6 * 6 * 3);
+      const b = new Uint8Array(6 * 6 * 3);
+      frameToModelInput(pixels, 12, 12, bytesPerRow, 'bgra', orientation, 6, a);
+      faceToModelInput(pixels, 12, 12, bytesPerRow, 'bgra', orientation, { x: 0, y: 0, width: 12, height: 12 }, 6, b);
+      expect(Array.from(b)).toEqual(Array.from(a));
+    }
+  );
+});
+
+describe('nextEmotionFace', () => {
+  it('rotates through the ids and wraps', () => {
+    expect(nextEmotionFace([5, 2, 9], -1)).toBe(2);
+    expect(nextEmotionFace([5, 2, 9], 2)).toBe(5);
+    expect(nextEmotionFace([5, 2, 9], 9)).toBe(2);
+    expect(nextEmotionFace([7], 7)).toBe(7);
+    expect(nextEmotionFace([], 3)).toBe(-1);
   });
 });

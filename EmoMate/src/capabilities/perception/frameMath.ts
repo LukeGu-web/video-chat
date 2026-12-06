@@ -38,6 +38,39 @@ export function uprightSize(srcW: number, srcH: number, orientation: FrameOrient
 }
 
 /**
+ * Byte index in the raw buffer of upright pixel (u, v); `orientation` follows
+ * UIImage.Orientation semantics (see the header).
+ */
+function uprightToRawIndex(
+  u: number,
+  v: number,
+  srcW: number,
+  srcH: number,
+  bytesPerRow: number,
+  orientation: FrameOrientation
+): number {
+  'worklet';
+  let x: number;
+  let y: number;
+  if (orientation === 'up') {
+    x = u;
+    y = v;
+  } else if (orientation === 'down') {
+    x = srcW - 1 - u;
+    y = srcH - 1 - v;
+  } else if (orientation === 'right') {
+    // Upright (X, Y) = (1 - v, u) of the raw buffer -> raw x from Y, raw y from 1 - X
+    x = v;
+    y = srcH - 1 - u;
+  } else {
+    // Upright (X, Y) = (v, 1 - u) -> raw x from 1 - Y, raw y from X
+    x = srcW - 1 - v;
+    y = u;
+  }
+  return y * bytesPerRow + x * 4;
+}
+
+/**
  * Fills `out` (size*size*3 bytes, RGB) from a 4-byte-per-pixel buffer, turned upright.
  * `orientation` follows UIImage.Orientation semantics (see the header): 'right' means the
  * buffer must be turned 90 degrees clockwise to be upright, 'left' counter-clockwise.
@@ -61,24 +94,7 @@ export function frameToModelInput(
     const v = Math.min(up.height - 1, Math.floor(((oy + 0.5) * up.height) / size));
     for (let ox = 0; ox < size; ox++) {
       const u = Math.min(up.width - 1, Math.floor(((ox + 0.5) * up.width) / size));
-      let x: number;
-      let y: number;
-      if (orientation === 'up') {
-        x = u;
-        y = v;
-      } else if (orientation === 'down') {
-        x = srcW - 1 - u;
-        y = srcH - 1 - v;
-      } else if (orientation === 'right') {
-        // Upright (X, Y) = (1 - v, u) of the raw buffer -> raw x from Y, raw y from 1 - X
-        x = v;
-        y = srcH - 1 - u;
-      } else {
-        // Upright (X, Y) = (v, 1 - u) -> raw x from 1 - Y, raw y from X
-        x = srcW - 1 - v;
-        y = u;
-      }
-      const i = y * bytesPerRow + x * 4;
+      const i = uprightToRawIndex(u, v, srcW, srcH, bytesPerRow, orientation);
       out[o] = pixels[i + rOff];
       out[o + 1] = pixels[i + 1];
       out[o + 2] = pixels[i + bOff];
@@ -117,6 +133,58 @@ export function frameBoxToUpright(
   if (orientation === 'left') return { x: v0, y: 1 - u1, width: v1 - v0, height: u1 - u0 };
   if (orientation === 'down') return { x: 1 - u1, y: 1 - v1, width: u1 - u0, height: v1 - v0 };
   return { x: u0, y: v0, width: u1 - u0, height: v1 - v0 };
+}
+
+/**
+ * Fills `out` (size*size*3 bytes, RGB) with a square crop around a face for the emotion model.
+ * `bounds` are MLKit face bounds in raw-buffer pixels (as for frameBoxToUpright). The crop is
+ * square in the upright picture, centred on the face, side = the longer face side; pixels
+ * outside the picture repeat the nearest edge. Nearest-neighbour sampling.
+ */
+export function faceToModelInput(
+  pixels: Uint8Array,
+  srcW: number,
+  srcH: number,
+  bytesPerRow: number,
+  channels: ChannelOrder,
+  orientation: FrameOrientation,
+  bounds: { x: number; y: number; width: number; height: number },
+  size: number,
+  out: Uint8Array
+): void {
+  'worklet';
+  const up = uprightSize(srcW, srcH, orientation);
+  const box = frameBoxToUpright(bounds, srcW, srcH, orientation);
+  const side = Math.max(box.width * up.width, box.height * up.height);
+  const x0 = (box.x + box.width / 2) * up.width - side / 2;
+  const y0 = (box.y + box.height / 2) * up.height - side / 2;
+  const rOff = channels === 'bgra' ? 2 : 0;
+  const bOff = channels === 'bgra' ? 0 : 2;
+  let o = 0;
+  for (let oy = 0; oy < size; oy++) {
+    const v = Math.min(up.height - 1, Math.max(0, Math.floor(y0 + ((oy + 0.5) * side) / size)));
+    for (let ox = 0; ox < size; ox++) {
+      const u = Math.min(up.width - 1, Math.max(0, Math.floor(x0 + ((ox + 0.5) * side) / size)));
+      const i = uprightToRawIndex(u, v, srcW, srcH, bytesPerRow, orientation);
+      out[o] = pixels[i + rOff];
+      out[o + 1] = pixels[i + 1];
+      out[o + 2] = pixels[i + bOff];
+      o += 3;
+    }
+  }
+}
+
+/** Next face for the emotion model: the smallest tracking id above `lastId`, wrapping; -1 if none */
+export function nextEmotionFace(trackingIds: readonly number[], lastId: number): number {
+  'worklet';
+  let next = -1;
+  let smallest = -1;
+  for (let i = 0; i < trackingIds.length; i++) {
+    const id = trackingIds[i];
+    if (smallest === -1 || id < smallest) smallest = id;
+    if (id > lastId && (next === -1 || id < next)) next = id;
+  }
+  return next === -1 ? smallest : next;
 }
 
 /** Detector box [ymin, xmin, ymax, xmax] (already upright, 0-1) -> NormBox, clipped to 0..1 */
