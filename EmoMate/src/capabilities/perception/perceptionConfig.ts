@@ -15,6 +15,17 @@ export const EMOTION_SAMPLE_MS = 2500;
 export const EMOTION_STABILITY_COUNT = 3;
 export const EMOTION_MIN_CONFIDENCE = 0.6;
 
+// Facial emotion model thresholds, from the 2026-12-06 device data (front camera):
+// smiles scored 0.92-1.0, surprise 0.63-0.87 (calm faces leak up to 0.5),
+// sadness with open eyes 0.43-0.67; closed eyes read as sadness.
+export const EMOTION_JOY_MIN = 0.6;
+export const EMOTION_SURPRISE_MIN = 0.6;
+export const EMOTION_SAD_MIN = 0.4;
+/** Below this MLKit eye-open probability, a sadness result is not trusted */
+export const EMOTION_SAD_MIN_EYE_OPEN = 0.35;
+/** Beyond this head yaw (degrees), a frame is not trusted */
+export const EMOTION_MAX_YAW = 25;
+
 export const OBJECT_MIN_SCORE = 0.5;
 export const OBJECT_APPEAR_WINDOW_MS = 4000;
 export const OBJECT_GONE_MS = 10_000;
