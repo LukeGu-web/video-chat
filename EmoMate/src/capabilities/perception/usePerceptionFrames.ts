@@ -272,6 +272,9 @@ export function usePerceptionFrames({ isActive, position, onSnapshot }: UsePerce
   return useFrameOutput({
     targetResolution: FRAME_TARGET,
     pixelFormat: 'rgb',
+    // Upright buffers (orientation 'up', not mirrored, 768x1024). With sensor-native buffers the
+    // back camera reports 'left', which ML Kit reads 180 degrees off and finds no faces (device test).
+    enablePhysicalBufferRotation: true,
     onFrame,
   });
 }
