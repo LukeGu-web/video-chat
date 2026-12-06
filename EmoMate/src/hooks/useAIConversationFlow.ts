@@ -71,7 +71,7 @@ export interface AIConversationFlowConfig {
   setLooking?: (value: boolean) => void;
 
   /** Face recognition: who is in this turn's photo and in view */
-  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'afterReply'>;
+  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'recognizedInView' | 'afterReply'>;
 
   /** Live camera perception: the scene right now and who is in view */
   perception: Pick<UsePerceptionReturn, 'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneBlock'>;
@@ -159,8 +159,9 @@ export const useAIConversationFlow = (
           buildVisionContext({
             hasImage: sendImage,
             photoKeptOnPhone: !!moment && !sendImage,
-            // Tracked faces count too: without them the note tells her to say she did not see clearly
-            peopleInView: presentFaces.length > 0,
+            // A recognized person in view right now (tracked or in this turn's photo); strangers and
+            // labels left over from an earlier session do not count
+            peopleInView: recognition?.recognizedInView(presentFaces) ?? false,
             observationsText: formatObservationsForPrompt(entries, session.sessionId),
             lookOffered,
           }),

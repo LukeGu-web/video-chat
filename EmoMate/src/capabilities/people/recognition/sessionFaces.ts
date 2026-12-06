@@ -93,6 +93,14 @@ export function facesInView(
     .map((f) => ({ ...f, mentioned: alreadyTalkedAbout(f, state), presentNow: presentLabels.includes(f.label) }));
 }
 
+/**
+ * A recognized person (sure or maybe, not a stranger) of this session is in view right now.
+ * A tracker label that belongs to no face of this session (e.g. a new session) does not count.
+ */
+export function hasRecognizedPresent(state: SessionState, now: number, presentLabels: string[]): boolean {
+  return facesInView(state, now, presentLabels).some((f) => f.presentNow && f.kind !== 'stranger' && !!f.personId);
+}
+
 /** Records the labels from a <seen> tag; unknown labels are ignored */
 export function markSeen(state: SessionState, labels: string[]): SessionState {
   const known = state.faces.filter((f) => labels.includes(f.label));

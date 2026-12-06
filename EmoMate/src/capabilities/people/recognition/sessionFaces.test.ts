@@ -1,6 +1,7 @@
 import type { FaceVerdict } from './classify';
 import {
   greetingText,
+  hasRecognizedPresent,
   markGreeted,
   markSeen,
   mergeRecognition,
@@ -120,6 +121,31 @@ describe('shouldAutoSave', () => {
 
   it('remembers which photo was saved for a label', () => {
     expect(recordAutoSave(s, 'f1', 'p1', 'ph1').autoPhotoByLabel).toEqual({ f1: 'ph1' });
+  });
+});
+
+describe('hasRecognizedPresent', () => {
+  const s = mergeRecognition(
+    newSession('s1'),
+    's1',
+    [face(), face({ kind: 'stranger', personId: null, deg: 90, index: 1 })],
+    1000
+  );
+
+  it('is true when a recognized person is in view right now', () => {
+    expect(hasRecognizedPresent(s, 2000, ['f1'])).toBe(true);
+  });
+
+  it('is false when only a stranger is in view', () => {
+    expect(hasRecognizedPresent(s, 2000, ['f2'])).toBe(false);
+  });
+
+  it('is false when the recognized person was only seen earlier', () => {
+    expect(hasRecognizedPresent(s, 2000, [])).toBe(false);
+  });
+
+  it('is false when the tracker label belongs to no face of this session (a new session)', () => {
+    expect(hasRecognizedPresent(newSession('s2'), 2000, ['f1'])).toBe(false);
   });
 });
 

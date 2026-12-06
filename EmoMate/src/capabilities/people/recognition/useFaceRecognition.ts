@@ -25,6 +25,7 @@ import { formatRecognitionBlock } from './recognitionPrompt';
 import { currentSessionState, updateSessionState } from './recognitionStore';
 import {
   greetingText,
+  hasRecognizedPresent,
   markGreeted,
   markSeen,
   mergeRecognitionWithLabels,
@@ -63,6 +64,8 @@ export interface UseFaceRecognitionReturn {
   recognizePhoto: (uri: string, position: CameraPosition, waitMs: number) => Promise<string[] | null>;
   /** Prompt block of people in view (remembers what was offered); `present` are here right now */
   contextBlock: (present: { faceLabel: string; emotion: EmotionType }[]) => string | undefined;
+  /** A recognized person (not a stranger) of this session is among `present` right now */
+  recognizedInView: (present: { faceLabel: string }[]) => boolean;
   /** Bookkeeping after a reply; returns people who got a face crop instead of the turn photo */
   afterReply: (args: {
     seenLabels: string[];
@@ -227,6 +230,16 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     [recognize]
   );
 
+  const recognizedInView = useCallback(
+    (present: { faceLabel: string }[]) =>
+      hasRecognizedPresent(
+        currentSessionState(),
+        Date.now(),
+        present.map((p) => p.faceLabel)
+      ),
+    []
+  );
+
   const contextBlock = useCallback((present: { faceLabel: string; emotion: EmotionType }[]) => {
     const current = currentSessionState();
     debugLog('FaceDiag',`contextBlock: session ${current.sessionId}, mentioned ${JSON.stringify(current.mentioned)}, present ${JSON.stringify(present)}`);
@@ -320,7 +333,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   }, []);
 
   return useMemo(
-    () => ({ recognizeNow, isRecognizing, recognizePhoto, contextBlock, afterReply }),
-    [recognizeNow, isRecognizing, recognizePhoto, contextBlock, afterReply]
+    () => ({ recognizeNow, isRecognizing, recognizePhoto, contextBlock, recognizedInView, afterReply }),
+    [recognizeNow, isRecognizing, recognizePhoto, contextBlock, recognizedInView, afterReply]
   );
 }
