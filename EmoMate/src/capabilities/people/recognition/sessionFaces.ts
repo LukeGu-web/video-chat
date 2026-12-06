@@ -101,6 +101,13 @@ export function hasRecognizedPresent(state: SessionState, now: number, presentLa
   return facesInView(state, now, presentLabels).some((f) => f.presentNow && f.kind !== 'stranger' && !!f.personId);
 }
 
+/** Person ids of this session's faces surely recognized and in view right now */
+export function recognizedPresentPeople(state: SessionState, now: number, presentLabels: string[]): string[] {
+  return facesInView(state, now, presentLabels)
+    .filter((f) => f.presentNow && f.kind === 'sure' && !!f.personId)
+    .map((f) => f.personId as string);
+}
+
 /** Records the labels from a <seen> tag; unknown labels are ignored */
 export function markSeen(state: SessionState, labels: string[]): SessionState {
   const known = state.faces.filter((f) => labels.includes(f.label));

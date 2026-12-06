@@ -38,6 +38,15 @@ export function shouldOfferLookTool(args: {
 const CAPTURE_FAILED_TEXT = '这次没拍到画面';
 
 /**
+ * Sentence that goes next to the look photo when recognized people are in view: without it
+ * she describes them as strangers in a picture instead of talking about them by name.
+ */
+export function lookPeopleNote(people: { name: string; text: string }[]): string | undefined {
+  if (people.length === 0) return undefined;
+  return `画面里的人手机已经认出来了:${people.map((p) => p.text).join('、')}。说到画面里的人时直接用称呼(比如"${people[0].name} 这件……"),不要把认出的人当成照片里的陌生人去描述长相。`;
+}
+
+/**
  * Messages for the second request: the original messages, the assistant turn that
  * called the tool, and a user turn carrying the tool result (photo or error).
  */
@@ -45,7 +54,9 @@ export function buildLookFollowUpMessages(
   messages: ApiMessage[],
   firstRawText: string,
   toolUseId: string,
-  photoBase64: string | null
+  photoBase64: string | null,
+  /** From lookPeopleNote: who in the picture is already recognized */
+  peopleNote?: string
 ): ApiMessage[] {
   const assistantContent: object[] = [];
   if (firstRawText.trim()) assistantContent.push({ type: 'text', text: firstRawText });
@@ -58,7 +69,7 @@ export function buildLookFollowUpMessages(
           tool_use_id: toolUseId,
           content: [
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: photoBase64 } },
-            { type: 'text', text: `这是你现在从摄像头看到的画面。\n${IMAGE_RULES}` },
+            { type: 'text', text: `这是你现在从摄像头看到的画面。\n${peopleNote ? `${peopleNote}\n` : ''}${IMAGE_RULES}` },
           ],
         }
       : {

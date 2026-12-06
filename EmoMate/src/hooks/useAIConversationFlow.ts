@@ -21,6 +21,7 @@ import type { ChatAIConfig, SendMessageResult } from './useChatAI';
 import {
   buildVisionContext,
   formatObservationsForPrompt,
+  lookPeopleNote,
   shouldOfferLookTool,
   type AttachedMoment,
 } from '../capabilities/vision/moments';
@@ -71,7 +72,7 @@ export interface AIConversationFlowConfig {
   setLooking?: (value: boolean) => void;
 
   /** Face recognition: who is in this turn's photo and in view */
-  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'recognizedInView' | 'afterReply'>;
+  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'recognizedInView' | 'recognizedPeopleInView' | 'afterReply'>;
 
   /** Live camera perception: the scene right now and who is in view */
   perception: Pick<UsePerceptionReturn, 'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneBlock'>;
@@ -151,9 +152,11 @@ export const useAIConversationFlow = (
         const sceneFresh = perception.isFresh();
         const lookOffered = shouldOfferLookTool({ hasImage: !!moment, cameraReady, peopleBlockLook, sceneFresh });
         const recognizedInView = recognition?.recognizedInView(presentFaces) ?? false;
+        // Recognized people go next to the look photo so she names them instead of describing strangers
+        const lookPeople = recognition?.recognizedPeopleInView(presentFaces) ?? [];
         debugLog(
           'FaceDiag',
-          `look ${lookOffered ? 'offered' : 'not offered'} (photo ${!!moment}, camera ${cameraReady}, fresh ${sceneFresh}, people block ${peopleBlockLook}); recognized in view ${recognizedInView}`
+          `look ${lookOffered ? 'offered' : 'not offered'} (photo ${!!moment}, camera ${cameraReady}, fresh ${sceneFresh}, people block ${peopleBlockLook}); recognized in view ${recognizedInView}; photo names [${lookPeople.map((p) => p.name).join(', ')}]`
         );
 
         const { entries, session } = useObservationStore.getState();
@@ -199,6 +202,7 @@ export const useAIConversationFlow = (
             // Always sent so the tool definition keeps the cache prefix stable
             look: {
               offer: lookOffered,
+              peopleNote: lookPeopleNote(lookPeople),
               capture: async () => {
                 const looked = await visualMoments.captureForLook();
                 lookPhotoReadyAt = Date.now();

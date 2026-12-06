@@ -8,6 +8,7 @@ import {
   mergeRecognitionWithLabels,
   newSession,
   pickGreeting,
+  recognizedPresentPeople,
   facesInView,
   recordAutoSave,
   shouldAutoSave,
@@ -146,6 +147,27 @@ describe('hasRecognizedPresent', () => {
 
   it('is false when the tracker label belongs to no face of this session (a new session)', () => {
     expect(hasRecognizedPresent(newSession('s2'), 2000, ['f1'])).toBe(false);
+  });
+});
+
+describe('recognizedPresentPeople', () => {
+  const s = mergeRecognition(
+    newSession('s1'),
+    's1',
+    [
+      face(),
+      face({ kind: 'maybe', personId: 'p2', score: 0.35, deg: 90, index: 1 }),
+      face({ kind: 'stranger', personId: null, deg: 180, index: 2 }),
+    ],
+    1000
+  );
+
+  it('lists the people surely recognized in view right now, not maybes or strangers', () => {
+    expect(recognizedPresentPeople(s, 2000, ['f1', 'f2', 'f3'])).toEqual(['p1']);
+  });
+
+  it('leaves out people seen earlier but not in view now', () => {
+    expect(recognizedPresentPeople(s, 2000, [])).toEqual([]);
   });
 });
 

@@ -30,6 +30,7 @@ import {
   markSeen,
   mergeRecognitionWithLabels,
   pickGreeting,
+  recognizedPresentPeople,
   facesInView,
   recordAutoSave,
   shouldAutoSave,
@@ -66,6 +67,8 @@ export interface UseFaceRecognitionReturn {
   contextBlock: (present: { faceLabel: string; emotion: EmotionType }[]) => string | undefined;
   /** A recognized person (not a stranger) of this session is among `present` right now */
   recognizedInView: (present: { faceLabel: string }[]) => boolean;
+  /** People of this session surely recognized among `present` right now, with how they are named */
+  recognizedPeopleInView: (present: { faceLabel: string }[]) => { name: string; text: string }[];
   /** Bookkeeping after a reply; returns people who got a face crop instead of the turn photo */
   afterReply: (args: {
     seenLabels: string[];
@@ -240,6 +243,16 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     []
   );
 
+  const recognizedPeopleInView = useCallback(
+    (present: { faceLabel: string }[]) =>
+      recognizedPresentPeople(
+        currentSessionState(),
+        Date.now(),
+        present.map((p) => p.faceLabel)
+      ).map(describePerson),
+    []
+  );
+
   const contextBlock = useCallback((present: { faceLabel: string; emotion: EmotionType }[]) => {
     const current = currentSessionState();
     debugLog('FaceDiag',`contextBlock: session ${current.sessionId}, mentioned ${JSON.stringify(current.mentioned)}, present ${JSON.stringify(present)}`);
@@ -333,7 +346,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   }, []);
 
   return useMemo(
-    () => ({ recognizeNow, isRecognizing, recognizePhoto, contextBlock, recognizedInView, afterReply }),
-    [recognizeNow, isRecognizing, recognizePhoto, contextBlock, recognizedInView, afterReply]
+    () => ({ recognizeNow, isRecognizing, recognizePhoto, contextBlock, recognizedInView, recognizedPeopleInView, afterReply }),
+    [recognizeNow, isRecognizing, recognizePhoto, contextBlock, recognizedInView, recognizedPeopleInView, afterReply]
   );
 }

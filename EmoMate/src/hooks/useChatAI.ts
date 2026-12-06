@@ -90,6 +90,8 @@ export interface ChatAIConfig {
     capture: () => Promise<AttachedMoment | null>;
     /** hadPreText: the reply already spoke something before calling the tool */
     onLookStart?: (hadPreText: boolean) => void;
+    /** Who in the picture is already recognized (lookPeopleNote); goes next to the photo */
+    peopleNote?: string;
   };
 }
 
@@ -455,7 +457,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           firstMessages,
           firstRaw,
           outcome.toolUse.id,
-          moment?.base64 ?? null
+          moment?.base64 ?? null,
+          look.peopleNote
         ),
       });
       flushPartial();

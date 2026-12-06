@@ -1,4 +1,4 @@
-import { LOOK_TOOL, shouldOfferLookTool, buildLookFollowUpMessages } from './lookTool';
+import { LOOK_TOOL, shouldOfferLookTool, buildLookFollowUpMessages, lookPeopleNote } from './lookTool';
 
 describe('shouldOfferLookTool', () => {
   it('offered on any camera when nobody else is in view', () => {
@@ -25,8 +25,40 @@ describe('LOOK_TOOL', () => {
   });
 });
 
+describe('lookPeopleNote', () => {
+  it('names the recognized people so she talks to them, not about a stranger in a photo', () => {
+    expect(lookPeopleNote([{ name: 'Tracy', text: 'Tracy(妻子)' }])).toBe(
+      '画面里的人手机已经认出来了:Tracy(妻子)。说到画面里的人时直接用称呼(比如"Tracy 这件……"),不要把认出的人当成照片里的陌生人去描述长相。'
+    );
+  });
+  it('lists several people and uses the first name in the example', () => {
+    const note = lookPeopleNote([
+      { name: 'Tracy', text: 'Tracy(妻子)' },
+      { name: '老王', text: '老王(同事)' },
+    ])!;
+    expect(note).toContain('认出来了:Tracy(妻子)、老王(同事)。');
+    expect(note).toContain('(比如"Tracy 这件……")');
+  });
+  it('is undefined when nobody recognized is in view', () => {
+    expect(lookPeopleNote([])).toBeUndefined();
+  });
+});
+
 describe('buildLookFollowUpMessages', () => {
   const history = [{ role: 'user' as const, content: '好看吗' }];
+
+  it('puts the people note next to the photo when given', () => {
+    const note = lookPeopleNote([{ name: 'Tracy', text: 'Tracy(妻子)' }])!;
+    const out = buildLookFollowUpMessages(history, '我看看~', 'toolu_1', 'BASE64', note);
+    const text = ((out[2].content as any[])[0].content[1].text as string);
+    expect(text).toContain(note);
+    expect(text.indexOf(note)).toBeLessThan(text.indexOf('<observation>'));
+  });
+
+  it('leaves the photo text unchanged without a people note', () => {
+    const plain = buildLookFollowUpMessages(history, '我看看~', 'toolu_1', 'BASE64');
+    expect((plain[2].content as any[])[0].content[1].text).not.toContain('手机已经认出来了');
+  });
 
   it('appends the assistant text, the tool call and a tool result with the photo', () => {
     const out = buildLookFollowUpMessages(history, '我看看~', 'toolu_1', 'BASE64');
