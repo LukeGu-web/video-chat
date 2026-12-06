@@ -10,7 +10,7 @@ The **Video Chat** repository contains a multi-project ecosystem for VRM charact
 
 - **Multi-Project Architecture**: ✅ Complete with EmoMate + Character integration
 - **Voice Conversation System**: ✅ Claude AI + Fish Audio TTS + Speech Recognition
-- **Emotion Detection System**: ✅ MLKit face tracking (user's own face) + text analysis
+- **Emotion Detection System**: ✅ On-device expression model on MLKit face crops (user's own face drives the avatar) + text analysis
 - **VRM Character System**: ✅ VRM avatar (兰兰) with motion + lip sync support
 - **React Native WebView Bridge**: ✅ Bi-directional communication
 - **Four-Layer Memory System**: ✅ MMKV + SQLite persistent memory across sessions
@@ -144,7 +144,7 @@ video-chat/
 
 #### Perception (capabilities/perception/)
 
-- **One frame output**: MLKit face tracking (~5 Hz) + on-device EfficientDet-Lite0 object detection (every 2 s)
+- **One frame output**: MLKit face tracking (~5 Hz) + face emotion model on one face per face pass + on-device EfficientDet-Lite0 object detection (every 2 s)
 - **Pure reducers**: people (tracking ids, recognition requested by the tracker, appear/leave, per-person emotion) and objects (debounced appear/gone)
 - **Passive events**: person appeared/left, emotion changed, object appeared/gone, camera flipped; logged silently in the observation log, shown on the "观察记录" timeline (deletable, kept 7 days), injected into each turn's prompt (`# 镜头里现在` + `# 最近的变化`) and into memory extraction (piggyback, cursor `analyzedObservationsAt`)
 - **Debug mode** (`SHOW_TEST_COMPONENTS=true`): overlay with face/object boxes, tap the camera window to enlarge; normal mode draws nothing
@@ -187,7 +187,7 @@ video-chat/
 
 #### Emotion Detection
 
-- **Facial**: MLKit via the perception module — smilingProbability + eyeOpenProbability, debounced per face; only the user's own face drives the avatar
+- **Facial**: on-device expression model (HSEmotion mobilenet_7, react-native-fast-tflite) on MLKit face crops via the perception module — joy / sadness / surprise / neutral only, sadness ignored with closed eyes, confirmed by a 1 s vote per face; only the user's own face drives the avatar (no motion on sadness, 60 s cooldown per emotion)
 - **Text**: keyword matching + Claude semantic analysis
 - **Fusion**: text emotion takes priority over facial
 - **Types** (Plutchik 8): joy, sadness, anger, fear, surprise, disgust, trust, anticipation

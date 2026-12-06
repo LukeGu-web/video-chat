@@ -7,23 +7,21 @@
 
 ## 一、情绪检测架构
 
-情绪检测系统采用双通道设计：**面部情绪**来自感知模块对摄像头帧的 MLKit 人脸跟踪(只取用户自己的脸)，**文本情绪**来自关键词匹配或 Claude 语义分析。两路结果在 `emotionStore` 中融合，最终优先级为：文本情绪 > 面部情绪 > neutral。
+情绪检测系统采用双通道设计：**面部情绪**来自感知模块对摄像头帧跑的表情模型(只取用户自己的脸驱动角色)，**文本情绪**来自关键词匹配或 Claude 语义分析。两路结果在 `emotionStore` 中融合，最终优先级为：文本情绪 > 面部情绪 > neutral。
 
 ### 面部情绪检测(capabilities/perception/)
 
-面部情绪不再有单独的检测模块,而是感知模块(见第二节)的一部分:摄像头帧里的 MLKit 人脸跟踪给出每张脸的 `smilingProbability`、眼睛睁开程度等特征,`emotionAlgorithm.ts`(`capabilities/vision/faceDetection/`)从中推断情绪,`emotionStabilizer.ts` 每个跟踪的脸各自去抖:约每 2.5 秒取一次样,连续 3 次相同、置信度 ≥ 0.6(neutral 不看置信度)才算变化。
+面部情绪是感知模块(见第二节)的一部分,设计和真机试验数据见 `docs/superpowers/specs/2026-12-06-facial-emotion-model-design.md`:
+
+- **表情模型**:设备上的 HSEmotion `mobilenet_7`(`assets/models/face_emotion.tflite`,Apache-2.0,来源和重新生成方法见同目录 `FACE_EMOTION_MODEL.md`)。每次人脸检测(约 200 ms)后,从 MLKit 人脸框裁出正方形人脸(224×224)跑一次,多张脸时按跟踪编号轮流,单张脸约每秒 5 次、每次约 35 ms。输出 7 类分数,挂在那张脸的 `FaceSample.emotionScores` 上。模型出错只影响情绪,人脸结果照常。
+- **判定**(`faceEmotion.ts`):只用开心、难过、惊讶三类,够门槛(开心 ≥ 0.6、惊讶 ≥ 0.6、难过 ≥ 0.4)取分数最高的,否则平静;生气、害怕、厌恶不从脸上判。两种帧不采信:偏头超过 25°;判成难过但 MLKit 睁眼概率 < 0.35(模型会把闭眼、眯眼、眼皮下垂当成难过)。
+- **稳定器**(`emotionStabilizer.ts`):每张脸看最近 1 秒的判定,至少 3 个且同一结果占 ≥ 75% 就确认;样本不够(多张脸分摊)时最多看 2 秒。回到平静同样约 1 秒。门槛和窗口都在 `perceptionConfig.ts`。
 
 **只有用户自己的脸驱动角色**:`usePerception` 只把"我"这张脸的稳定情绪通过 `onUserEmotion` 交给 `emotionStore`;其他人的情绪只写进事件(`emotion-changed`)。用户离开画面时清掉面部情绪,角色回到平静。
 
-**情绪推断算法**:
+**措辞**:事件、"镜头里现在"和认人提示里,难过写成"好像有点难过"(模型对难过最没把握),其他情绪照常;调试标签仍显示"难过"。
 
-| 条件 | 情绪 |
-|------|------|
-| smilingProbability > 0.6 | joy |
-| eyeOpen > 0.8 && smile < 0.3 | surprise |
-| eyeOpen < 0.4 && smile < 0.2 | sadness |
-| smile < 0.1 && eyeOpen > 0.5 | anger |
-| 其他 | neutral |
+**角色动作**:兰兰空闲时,确认开心或惊讶会当场做对应动作,同一种情绪做过一次后 60 秒内不再做(因为她在忙而被忽略的那次不算);确认难过只记录、不做动作(`MotionCoordinator.onCameraEmotion`)。
 
 ### 文本情绪分析（capabilities/emotion/）
 
@@ -36,7 +34,7 @@
 
 当前使用 Plutchik 8 种基础情绪（`src/types/emotion.ts`）：`joy | sadness | anger | fear | surprise | disgust | trust | anticipation`。
 
-面部检测目前能区分其中 4 种（joy/sadness/anger/surprise），其余主要来自文本分析。
+面部只判其中 3 种（joy/sadness/surprise），其余为 neutral；其他情绪来自文本分析。
 
 ### 情绪 → VRM 动作映射
 
@@ -46,8 +44,9 @@
 
 | 文件 | 职责 |
 |------|------|
-| `capabilities/perception/emotionStabilizer.ts` | 每张脸的情绪去抖 |
-| `capabilities/vision/faceDetection/emotionAlgorithm.ts` | 从 MLKit 概率值推断情绪 |
+| `capabilities/perception/faceEmotion.ts` | 表情模型分数 → 情绪(含门控) |
+| `capabilities/perception/emotionStabilizer.ts` | 每张脸 1 秒投票确认情绪 |
+| `assets/models/face_emotion.tflite` | 表情模型(`scripts/convert_face_emotion_model.py` 生成) |
 | `capabilities/emotion/emotionAnalysis.ts` | 文本情绪分析 |
 | `capabilities/emotion/useEmotionState.ts` | 情绪状态 hook |
 | `store/emotionStore.ts` | 全局情绪状态（facialEmotion / textEmotion / combinedEmotion）|
@@ -62,9 +61,10 @@
 
 ### 帧输出
 
-`usePerceptionFrames` 在一个 VisionCamera 5 的 `useFrameOutput` 里同时跑两路,每帧只产出一个 `FrameSnapshot` 交给 JS 线程:
+`usePerceptionFrames` 在一个 VisionCamera 5 的 `useFrameOutput` 里同时跑三路,每帧只产出一个 `FrameSnapshot` 交给 JS 线程:
 
-- **MLKit 人脸跟踪**:约每 200 ms(`FACE_INTERVAL_MS`,约 5 Hz),`performanceMode: 'fast'`,开启跟踪(`trackingEnabled`,此时不能同时开轮廓)、分类,`minFaceSize` 0.15。
+- **MLKit 人脸跟踪**:约每 200 ms(`FACE_INTERVAL_MS`,约 5 Hz),`performanceMode: 'fast'`,开启跟踪(`trackingEnabled`,此时不能同时开轮廓)、分类,`minFaceSize` 0.15;不开 landmarks。
+- **表情模型**:每次人脸检测后对一张脸跑一次(见第一节),和物体检测共用同一份像素。
 - **物体检测**:设备上的 EfficientDet-Lite0(`assets/models/object_detector.tflite`,react-native-fast-tflite,COCO 80 类),每 2 秒一次(`OBJECT_INTERVAL_MS`),分数 ≥ 0.5(`OBJECT_MIN_SCORE`)才算。输入在 worklet 里用 `frame.getPixelBuffer()` 手动转正、缩放、BGRA→RGB。
 
 框的坐标统一转成"转正照片坐标"(`frameMath.ts`)。真机试验里前置跑一段时间后耗时翻倍(像是升温降频);退路是把 `OBJECT_INTERVAL_MS` 调到 2500。
@@ -130,7 +130,7 @@
 
 **"Requiring unknown module 1338"**:未在 Development Build 中运行,或 Metro 没有使用 `--dev-client`。
 
-**检测不到情绪**:光线不足、人脸偏小或角度过大(需正面朝向摄像头)。
+**检测不到情绪**:光线不足、人脸偏小、偏头超过 25°,或闭着眼(难过不采信)。调试模式日志每秒打一行 `emotion #id ...`,有 7 类分数、判定结果和 MLKit 的笑/睁眼/偏头,可以据此调门槛。
 
 **性能掉帧、发热**:调高 `OBJECT_INTERVAL_MS`(2500),必要时调高 `FACE_INTERVAL_MS` 或 `minFaceSize`。
 

@@ -1,10 +1,11 @@
 flowchart TD
-    subgraph FaceChannel["📷 面部通道（实时 60fps）"]
+    subgraph FaceChannel["📷 面部通道（约 5 帧/秒）"]
         Camera["摄像头帧"]
-        Worklet["Reanimated Worklet\n独立 JS 线程"]
-        MLKit["MLKit 面部检测\nsmilingProbability · eyeOpenProbability"]
-        FaceAlgo["emotionAlgorithm\nsmile/eyeOpen 阈值 → 情绪类型"]
-        Throttle["节流\n每 3s · 置信度 > 0.6 才更新"]
+        Worklet["帧输出 worklet\n约每 200ms"]
+        MLKit["MLKit 人脸跟踪\n人脸框 · 睁眼概率 · 偏头角"]
+        Model["表情模型 mobilenet_7\n裁脸 224×224 → 7 类分数"]
+        FaceAlgo["faceEmotion\n开心/难过/惊讶/平静\n闭眼不信难过 · 偏头不采信"]
+        Throttle["稳定器\n最近 1s 投票 ≥ 75%"]
         FaceEmo(["facialEmotion"])
     end
 
@@ -29,7 +30,7 @@ flowchart TD
         TTSParam["Fish Audio 语音参数\ntemperature · top_p · prosody"]
     end
 
-    Camera --> Worklet --> MLKit --> FaceAlgo --> Throttle --> FaceEmo
+    Camera --> Worklet --> MLKit --> Model --> FaceAlgo --> Throttle --> FaceEmo
 
     UserText --> LenCheck
     LenCheck -->|"是"| NeutralFast --> TextEmo
