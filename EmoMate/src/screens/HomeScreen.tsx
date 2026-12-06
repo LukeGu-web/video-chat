@@ -118,10 +118,13 @@ const HomeScreen: React.FC = () => {
   // Face recognition: who is on camera, fed into the next turn and a one-time greeting
   const busyRef = useRef(false);
   busyRef.current = isAILoading || isGenerating || isSpeaking;
+  // Perception is created after recognition (it depends on it): the ref is filled below
+  const presentLabelsRef = useRef<() => string[]>(() => []);
   const faceRecognition = useFaceRecognition({
     captureNowRef,
     isBusy: () => busyRef.current,
     sayProactively,
+    getPresentLabels: () => presentLabelsRef.current(),
   });
   // Perception: faces, objects and events from the live camera; the user's face drives the avatar
   const setFacialEmotion = useEmotionStore((state) => state.setFacialEmotion);
@@ -130,6 +133,7 @@ const HomeScreen: React.FC = () => {
     onUserEmotion: setFacialEmotion,
     isActive: isFocused,
   });
+  presentLabelsRef.current = () => perception.presentFaces().map((f) => f.faceLabel);
 
   // Debug button state
   const [isRecognizing, setIsRecognizing] = useState(false);

@@ -124,14 +124,20 @@ export function recordAutoSave(state: SessionState, label: string, personId: str
   };
 }
 
-/** A recognized person to greet after a quiet moment, or null */
-export function pickGreeting(state: SessionState, now: number, lastActivityAt: number, busy: boolean): SessionFace | null {
+/** A recognized person in view right now (`presentLabels`) to greet after a quiet moment, or null */
+export function pickGreeting(
+  state: SessionState,
+  now: number,
+  lastActivityAt: number,
+  busy: boolean,
+  presentLabels: string[]
+): SessionFace | null {
   if (busy) return null;
   return (
     state.faces.find(
       (f) =>
         f.kind === 'sure' &&
-        inView(f, now) &&
+        presentLabels.includes(f.label) &&
         !state.greeted.includes(f.label) &&
         !alreadyTalkedAbout(f, state) &&
         now - Math.max(f.seenAt, lastActivityAt) >= GREET_SILENCE_MS

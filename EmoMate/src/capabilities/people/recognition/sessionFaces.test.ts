@@ -127,28 +127,40 @@ describe('pickGreeting', () => {
   const s = mergeRecognition(newSession('s1'), 's1', [face()], 1000);
 
   it('greets a recognized person after five quiet seconds', () => {
-    expect(pickGreeting(s, 6000, 0, false)?.label).toBe('f1');
+    expect(pickGreeting(s, 6000, 0, false, ['f1'])?.label).toBe('f1');
   });
 
   it('waits for five seconds after the last activity', () => {
-    expect(pickGreeting(s, 6000, 2000, false)).toBeNull();
+    expect(pickGreeting(s, 6000, 2000, false, ['f1'])).toBeNull();
   });
 
   it('does not greet while busy', () => {
-    expect(pickGreeting(s, 6000, 0, true)).toBeNull();
+    expect(pickGreeting(s, 6000, 0, true, ['f1'])).toBeNull();
   });
 
   it('greets each person once', () => {
-    expect(pickGreeting(markGreeted(s, 'f1'), 6000, 0, false)).toBeNull();
+    expect(pickGreeting(markGreeted(s, 'f1'), 6000, 0, false, ['f1'])).toBeNull();
   });
 
   it('does not greet someone already mentioned', () => {
-    expect(pickGreeting(markSeen(s, ['f1']), 6000, 0, false)).toBeNull();
+    expect(pickGreeting(markSeen(s, ['f1']), 6000, 0, false, ['f1'])).toBeNull();
   });
 
   it('does not greet an uncertain face', () => {
     const maybe = mergeRecognition(newSession('s1'), 's1', [face({ kind: 'maybe', score: 0.35 })], 1000);
-    expect(pickGreeting(maybe, 6000, 0, false)).toBeNull();
+    expect(pickGreeting(maybe, 6000, 0, false, ['f1'])).toBeNull();
+  });
+
+  it('does not greet someone who is no longer in view', () => {
+    expect(pickGreeting(s, 6000, 0, false, [])).toBeNull();
+  });
+
+  it('does not greet again when a greeted person comes back', () => {
+    expect(pickGreeting(markGreeted(s, 'f1'), 6000, 0, false, ['f1'])).toBeNull();
+  });
+
+  it('greets a person still in view even when recognized more than five minutes ago', () => {
+    expect(pickGreeting(s, 1000 + 6 * 60_000, 0, false, ['f1'])?.label).toBe('f1');
   });
 });
 

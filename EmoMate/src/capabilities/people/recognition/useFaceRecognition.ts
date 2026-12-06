@@ -42,6 +42,8 @@ export interface UseFaceRecognitionParams {
   isBusy: () => boolean;
   /** Says a fixed line on her own */
   sayProactively: (text: string) => Promise<void>;
+  /** Labels of the recognized faces the tracker sees right now (empty when the camera is stopped or stale) */
+  getPresentLabels: () => string[];
 }
 
 export interface UseFaceRecognitionReturn {
@@ -301,7 +303,13 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       const busy = paramsRef.current.isBusy();
       if (busy) lastBusyAtRef.current = now;
       const lastActivityAt = Math.max(useObservationStore.getState().session.lastActivityAt, lastBusyAtRef.current);
-      const face = pickGreeting(currentSessionState(), now, lastActivityAt, busy);
+      const face = pickGreeting(
+        currentSessionState(),
+        now,
+        lastActivityAt,
+        busy,
+        paramsRef.current.getPresentLabels()
+      );
       if (!face?.personId) return;
       updateSessionState((s) => markGreeted(s, face.label));
       const text = greetingText(describePerson(face.personId).name, greetCountRef.current++);
