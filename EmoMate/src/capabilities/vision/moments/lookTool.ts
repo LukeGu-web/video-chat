@@ -13,7 +13,7 @@ export const LOOK_TOOL: {
   input_schema: { type: 'object'; properties: Record<string, never> };
 } = {
   name: LOOK_TOOL_NAME,
-  description: '看一眼用户摄像头现在的画面。只在回答需要看到用户正在展示的东西时使用。',
+  description: '看一眼用户摄像头现在的画面。只在回答需要知道画面现在什么样时使用。',
   input_schema: { type: 'object', properties: {} },
 };
 

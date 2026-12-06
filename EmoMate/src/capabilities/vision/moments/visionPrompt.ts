@@ -17,12 +17,15 @@ const PHOTO_ON_PHONE_NOTE = `用户这句话拍了一张照片,照片里的人�
 const PEOPLE_IN_VIEW_NOTE = `镜头里的人已经在手机上认出来了(见"镜头里现在的人"),认人不需要看照片:问到他们时不要说没看清或看不到,直接按认人结果回应。这一回合没有新的照片,不要把上面看到过的东西当成现在的画面;如果用户让你看别的东西,就说你这次没看清,请对方再给你看一下。`;
 
 // Same note when the look tool is offered: look instead of saying it did not see
-const PEOPLE_IN_VIEW_NOTE_WITH_LOOK = `镜头里的人已经在手机上认出来了(见"镜头里现在的人"),认人不需要看照片:问到他们时不要说没看清或看不到,直接按认人结果回应。这一回合没有新的照片,不要把上面看到过的东西当成现在的画面;如果需要看现在的画面,就调用 look_at_camera 看一眼。`;
+const PEOPLE_IN_VIEW_NOTE_WITH_LOOK = `镜头里的人已经在手机上认出来了(见"镜头里现在的人"),是谁不需要看照片:问到他们是谁时不要说没看清或看不到,直接按认人结果回应。这一回合没有新的照片;问到他们现在什么样时,按下面的规则调用 look_at_camera 看一眼,不要照着之前看到的或聊过的描述回答。`;
 
-// When the look tool is offered, the model should look instead of saying it did not see
-const NO_IMAGE_NOTE_WITH_LOOK = `这一回合没有新的照片。不要把上面看到过的东西当成现在的画面;如果需要看现在的画面,就调用 look_at_camera 看一眼。`;
+// When the look tool is offered: look (per LOOK_RULES) instead of trusting an old picture
+const NO_IMAGE_NOTE_WITH_LOOK = `这一回合没有新的照片。不要把上面看到过的东西当成现在的画面;问到画面现在什么样时,按下面的规则调用 look_at_camera 看一眼。`;
 
-const LOOK_RULES = `你可以调用 look_at_camera 看一眼用户摄像头现在的画面。只有当回答这句话需要看到用户正在给你看的东西时才调用(比如用户问"好看吗""这个怎么样",而你们在聊他手里或身上的东西)。普通聊天不要调用。调用前可以先自然地说一句,比如"我看看~"。`;
+const LOOK_RULES = `你可以调用 look_at_camera 看一眼用户摄像头现在的画面。什么时候看:
+- 用户问画面里的人或东西现在什么样(穿什么、拿着什么、发型、好不好看、"这个怎么样"):一定先调用看一眼。画面随时会变,之前看到的、聊过的都不算数,刚看过也要重新看。
+- 问是谁、问表情或心情、问和画面无关的事(比如这个人最近忙不忙)、普通聊天:都不要调用。是谁和表情看"镜头里现在的人"。
+调用前可以先自然地说一句,比如"我看看~";说了"我看看"就一定要调用,不要只说不看。`;
 
 function observationRules(observationsText: string): string {
   return `# 最近的变化

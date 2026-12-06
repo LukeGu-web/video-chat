@@ -20,7 +20,7 @@ describe('shouldOfferLookTool', () => {
 describe('LOOK_TOOL', () => {
   it('takes no input', () => {
     expect(LOOK_TOOL.name).toBe('look_at_camera');
-    expect(LOOK_TOOL.description).toBe('看一眼用户摄像头现在的画面。只在回答需要看到用户正在展示的东西时使用。');
+    expect(LOOK_TOOL.description).toBe('看一眼用户摄像头现在的画面。只在回答需要知道画面现在什么样时使用。');
     expect(LOOK_TOOL.input_schema).toEqual({ type: 'object', properties: {} });
   });
 });
