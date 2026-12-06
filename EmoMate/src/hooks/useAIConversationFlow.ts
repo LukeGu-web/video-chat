@@ -145,9 +145,8 @@ export const useAIConversationFlow = (
         }
 
         // Who is here right now: tracked faces plus the faces in this turn's photo
-        const peopleBlock = recognition?.contextBlock(
-          mergePresentFaces(perception.presentFaces(), photoLabels)
-        );
+        const presentFaces = mergePresentFaces(perception.presentFaces(), photoLabels);
+        const peopleBlock = recognition?.contextBlock(presentFaces);
         // With people in view, looking at the camera would be about them: recognition answers that
         const lookOffered =
           !peopleBlock &&
@@ -163,7 +162,8 @@ export const useAIConversationFlow = (
           buildVisionContext({
             hasImage: sendImage,
             photoKeptOnPhone: !!moment && !sendImage,
-            peopleInView: (photoLabels?.length ?? 0) > 0,
+            // Tracked faces count too: without them the note tells her to say she did not see clearly
+            peopleInView: !!peopleBlock && presentFaces.length > 0,
             observationsText: formatObservationsForPrompt(entries, session.sessionId),
             lookOffered,
           }),
