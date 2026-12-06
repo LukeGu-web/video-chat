@@ -16,11 +16,7 @@ import { useFaceDetector, type FaceDetectorOptions } from 'react-native-vision-c
 import { useTensorflowModel } from 'react-native-fast-tflite';
 import { scheduleOnRN } from 'react-native-worklets';
 import { debugLog, isDebugMode } from '../../utils/debug';
-import {
-  calculateAvgEyeOpen,
-  calculateMouthAspectRatio,
-  type MLKitLandmarks,
-} from '../vision/faceDetection/faceFeatures';
+import { calculateAvgEyeOpen } from '../vision/faceDetection/faceFeatures';
 import {
   classLabel,
   frameBoxToUpright,
@@ -112,7 +108,7 @@ export function usePerceptionFrames({ isActive, position, onSnapshot }: UsePerce
     () => ({
       performanceMode: 'fast',
       runClassifications: true, // smiling / eye open probabilities
-      runLandmarks: true, // mouth points for mouthAspectRatio
+      runLandmarks: false,
       runContours: false, // contours and tracking cannot run together
       trackingEnabled: true,
       minFaceSize: 0.15,
@@ -202,7 +198,6 @@ export function usePerceptionFrames({ isActive, position, onSnapshot }: UsePerce
               box: frameBoxToUpright(f.bounds, frame.width, frame.height, orientation),
               smilingProbability: f.smilingProbability ?? 0,
               avgEyeOpen: calculateAvgEyeOpen(f.leftEyeOpenProbability, f.rightEyeOpenProbability),
-              mouthAspectRatio: calculateMouthAspectRatio(f.landmarks as unknown as MLKitLandmarks | undefined),
               yaw: f.yawAngle,
               pitch: f.pitchAngle,
             });

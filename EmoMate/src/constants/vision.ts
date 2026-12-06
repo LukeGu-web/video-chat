@@ -48,37 +48,6 @@ export const TIMEOUT_CONSTANTS = {
   NEUTRAL_RESET_TIMEOUT: 5000,
   /** Default emotion detection interval (ms) */
   DEFAULT_DETECTION_INTERVAL: 1000,
-  /** Number of consecutive same-emotion detections required before triggering a change.
-   *  Prevents single micro-expression frames from driving avatar motions. */
-  EMOTION_STABILITY_COUNT: 3,
-} as const;
-
-/**
- * Emotion detection thresholds
- */
-export const EMOTION_THRESHOLDS = {
-  /** Confidence threshold for emotion detection */
-  MIN_CONFIDENCE: 0.6,
-  /** High smile probability threshold */
-  HIGH_SMILE: 0.7,
-  /** Low smile probability threshold */
-  LOW_SMILE: 0.2,
-  /** Very low smile probability threshold */
-  VERY_LOW_SMILE: 0.15,
-  /** High eye open probability threshold */
-  HIGH_EYE_OPEN: 0.8,
-  /** Very high eye open probability threshold */
-  VERY_HIGH_EYE_OPEN: 0.85,
-  /** Low eye open probability threshold */
-  LOW_EYE_OPEN: 0.4,
-  /** Mouth aspect ratio threshold for tight mouth */
-  TIGHT_MOUTH_RATIO: 2.5,
-  /** Mouth aspect ratio threshold for open mouth */
-  OPEN_MOUTH_RATIO: 2.0,
-  /** Narrow mouth aspect ratio threshold */
-  NARROW_MOUTH_RATIO: 1.5,
-  /** Head yaw angle threshold for direct gaze (degrees) */
-  DIRECT_GAZE_ANGLE: 15,
 } as const;
 
 /**
@@ -87,4 +56,3 @@ export const EMOTION_THRESHOLDS = {
 export type CameraConstants = typeof CAMERA_CONSTANTS;
 export type AnimationConstants = typeof ANIMATION_CONSTANTS;
 export type TimeoutConstants = typeof TIMEOUT_CONSTANTS;
-export type EmotionThresholds = typeof EMOTION_THRESHOLDS;

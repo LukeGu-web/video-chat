@@ -23,14 +23,16 @@ function face(
     box: { x, y: 0.3, width: 0.2, height: 0.3 },
     smilingProbability: 0.2,
     avgEyeOpen: 0.6,
-    mouthAspectRatio: 2.2,
     yaw: 0,
     pitch: 0,
     ...opts,
   };
 }
 
-const joy = { smilingProbability: 0.9, avgEyeOpen: 0.8 };
+/** Model scores (anger, disgust, fear, happiness, neutral, sadness, surprise) */
+const joyScores = [0, 0, 0, 0.95, 0.05, 0, 0];
+const sadScores = [0, 0.15, 0, 0, 0.05, 0.8, 0];
+const joy = { emotionScores: joyScores, avgEyeOpen: 0.9 };
 
 /** Center of the box built by face(id, x) */
 function centerOf(x: number) {
@@ -212,38 +214,69 @@ describe('trackReducer', () => {
   });
 
   it('stable emotion change of a recognized face logs emotion-changed', () => {
-    // joy from t=0, bound to f1 at 1000, samples at 0 / 2500 / 5000
-    const first = run(back, 0, 1000, () => [face(2, 0.4, joy)]);
+    // neutral until bound to f1 at 1000, then joy scores every 200 ms: confirmed on the 3rd
+    const first = run(back, 0, 1000, () => [face(2, 0.4)]);
     const bound = onRecognized(
       onRecognitionStarted(first.state, [2]),
       [2],
       [{ faceLabel: 'f1', isMe: false, center: centerOf(0.4) }],
       1000
     );
-    const r = run(bound.state, 1100, 8000, () => [face(2, 0.4, joy)]);
-    const changes = [...first.events, ...r.events].filter(
-      (e) => e.type === 'emotion-changed'
-    );
+    const r = run(bound.state, 1200, 3000, () => [face(2, 0.4, joy)], 200);
+    const changes = [...first.events, ...r.events].filter((e) => e.type === 'emotion-changed');
     expect(changes).toEqual([
       expect.objectContaining({
         type: 'emotion-changed',
         emotion: 'joy',
         faceLabel: 'f1',
         subjectKey: 'f1',
-        at: 5000,
+        at: 1600,
       }),
     ]);
   });
 
-  it('emotion of me logs with subjectKey me', () => {
-    const r = run(initialTrackState, 0, 6000, () => [face(1, 0.4, joy)]);
+  it('emits emotion-changed for me after about 1 s of joy scores', () => {
+    const r = run(initialTrackState, 0, 2000, () => [face(1, 0.4, joy)], 200);
     expect(r.events).toEqual([
-      expect.objectContaining({ type: 'emotion-changed', emotion: 'joy', subjectKey: 'me' }),
+      expect.objectContaining({ type: 'emotion-changed', emotion: 'joy', subjectKey: 'me', at: 400 }),
     ]);
   });
 
+  it('frames without scores leave a track emotion untouched', () => {
+    const smiling = run(initialTrackState, 0, 600, () => [face(1, 0.4, joy)], 200);
+    const r = run(smiling.state, 800, 2800, () => [face(1, 0.4)], 200);
+    expect(r.state.tracks[0].emotion.current).toBe('joy');
+    expect(r.events).toEqual([]);
+  });
+
+  it('two faces: only the scored face is sampled', () => {
+    const r = run(back, 0, 1000, () => [face(2, 0.1, joy), face(3, 0.6)], 200);
+    const byId = new Map(r.state.tracks.map((t) => [t.trackingId, t.emotion.current]));
+    expect(byId.get(2)).toBe('joy');
+    expect(byId.get(3)).toBe('neutral');
+  });
+
+  it('sadness with closed eyes never confirms', () => {
+    const r = run(initialTrackState, 0, 2000, () => [face(1, 0.4, { emotionScores: sadScores, avgEyeOpen: 0.03 })], 200);
+    expect(r.events.filter((e) => e.type === 'emotion-changed')).toEqual([]);
+    expect(r.state.tracks[0].emotion.current).toBe('neutral');
+  });
+
+  it('sadness with open eyes is confirmed for me', () => {
+    const r = run(initialTrackState, 0, 1000, () => [face(1, 0.4, { emotionScores: sadScores, avgEyeOpen: 0.9 })], 200);
+    expect(r.events).toEqual([expect.objectContaining({ type: 'emotion-changed', emotion: 'sadness', subjectKey: 'me' })]);
+  });
+
+  it('confirmed neutral emits no event', () => {
+    const smiling = run(initialTrackState, 0, 600, () => [face(1, 0.4, joy)], 200);
+    const neutralScores = [0, 0, 0, 0.05, 0.9, 0.05, 0];
+    const r = run(smiling.state, 2800, 4000, () => [face(1, 0.4, { emotionScores: neutralScores })], 200);
+    expect(r.state.tracks[0].emotion.current).toBe('neutral');
+    expect(r.events).toEqual([]);
+  });
+
   it('unrecognized face emits no emotion events but keeps state', () => {
-    const r = run(back, 0, 6000, () => [face(2, 0.4, joy)]);
+    const r = run(back, 0, 1000, () => [face(2, 0.4, joy)], 200);
     expect(r.events).toEqual([]);
     expect(r.state.tracks[0].emotion.current).toBe('joy');
   });

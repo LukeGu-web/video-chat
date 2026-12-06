@@ -41,7 +41,6 @@ const face = (trackingId: number): FaceSample => ({
   box: { x: 0, y: 0, width: 0.1, height: 0.1 },
   smilingProbability: 0,
   avgEyeOpen: 1,
-  mouthAspectRatio: 0,
   yaw: 0,
   pitch: 0,
 });

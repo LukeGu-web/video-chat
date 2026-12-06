@@ -1,4 +1,4 @@
-import { detectEmotionFromFace } from '../vision/faceDetection/emotionAlgorithm';
+import { classifyFaceEmotion } from './faceEmotion';
 import {
   EmotionStabilizer,
   initialEmotionStabilizer,
@@ -160,15 +160,11 @@ export function onFaces(
   // Facial emotion per visible track
   for (let i = 0; i < tracks.length; i++) {
     const f = byId.get(tracks[i].trackingId);
-    if (!f) continue;
+    // Only the face the emotion model ran on this frame carries scores
+    if (!f || f.emotionScores == null) continue;
     const t = tracks[i];
-    const sample = detectEmotionFromFace({
-      smilingProbability: f.smilingProbability,
-      avgEyeOpen: f.avgEyeOpen,
-      mouthAspectRatio: f.mouthAspectRatio,
-      pitchAngle: f.pitch,
-      yawAngle: f.yaw,
-    });
+    const sample = classifyFaceEmotion(f.emotionScores, f.avgEyeOpen, f.yaw);
+    if (sample == null) continue;
     const r = sampleEmotion(t.emotion, sample, now);
     tracks[i] = { ...t, emotion: r.state };
     if (!r.changed || r.state.current === 'neutral') continue;

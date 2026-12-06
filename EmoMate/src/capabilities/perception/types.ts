@@ -15,9 +15,10 @@ export interface FaceSample {
   box: NormBox;
   smilingProbability: number;
   avgEyeOpen: number;
-  mouthAspectRatio: number;
   yaw: number;
   pitch: number;
+  /** Emotion model scores (see faceEmotion.ts), only on the face the model ran on this frame */
+  emotionScores?: number[];
 }
 
 /** label = COCO English name */
