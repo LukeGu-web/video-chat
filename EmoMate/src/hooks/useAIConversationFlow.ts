@@ -147,12 +147,14 @@ export const useAIConversationFlow = (
         // Who is here right now: tracked faces plus the faces in this turn's photo
         const presentFaces = mergePresentFaces(perception.presentFaces(), photoLabels);
         const peopleBlock = recognition?.contextBlock(presentFaces);
-        const lookOffered = shouldOfferLookTool({
-          hasImage: !!moment,
-          cameraReady,
-          peopleBlockLook: perception.lookBlockedByPeople(),
-          sceneFresh: perception.isFresh(),
-        });
+        const peopleBlockLook = perception.lookBlockedByPeople();
+        const sceneFresh = perception.isFresh();
+        const lookOffered = shouldOfferLookTool({ hasImage: !!moment, cameraReady, peopleBlockLook, sceneFresh });
+        const recognizedInView = recognition?.recognizedInView(presentFaces) ?? false;
+        debugLog(
+          'FaceDiag',
+          `look ${lookOffered ? 'offered' : 'not offered'} (photo ${!!moment}, camera ${cameraReady}, fresh ${sceneFresh}, people block ${peopleBlockLook}); recognized in view ${recognizedInView}`
+        );
 
         const { entries, session } = useObservationStore.getState();
         const visionContext = [
@@ -161,7 +163,7 @@ export const useAIConversationFlow = (
             photoKeptOnPhone: !!moment && !sendImage,
             // A recognized person in view right now (tracked or in this turn's photo); strangers and
             // labels left over from an earlier session do not count
-            peopleInView: recognition?.recognizedInView(presentFaces) ?? false,
+            peopleInView: recognizedInView,
             observationsText: formatObservationsForPrompt(entries, session.sessionId),
             lookOffered,
           }),
