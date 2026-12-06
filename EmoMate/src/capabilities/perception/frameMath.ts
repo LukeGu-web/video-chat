@@ -154,10 +154,31 @@ export function faceToModelInput(
 ): void {
   'worklet';
   const up = uprightSize(srcW, srcH, orientation);
-  const box = frameBoxToUpright(bounds, srcW, srcH, orientation);
-  const side = Math.max(box.width * up.width, box.height * up.height);
-  const x0 = (box.x + box.width / 2) * up.width - side / 2;
-  const y0 = (box.y + box.height / 2) * up.height - side / 2;
+  // Centre and size from the unclipped box, so a face partly outside the picture keeps its
+  // centre (frameBoxToUpright clips to 0..1); same mapping as frameBoxToUpright
+  const cu = (bounds.x + bounds.width / 2) / srcW;
+  const cv = (bounds.y + bounds.height / 2) / srcH;
+  const turned = orientation === 'left' || orientation === 'right';
+  let cx: number;
+  let cy: number;
+  if (orientation === 'right') {
+    cx = 1 - cv;
+    cy = cu;
+  } else if (orientation === 'left') {
+    cx = cv;
+    cy = 1 - cu;
+  } else if (orientation === 'down') {
+    cx = 1 - cu;
+    cy = 1 - cv;
+  } else {
+    cx = cu;
+    cy = cv;
+  }
+  const faceW = turned ? bounds.height : bounds.width;
+  const faceH = turned ? bounds.width : bounds.height;
+  const side = Math.max(faceW, faceH);
+  const x0 = cx * up.width - side / 2;
+  const y0 = cy * up.height - side / 2;
   const rOff = channels === 'bgra' ? 2 : 0;
   const bOff = channels === 'bgra' ? 0 : 2;
   let o = 0;

@@ -338,4 +338,16 @@ describe('trackReducer', () => {
     expect(m.get(2)).toBe(a);
     expect(m.get(1)).toBe(b);
   });
+
+  it('half-closed eyes hovering around the gate never confirm sadness', () => {
+    // Sleepy / squinting: eye-open alternates 0.3 / 0.4 while the model reads sadness
+    const r = run(
+      initialTrackState,
+      0,
+      5000,
+      (t) => [face(1, 0.4, { emotionScores: sadScores, avgEyeOpen: (t / 200) % 2 === 0 ? 0.3 : 0.4 })],
+      200
+    );
+    expect(r.events.filter((e) => e.type === 'emotion-changed')).toEqual([]);
+  });
 });

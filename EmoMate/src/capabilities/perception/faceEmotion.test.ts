@@ -28,8 +28,8 @@ describe('classifyFaceEmotion', () => {
     expect(classifyFaceEmotion(s({ sadness: 0.43, neutral: 0.25 }), 0.73, -11)).toBe('sadness');
   });
 
-  it('sadness with closed eyes is not trusted', () => {
-    expect(classifyFaceEmotion(s({ sadness: 0.79, disgust: 0.15 }), 0.03, 1)).toBeNull();
+  it('sadness with closed eyes counts as neutral, voting against sadness', () => {
+    expect(classifyFaceEmotion(s({ sadness: 0.79, disgust: 0.15 }), 0.03, 1)).toBe('neutral');
   });
 
   it('sadness at eye-open exactly 0.35 is trusted', () => {

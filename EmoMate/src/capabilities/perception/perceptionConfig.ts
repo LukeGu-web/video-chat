@@ -25,7 +25,7 @@ export const EMOTION_AGREE_RATIO = 0.75;
 export const EMOTION_JOY_MIN = 0.6;
 export const EMOTION_SURPRISE_MIN = 0.6;
 export const EMOTION_SAD_MIN = 0.4;
-/** Below this MLKit eye-open probability, a sadness result is not trusted */
+/** Below this MLKit eye-open probability, a sadness result counts as neutral */
 export const EMOTION_SAD_MIN_EYE_OPEN = 0.35;
 /** Beyond this head yaw (degrees), a frame is not trusted */
 export const EMOTION_MAX_YAW = 25;

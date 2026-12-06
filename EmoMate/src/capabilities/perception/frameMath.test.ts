@@ -290,6 +290,17 @@ describe('faceToModelInput', () => {
     expect(Array.from(out).every((v) => Number.isInteger(v) && v >= 0 && v <= 39)).toBe(true);
   });
 
+  it('a face partly outside the picture keeps the crop centred on the MLKit box', () => {
+    const { pixels, bytesPerRow } = makeCoordBuffer(40, 40);
+    const out = new Uint8Array(20 * 20 * 3);
+    // Box centre (0, 20), side 20: the left half of the crop repeats column 0
+    faceToModelInput(pixels, 40, 40, bytesPerRow, 'bgra', 'up', { x: -10, y: 10, width: 20, height: 20 }, 20, out);
+    expect(at(out, 20, 0, 10)).toEqual([0, 20, 7]);
+    expect(at(out, 20, 9, 10)).toEqual([0, 20, 7]);
+    expect(at(out, 20, 15, 10)).toEqual([5, 20, 7]);
+    expect(at(out, 20, 19, 19)).toEqual([9, 29, 7]);
+  });
+
   it('rgba channel order', () => {
     const { pixels, bytesPerRow } = makeCoordBuffer(40, 40);
     const out = new Uint8Array(10 * 10 * 3);

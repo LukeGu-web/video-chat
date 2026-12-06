@@ -29,9 +29,10 @@ const SADNESS = 5;
 const SURPRISE = 6;
 
 /**
- * Turns the 7 model scores into one emotion, or null when the frame should not count:
- * head turned beyond EMOTION_MAX_YAW, or sadness with (nearly) closed eyes, which the model
- * confuses with sadness. anger / disgust / fear never win.
+ * Turns the 7 model scores into one emotion, or null when the frame should not count (head
+ * turned beyond EMOTION_MAX_YAW). Sadness with (nearly) closed eyes, which the model confuses
+ * with sadness, counts as neutral, so sleepy / squinting frames vote against sadness instead
+ * of leaving only the drooping-lid frames in the vote. anger / disgust / fear never win.
  */
 export function classifyFaceEmotion(scores: ArrayLike<number>, avgEyeOpen: number, yaw: number): FaceEmotion | null {
   'worklet';
@@ -52,6 +53,6 @@ export function classifyFaceEmotion(scores: ArrayLike<number>, avgEyeOpen: numbe
     }
   }
 
-  if (best === 'sadness' && avgEyeOpen < EMOTION_SAD_MIN_EYE_OPEN) return null;
+  if (best === 'sadness' && avgEyeOpen < EMOTION_SAD_MIN_EYE_OPEN) return 'neutral';
   return best;
 }
