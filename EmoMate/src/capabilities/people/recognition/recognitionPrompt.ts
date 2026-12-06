@@ -6,6 +6,9 @@ import type { EmotionType } from '../../../types/emotion';
 import { moodPhrase } from '../../perception/eventText';
 import type { SessionFace } from './sessionFaces';
 
+// A stranger is told apart from people in the chat history, or she names them after someone talked about
+const NOT_SOMEONE_KNOWN = '这不是之前聊过的任何人,不要用聊天记录里出现过的名字叫他;';
+
 type BlockFace = SessionFace & { mentioned?: boolean; presentNow?: boolean; emotion?: EmotionType };
 type Describe = (personId: string) => { name: string; text: string };
 
@@ -14,7 +17,7 @@ function presentLine(f: BlockFace, describe: Describe): string {
   // How the person looks right now; neutral says nothing
   const mood = f.emotion && f.emotion !== 'neutral' ? `,看起来${moodPhrase(f.emotion)}` : '';
   if (f.kind === 'stranger' || !f.personId) {
-    return `- [${f.label}] 画面里有一个你不认识的人${mood}:可以自然地问一句这是谁、和用户什么关系。`;
+    return `- [${f.label}] 画面里有一个你不认识的人${mood}:${NOT_SOMEONE_KNOWN}可以自然地问一句这是谁、和用户什么关系。`;
   }
   const { name, text } = describe(f.personId);
   return f.kind === 'sure'
@@ -29,7 +32,7 @@ function recentLine(f: BlockFace, describe: Describe): string {
     return `- [${f.label}] ${who}:刚才在,已经提过了,不要再主动提;用户问到这个人时照常回答,可以叫称呼。`;
   }
   if (f.kind === 'stranger' || !f.personId) {
-    return `- [${f.label}] 一个你不认识的人,刚才在:用户问起时可以问一句这是谁、和用户什么关系。`;
+    return `- [${f.label}] 一个你不认识的人,刚才在:${NOT_SOMEONE_KNOWN}用户问起时可以问一句这是谁、和用户什么关系。`;
   }
   const { name, text } = describe(f.personId);
   return f.kind === 'sure'

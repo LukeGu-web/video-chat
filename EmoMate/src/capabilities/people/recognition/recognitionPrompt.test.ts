@@ -31,7 +31,7 @@ describe('formatRecognitionBlock', () => {
     expect(block).toContain('先认人:用称呼和对方打招呼或说话,不要只描述长相和画面');
     expect(block).toContain('- [f1] 小雨(妹妹):现在就在画面里,认出来了。用称呼回应用户这句话。');
     expect(block).toContain('- [f2] 画面里有一个人看着像老王(同事),但不确定:可以试探地问一句"是老王吗?",不确定就别叫名字。');
-    expect(block).toContain('- [f3] 画面里有一个你不认识的人:可以自然地问一句这是谁、和用户什么关系。');
+    expect(block).toContain('- [f3] 画面里有一个你不认识的人:这不是之前聊过的任何人,不要用聊天记录里出现过的名字叫他;可以自然地问一句这是谁、和用户什么关系。');
     expect(block).toContain('<seen>编号</seen>');
     expect(block).toContain('[p3].face=f2');
   });
@@ -47,7 +47,7 @@ describe('formatRecognitionBlock', () => {
     expect(block).toContain('# 刚才见过的人');
     expect(block).toContain('- [f1] 小雨(妹妹):刚才在,认出来了。可以自然地提起这个人。');
     expect(block).toContain('- [f2] 刚才有一个人看着像老王(同事),但不确定:用户问起时可以试探地问一句"是老王吗?",不确定就别叫名字。');
-    expect(block).toContain('- [f3] 一个你不认识的人,刚才在:用户问起时可以问一句这是谁、和用户什么关系。');
+    expect(block).toContain('- [f3] 一个你不认识的人,刚才在:这不是之前聊过的任何人,不要用聊天记录里出现过的名字叫他;用户问起时可以问一句这是谁、和用户什么关系。');
     // Tag rules stay so the user can still correct a face by its label
     expect(block).toContain('<seen>编号</seen>');
     expect(block).toContain('[p3].face=f2');
@@ -80,7 +80,7 @@ describe('formatRecognitionBlock', () => {
     expect(block).toContain('- [f1] 小雨(妹妹):现在就在画面里,认出来了。用称呼回应用户这句话。');
     expect(block).not.toContain('不要再主动提');
     expect(block).toContain('- [f2] 画面里有一个人看着像老王(同事),但不确定:可以试探地问一句"是老王吗?"');
-    expect(block).toContain('- [f3] 画面里有一个你不认识的人:可以自然地问一句这是谁、和用户什么关系。');
+    expect(block).toContain('- [f3] 画面里有一个你不认识的人:这不是之前聊过的任何人,不要用聊天记录里出现过的名字叫他;可以自然地问一句这是谁、和用户什么关系。');
   });
 
   it('present recognized face shows its emotion', () => {
