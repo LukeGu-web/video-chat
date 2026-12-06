@@ -17,7 +17,8 @@ describe('describeEvent', () => {
 
   it('emotion of the user and of others', () => {
     expect(describeEvent(d({ type: 'emotion-changed', subjectKey: 'me', emotion: 'joy' }), nameOf)).toBe('你看起来开心');
-    expect(describeEvent(d({ type: 'emotion-changed', faceLabel: 'f1', emotion: 'sadness' }), nameOf)).toBe('Tracy看起来难过');
+    expect(describeEvent(d({ type: 'emotion-changed', subjectKey: 'me', emotion: 'sadness' }), nameOf)).toBe('你看起来好像有点难过');
+    expect(describeEvent(d({ type: 'emotion-changed', faceLabel: 'f1', emotion: 'sadness' }), nameOf)).toBe('Tracy看起来好像有点难过');
   });
 
   it('objects use Chinese names', () => {

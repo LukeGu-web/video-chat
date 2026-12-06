@@ -33,4 +33,8 @@ describe('formatSceneBlock', () => {
       '# 镜头里现在\n用户用的是后置摄像头。画面里有:狗。\n' + RULES
     );
   });
+
+  it('sadness is worded softly', () => {
+    expect(formatSceneBlock({ position: 'front', userEmotion: 'sadness', objects: [] })).toContain('用户看起来好像有点难过。');
+  });
 });

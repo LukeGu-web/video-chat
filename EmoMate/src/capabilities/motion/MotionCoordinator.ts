@@ -70,6 +70,11 @@ let _pendingMotion: string | null = null; // VRMA motion name waiting for TTS to
 let _postTimer: ReturnType<typeof setTimeout> | null = null;
 let _camTimer:  ReturnType<typeof setTimeout> | null = null;
 
+/** A camera emotion that played a motion does not play it again for this long */
+const CAMERA_EMOTION_COOLDOWN_MS = 60_000;
+/** Last time each camera emotion played a motion; kept across reset() */
+const _cameraEmotionPlayedAt = new Map<string, number>();
+
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
 function send(cmd: VRMCommand): void {
@@ -237,13 +242,19 @@ export const motionCoordinator = {
   /**
    * Called when camera detects a stable emotion.
    * Only acts when character is idle; ignored during speech / thinking.
+   * Sadness is only recorded (no motion), and each emotion plays at most once per
+   * CAMERA_EMOTION_COOLDOWN_MS; an emotion ignored because she was busy does not count.
    */
-  onCameraEmotion(emotion: EmotionType): void {
+  onCameraEmotion(emotion: EmotionType, now: number = Date.now()): void {
     if (_state !== 'Idle') return;
-    if (emotion === 'neutral') return;
+    if (emotion === 'neutral' || emotion === 'sadness') return;
 
     const preset = EMOTION_PRESET[emotion] ?? 'idle';
     if (preset === 'idle') return;
+
+    const playedAt = _cameraEmotionPlayedAt.get(emotion);
+    if (playedAt !== undefined && now - playedAt < CAMERA_EMOTION_COOLDOWN_MS) return;
+    _cameraEmotionPlayedAt.set(emotion, now);
 
     clearCamTimer();
     _state = { tag: 'CameraEmotion', emotion };

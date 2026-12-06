@@ -3,7 +3,7 @@
  * Copy follows docs/superpowers/specs/2026-12-04-face-recognition-design.md.
  */
 import type { EmotionType } from '../../../types/emotion';
-import { EMOTION_ZH } from '../../perception/eventText';
+import { moodPhrase } from '../../perception/eventText';
 import type { SessionFace } from './sessionFaces';
 
 export function formatRecognitionBlock(
@@ -15,7 +15,7 @@ export function formatRecognitionBlock(
     // The person is in view right now: "already talked about" does not apply
     if (f.presentNow) {
       // How the person looks right now; neutral says nothing
-      const mood = f.emotion && f.emotion !== 'neutral' ? `,看起来${EMOTION_ZH[f.emotion]}` : '';
+      const mood = f.emotion && f.emotion !== 'neutral' ? `,看起来${moodPhrase(f.emotion)}` : '';
       if (f.kind === 'stranger' || !f.personId) {
         return `- [${f.label}] 画面里有一个你不认识的人${mood}:可以自然地问一句这是谁、和用户什么关系。`;
       }

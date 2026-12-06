@@ -14,6 +14,14 @@ export const EMOTION_ZH: Record<EmotionType, string> = {
   neutral: '平静',
 };
 
+/**
+ * How an emotion reads after "看起来". Facial sadness is the least certain reading of the
+ * emotion model, so it is worded softly.
+ */
+export function moodPhrase(emotion: EmotionType): string {
+  return emotion === 'sadness' ? '好像有点难过' : EMOTION_ZH[emotion];
+}
+
 /** Chinese one-line description of a perception event for the observation log */
 export function describeEvent(draft: PerceptionEventDraft, nameOf: (faceLabel: string) => string): string {
   const name = nameOf(draft.faceLabel ?? '');
@@ -24,7 +32,7 @@ export function describeEvent(draft: PerceptionEventDraft, nameOf: (faceLabel: s
     case 'person-left':
       return `${name}离开了`;
     case 'emotion-changed': {
-      const emotion = draft.emotion ? EMOTION_ZH[draft.emotion] : '';
+      const emotion = draft.emotion ? moodPhrase(draft.emotion) : '';
       return draft.subjectKey === 'me' ? `你看起来${emotion}` : `${name}看起来${emotion}`;
     }
     case 'object-appeared':

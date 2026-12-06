@@ -66,4 +66,9 @@ describe('formatRecognitionBlock', () => {
     // Neutral adds nothing
     expect(lines.find((l) => l.startsWith('- [f2]'))).not.toContain('看起来');
   });
+
+  it('sadness of a present face is worded softly', () => {
+    const block = formatRecognitionBlock([{ ...f('f1', 'sure', 'p1'), presentNow: true, emotion: 'sadness' }], describePerson)!;
+    expect(block).toContain(',看起来好像有点难过');
+  });
 });
