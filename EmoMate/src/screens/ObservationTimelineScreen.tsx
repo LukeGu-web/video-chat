@@ -78,7 +78,7 @@ const ObservationTimelineScreen: React.FC<Props> = ({ navigation }) => {
         contentContainerStyle={{ padding: 16 }}
         ListHeaderComponent={
           <Text className='mb-4 text-xs leading-5 text-gray-500'>
-            照片和观察记录只保存在这台手机上,7 天后自动删除。只有你让兰兰看的照片会发送到 Claude。
+            照片和观察记录只保存在这台手机上,7 天后自动删除。只有你让兰兰看的照片会发送到 Claude;观察记录里的文字(谁在镜头里、表情、物体)会随每次对话发给 Claude,也用于整理记忆。
           </Text>
         }
         renderSectionHeader={({ section }) => (

@@ -85,7 +85,7 @@ export interface PerceptionCameraProps {
   isActive?: boolean;
   // Filled by PerceptionCamera with a function that takes a photo right now
   // (from the camera that is currently active) and resolves to a temporary file path, or null on failure.
-  captureNowRef?: { current: (() => Promise<string | null>) | null };
+  captureNowRef?: { current: ((options?: { silent?: boolean }) => Promise<string | null>) | null };
   /** Called when the user switches between the front and back camera */
   onCameraPositionChange?: (position: CameraPosition) => void;
   /** Called for every processed camera frame (faces, and objects when the detector ran) */

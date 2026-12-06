@@ -88,7 +88,8 @@ export function facesInView(
   presentLabels: string[] = []
 ): (SessionFace & { mentioned: boolean; presentNow: boolean })[] {
   return state.faces
-    .filter((f) => inView(f, now))
+    // A face the tracker still sees stays listed even when its recognition is old
+    .filter((f) => inView(f, now) || presentLabels.includes(f.label))
     .map((f) => ({ ...f, mentioned: alreadyTalkedAbout(f, state), presentNow: presentLabels.includes(f.label) }));
 }
 

@@ -159,6 +159,17 @@ describe('pendingObservationLines', () => {
     expect(out.newest).toBe(at(10, 9));
   });
 
+  it('caps the lines to the most recent ones and the cursor still reaches the newest', () => {
+    const entries = Array.from({ length: 80 }, (_, i) =>
+      e(`e${i}`, at(8, 0) + i * 60_000, { kind: 'event', text: `事件${i}` })
+    );
+    const out = pendingObservationLines(entries, 0, NOW);
+    expect(out.lines).toHaveLength(50);
+    expect(out.lines[0]).toContain('事件30');
+    expect(out.lines[49]).toContain('事件79');
+    expect(out.newest).toBe(at(8, 0) + 79 * 60_000);
+  });
+
   it('a young undescribed photo holds the cursor below it', () => {
     const entries = [
       e('e1', at(11, 50), { kind: 'event', text: '猫来了' }),

@@ -10,10 +10,15 @@ export function formatSceneBlock(args: {
   position: CameraPosition;
   userEmotion: EmotionType | null;
   objects: string[];
+  /** Tracked people other than the user who were not recognized */
+  unrecognizedOthers?: number;
 }): string {
   let line = `用户用的是${args.position === 'front' ? '前置' : '后置'}摄像头。`;
   if (args.userEmotion && args.userEmotion !== 'neutral') {
     line += `用户看起来${EMOTION_ZH[args.userEmotion]}。`;
+  }
+  if (args.unrecognizedOthers && args.unrecognizedOthers > 0) {
+    line += `画面里还有${args.unrecognizedOthers}个没认出来的人。`;
   }
   if (args.objects.length > 0) {
     line += `画面里有:${args.objects.join('、')}。`;

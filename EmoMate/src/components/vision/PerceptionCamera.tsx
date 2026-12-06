@@ -81,11 +81,12 @@ export const PerceptionCamera: React.FC<PerceptionCameraProps> = (props) => {
       return;
     }
 
-    captureNowRef.current = async (): Promise<string | null> => {
+    captureNowRef.current = async (options?: { silent?: boolean }): Promise<string | null> => {
       try {
         // VisionCamera v5: capture in memory, save to a temp file, then
         // dispose the Photo to release native resources.
-        const photo = await photoOutput.capturePhoto({}, {});
+        // Automatic recognition photos are silent; photos the user asks for keep the shutter sound
+        const photo = await photoOutput.capturePhoto({ enableShutterSound: !options?.silent }, {});
         try {
           const path = await photo.saveToTemporaryFileAsync();
           return path.startsWith('file://') ? path : `file://${path}`;

@@ -25,3 +25,6 @@ export const MAX_EXTRACTION_MESSAGES = 60;
 
 /** A photo without a description younger than this may still get one, so extraction waits for it */
 export const PENDING_PHOTO_GRACE_MS = 5 * 60_000;
+
+/** One extraction reads at most this many of the newest observation lines */
+export const MAX_EXTRACTION_OBSERVATION_LINES = 50;

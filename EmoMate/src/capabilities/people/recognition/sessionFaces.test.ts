@@ -81,6 +81,12 @@ describe('facesInView and markSeen', () => {
     expect(s.mentionedPeople).toEqual(['p1']);
   });
 
+  it('keeps a face the tracker still sees even when recognized long ago', () => {
+    const s = mergeRecognition(newSession('s1'), 's1', [face(), face({ personId: 'p2', index: 1 })], 0);
+    const later = 20 * 60_000;
+    expect(facesInView(s, later, ['f2']).map((f) => [f.label, f.presentNow])).toEqual([['f2', true]]);
+  });
+
   it('drops faces not seen for five minutes', () => {
     const s = mergeRecognition(newSession('s1'), 's1', [face()], 0);
     expect(facesInView(s, 5 * 60_000 + 1)).toEqual([]);

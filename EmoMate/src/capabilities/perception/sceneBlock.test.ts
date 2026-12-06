@@ -19,6 +19,15 @@ describe('formatSceneBlock', () => {
     );
   });
 
+  it('mentions people in view who were not recognized, before the objects', () => {
+    expect(formatSceneBlock({ position: 'front', userEmotion: null, objects: ['书'], unrecognizedOthers: 2 })).toBe(
+      '# 镜头里现在\n用户用的是前置摄像头。画面里还有2个没认出来的人。画面里有:书。\n' + RULES
+    );
+    expect(formatSceneBlock({ position: 'front', userEmotion: null, objects: [], unrecognizedOthers: 0 })).toBe(
+      '# 镜头里现在\n用户用的是前置摄像头。\n' + RULES
+    );
+  });
+
   it('back camera wording', () => {
     expect(formatSceneBlock({ position: 'back', userEmotion: null, objects: ['狗'] })).toBe(
       '# 镜头里现在\n用户用的是后置摄像头。画面里有:狗。\n' + RULES

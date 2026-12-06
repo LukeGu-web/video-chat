@@ -16,7 +16,7 @@ import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
 
 export interface UseVisualMomentsParams {
   /** Filled by PerceptionCamera: takes a photo now and resolves to a temporary file path */
-  captureNowRef: { current: (() => Promise<string | null>) | null };
+  captureNowRef: { current: ((options?: { silent?: boolean }) => Promise<string | null>) | null };
   /** Names and aliases of known people without a clear avatar ("小雨来了" then takes a photo) */
   getNamesNeedingPhoto?: () => string[];
   /** Saves a temporary photo as an avatar of the main user; resolves true when kept */

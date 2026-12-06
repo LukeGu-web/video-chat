@@ -52,6 +52,11 @@ export function othersInTracks(tracks: Track[]): boolean {
   return tracks.some((t) => !t.isMe);
 }
 
+/** Tracked faces that are not the user and have no recognized label (failed or pending recognition) */
+export function unrecognizedOthersCount(tracks: Track[]): number {
+  return tracks.filter((t) => !t.isMe && t.faceLabel === null).length;
+}
+
 /** Faces in view plus this turn's photo labels (no emotion known: neutral), one per label */
 export function mergePresentFaces(present: PresentFace[], photoLabels: string[] | null): PresentFace[] {
   const result = [...present];

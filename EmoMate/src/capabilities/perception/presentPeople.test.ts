@@ -6,6 +6,7 @@ import {
   othersInTracks,
   presentFacesFromTracks,
   trackableFaces,
+  unrecognizedOthersCount,
   userEmotionFromTracks,
 } from './presentPeople';
 import type { Track } from './trackReducer';
@@ -93,6 +94,11 @@ describe('track selectors', () => {
     expect(othersInTracks(tracks)).toBe(true);
     expect(othersInTracks([tracks[0]])).toBe(false);
     expect(othersInTracks([])).toBe(false);
+  });
+
+  it('counts tracked others without a label, never the user or labelled ones', () => {
+    expect(unrecognizedOthersCount(tracks)).toBe(1);
+    expect(unrecognizedOthersCount([tracks[0], tracks[1]])).toBe(0);
   });
 });
 

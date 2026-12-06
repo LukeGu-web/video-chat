@@ -37,7 +37,7 @@ import {
 
 export interface UseFaceRecognitionParams {
   /** Takes a photo now (temporary file), filled by PerceptionCamera */
-  captureNowRef: { current: (() => Promise<string | null>) | null };
+  captureNowRef: { current: ((options?: { silent?: boolean }) => Promise<string | null>) | null };
   /** She is thinking, generating or speaking */
   isBusy: () => boolean;
   /** Says a fixed line on her own */
@@ -183,14 +183,20 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       let tempUri: string | null = null;
       let uprightUri: string | null = null;
       try {
-        tempUri = await withTimeout(capture(), 3000);
+        // Tracker-driven recognition photos are silent (they never leave the phone)
+        tempUri = await withTimeout(capture({ silent: true }), 3000);
         if (!tempUri) return null;
         // The camera file may be stored sideways with an orientation flag; the face
         // detector needs the pixels upright (turn photos get this from savePhoto)
-        const upright = await ImageManipulator.manipulateAsync(tempUri, [{ resize: { height: RECOGNITION_PHOTO_HEIGHT_PX } }], {
-          compress: 0.9,
-          format: ImageManipulator.SaveFormat.JPEG,
-        });
+        // A hung resize must not block recognition for the rest of the session
+        const upright = await withTimeout(
+          ImageManipulator.manipulateAsync(tempUri, [{ resize: { height: RECOGNITION_PHOTO_HEIGHT_PX } }], {
+            compress: 0.9,
+            format: ImageManipulator.SaveFormat.JPEG,
+          }),
+          3000
+        );
+        if (!upright) return null;
         uprightUri = upright.uri;
         debugLog('FaceDiag', `recognition photo (${position}) ${upright.width}x${upright.height}`);
         return await recognize(uprightUri, position);

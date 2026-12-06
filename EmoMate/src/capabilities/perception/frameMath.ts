@@ -4,8 +4,11 @@
  * spike (branch spike/perception-frames).
  *
  * Frame -> model input (VisionCamera 5): the frame output streams `pixelFormat: 'rgb'` frames
- * (32-bit BGRA on iOS, 1024x768 in practice). The buffer is not physically rotated, so
- * `frame.orientation` tells how the pixels are turned. `frameToModelInput` samples that buffer
+ * (32-bit BGRA on iOS). The camera runs with `enablePhysicalBufferRotation: true`, so the
+ * buffer is already upright (768x1024 in practice), `frame.orientation` is always 'up' and
+ * the frame is not mirrored; the identity branch is the one used on device. The 'right',
+ * 'left' and 'down' branches stay as a fallback for a buffer that is not rotated (e.g. if
+ * VisionCamera changes). `frameToModelInput` samples the buffer
  * (nearest neighbour) into the upright, stretched `size x size x 3` RGB uint8 tensor the
  * detector expects. vision-camera-resize-plugin only supports VisionCamera 4 and is not used.
  *
@@ -94,7 +97,7 @@ function clamp01(n: number): number {
  * same orientation convention as frameToModelInput.
  * With u = x / frameWidth and v = y / frameHeight of a point:
  * - 'right' (front camera, measured on device): X = 1 - v, Y = u
- * - 'left'  (back camera, inferred by symmetry, not yet measured): X = v, Y = 1 - u
+ * - 'left'  (mirror case of 'right', inferred by symmetry, never measured; unused now that frames are 'up'): X = v, Y = 1 - u
  * - 'down': X = 1 - u, Y = 1 - v;  'up': identity
  * The whole box is converted, so width and height swap for left/right. Clipped to 0..1.
  */

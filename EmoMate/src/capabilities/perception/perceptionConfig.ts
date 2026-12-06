@@ -1,5 +1,6 @@
 export const FACE_INTERVAL_MS = 200;
 export const OBJECT_INTERVAL_MS = 2000;
+/** Not used by the frame output any more: frames arrive upright at the camera's own size (768x1024) */
 export const FRAME_TARGET = { width: 640, height: 480 };
 
 export const TRACK_STABLE_MS = 1000;

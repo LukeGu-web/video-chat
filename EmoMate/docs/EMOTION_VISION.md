@@ -58,7 +58,7 @@
 
 ## 二、感知模块(capabilities/perception/)
 
-设计和真机试验结果见 `docs/superpowers/specs/2026-12-05-perception-fusion-design.md`。摄像头一直开着,手机在本地持续"看":人脸、表情、认人、画面里的东西都在手机上算,不发给 Claude。Claude 只在用户让她看(见第三节)时才收到照片。
+设计和真机试验结果见 `docs/superpowers/specs/2026-12-05-perception-fusion-design.md`。摄像头一直开着,手机在本地持续"看":人脸、表情、认人、画面里的东西都在手机上算,不发给 Claude。Claude 只在用户让她看(见第三节)时才收到照片;跟踪器遇到新面孔时会自己静音拍认人照片,但那些照片只在手机上用于本地认人,不发给 Claude。
 
 ### 帧输出
 
@@ -84,7 +84,7 @@
 事件由 `observationLog.ts` 悄悄记进观察记录(MMKV `observation-storage`,和照片共用 `e1`、`e2`… 编号,`kind: 'event'`),每个会话最多 60 条(`MAX_EVENTS_PER_SESSION`),不会让她开口。它们去三个地方:
 
 - **每回合的系统提示**(不缓存):`# 镜头里现在`(`sceneBlock.ts`:当前摄像头、用户的表情、画面里的东西,以这里为准)和 `# 最近的变化`(`visionPrompt.ts`:本会话的事件和观察,带"已提过/还没提过",她可以在相关时提一次,用 `<mentioned>` 标出)。认人结果仍在 `# 镜头里现在的人`。
-- **观察记录时间线**:设置菜单"观察记录"按会话分组显示事件和照片,可单条或全部删除;删掉后她下一次回复不再看到。
+- **观察记录时间线**:设置菜单"观察记录"按会话分组显示事件和照片,可单条或全部删除;删掉后她下一次回复不再看到。页头说明:照片只保存在手机上、只有用户让她看的照片发给 Claude,但事件文字(人名、表情、物体)会随每回合发给 Claude 并用于记忆整理。
 - **记忆提取**:事件作为"这段时间兰兰在镜头里看到的"搭便车进入下一次提取调用(`useMemoryExtraction`),用 `analyzedObservationsAt` 游标记录分析到哪、成功后才前移;只有事件没有新消息时不单独发起调用。
 
 事件和照片一样保留 7 天(`RETENTION_MS`)。
@@ -123,7 +123,7 @@
 ### 实现注意点
 
 1. **不手写 Frame Processor**:人脸检测用 face-detector 的 `useFaceDetector`,和物体检测放在同一个 `useFrameOutput` 回调里。
-2. **拍照**:照片只在用户让她看或介绍人物时用 `usePhotoOutput()` 的 `capturePhoto` 拍,`saveToTemporaryFileAsync()` 得到路径,用完必须 `photo.dispose()`。静态人脸检测前必须先把照片转正(重新编码),否则检测不到脸。
+2. **拍照**:照片在用户让她看、介绍人物时,或跟踪器发现新面孔做认人时,用 `usePhotoOutput()` 的 `capturePhoto` 拍。跟踪器自动拍的认人照片静音(`enableShutterSound: false`,经 `captureNowRef({ silent: true })`),只在手机上用于本地认人、用完即删,不发给 Claude;用户要求的照片保留系统快门声。`saveToTemporaryFileAsync()` 得到路径,用完必须 `photo.dispose()`。静态人脸检测前必须先把照片转正(重新编码),否则检测不到脸。
 3. **权限**:`VisionCamera.requestCameraPermission()` 返回 boolean,已授权值是 `'authorized'`。
 
 ### 常见问题
@@ -147,6 +147,7 @@
 | 你让我看 (`keyword`) | 用户问"这是什么""我手里拿的是啥""你看得到吗"等(`objectPhrases.ts`:固定短语 + 句式匹配),前后置摄像头都可以 |
 | 她想看看 (`asked`) | 她判断回答需要看画面,自己调用 `look_at_camera` 工具(见下文) |
 | 介绍人物 (`introduce`) | 用户介绍一个人时拍的照片,**只用来存头像**,不发给 Claude |
+| 自动认人(跟踪器) | 镜头里出现新面孔时,跟踪器自己拍一张认人照片:**静音,只在手机上用于本地认人,用完即删,不发给 Claude**,也不进观察记录。不属于"用户让她看"的照片 |
 
 `flip`、`occlusion`、`back-camera-utterance` 三种触发已移除(翻转摄像头现在只记一条 `camera-flipped` 事件);这些值只留在类型里,为了读旧版本存下的记录。后台的"一句话观察"也已移除。
 

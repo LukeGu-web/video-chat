@@ -6,7 +6,7 @@ import type { Episode, Fact, UserPreferences } from '../../types/memory';
 import type { MemoryOp } from './applyMemoryOps';
 import { formatTime, type ObservationEntry } from '../vision/moments/observationLog';
 import { displayName, FIELD_LABELS, fieldText, fieldsFor } from './fields';
-import { MAX_PROMPT_NOTES, PENDING_PHOTO_GRACE_MS } from './peopleConfig';
+import { MAX_EXTRACTION_OBSERVATION_LINES, MAX_PROMPT_NOTES, PENDING_PHOTO_GRACE_MS } from './peopleConfig';
 import type { FieldKey, Person, PersonNote } from './types';
 
 export type AnalyzedCursor = { messageId: string; timestamp: number } | null;
@@ -54,8 +54,10 @@ export function pendingObservationLines(
     .map((e) => ({ at: e.createdAt, text: e.kind === 'event' ? e.text : e.observation }))
     .filter((e): e is { at: number; text: string } => !!e.text)
     .sort((a, b) => a.at - b.at);
+  // Cap to the most recent lines; the cursor still moves to the newest one
+  const recent = picked.slice(-MAX_EXTRACTION_OBSERVATION_LINES);
   return {
-    lines: picked.map((e) => `${formatTime(e.at)} ${e.text}`),
+    lines: recent.map((e) => `${formatTime(e.at)} ${e.text}`),
     newest: picked.length > 0 ? picked[picked.length - 1].at : since,
   };
 }

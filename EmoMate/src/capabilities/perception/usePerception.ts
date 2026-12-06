@@ -27,6 +27,7 @@ import {
   othersInTracks,
   presentFacesFromTracks,
   trackableFaces,
+  unrecognizedOthersCount,
   userEmotionFromTracks,
   type PresentFace,
 } from './presentPeople';
@@ -269,6 +270,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       position: tracksRef.current.position,
       userEmotion: userEmotionFromTracks(tracksRef.current.tracks),
       objects: objectsInView(objectsRef.current),
+      unrecognizedOthers: unrecognizedOthersCount(tracksRef.current.tracks),
     });
   }, [isFresh]);
 
