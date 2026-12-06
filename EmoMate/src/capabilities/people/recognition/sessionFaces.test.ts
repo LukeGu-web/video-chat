@@ -156,7 +156,10 @@ describe('pickGreeting', () => {
   });
 
   it('does not greet again when a greeted person comes back', () => {
-    expect(pickGreeting(markGreeted(s, 'f1'), 6000, 0, false, ['f1'])).toBeNull();
+    // Greeted, left the view, then recognized again: the same person keeps label f1
+    const back = mergeRecognitionWithLabels(markGreeted(s, 'f1'), 's1', [face()], 60_000);
+    expect(back.labels).toEqual(['f1']);
+    expect(pickGreeting(back.state, 66_000, 0, false, ['f1'])).toBeNull();
   });
 
   it('greets a person still in view even when recognized more than five minutes ago', () => {
