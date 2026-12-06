@@ -25,6 +25,7 @@
 | 文档 | 内容 |
 |------|------|
 | [EMOTION_VISION.md](./EMOTION_VISION.md) | 感知模块（人脸跟踪 + 物体检测 + 被动事件）、情绪检测（面部 + 文本）、Development Build 要求、视觉时刻与观察记录 |
+| [VISION_FEATURES.md](./VISION_FEATURES.md) | 所有视觉功能的一页总览(感知、认人、脸部情绪、被动事件、视觉时刻、调试) |
 
 ---
 

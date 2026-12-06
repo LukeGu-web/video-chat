@@ -98,6 +98,6 @@ src/
 ## Documentation
 
 - `docs/README.md` — index of all docs
-- `docs/AI_SYSTEM.md`, `MEMORY_SYSTEM.md`, `EMOTION_VISION.md`, `TTS_FEATURES.md`, `BACKGROUND_SCENES.md`, `OTHER_FEATURES.md`, `VRMA_ANIMATION_GUIDE.md`
+- `docs/AI_SYSTEM.md`, `MEMORY_SYSTEM.md`, `EMOTION_VISION.md`, `VISION_FEATURES.md` (one-page list of all vision features), `TTS_FEATURES.md`, `BACKGROUND_SCENES.md`, `OTHER_FEATURES.md`, `VRMA_ANIMATION_GUIDE.md`
 - `docs/diagrams/` — Mermaid diagrams
 - `docs/superpowers/` — specs and implementation plans
