@@ -7,6 +7,8 @@
  *   OBJECT_INTERVAL_MS
  * - the tflite face emotion model (HSEmotion mobilenet_7) on one face per face pass,
  *   round-robin by tracking id; its 7 scores ride on that FaceSample
+ * - the MobileFaceNet face embedding model on one frontal face per face pass (roll-aligned crop),
+ *   round-robin; the embedding rides on that FaceSample (consumed by later tasks, debug log only for now)
  * and sends one plain FrameSnapshot per processed frame to the JS thread. Boxes are in upright
  * photo coordinates (see frameMath.ts). The frame is always disposed; nothing runs while
  * inactive. Ported from the device-tested spike (branch spike/perception-frames).
@@ -22,9 +24,11 @@ import { calculateAvgEyeOpen } from '../vision/faceDetection/faceFeatures';
 import { classifyFaceEmotion, EMOTION_MODEL_CLASSES } from './faceEmotion';
 import {
   classLabel,
+  faceToEmbedInput,
   faceToModelInput,
   frameBoxToUpright,
   frameToModelInput,
+  isEmbeddableFace,
   modelBoxToNorm,
   nextEmotionFace,
   parseDetections,
@@ -39,6 +43,8 @@ const TAG = 'usePerceptionFrames';
 const MODEL_INPUT_SIZE = 320;
 /** Emotion model input side ([1,224,224,3] uint8 RGB) */
 const EMOTION_INPUT_SIZE = 224;
+/** Face embedding model input side (MobileFaceNet: [1,112,112,3] float32, (v - 127.5) / 128) */
+const EMBED_INPUT_SIZE = 112;
 const DEBUG_LOG_INTERVAL_MS = 1000;
 
 export interface UsePerceptionFramesArgs {
@@ -53,6 +59,8 @@ interface FrameMeta {
   objectMs: number;
   /** -1 = the emotion model did not run on this frame */
   emotionMs: number;
+  /** -1 = the embedding model did not run on this frame */
+  embedMs: number;
   error: string;
 }
 
@@ -63,6 +71,8 @@ interface WorkletState {
   lastObjectAt: number;
   /** Tracking id of the face the emotion model ran on last */
   lastEmotionId: number;
+  /** Tracking id of the face the embedding model ran on last */
+  lastEmbedId: number;
 }
 
 interface DebugWindow {
@@ -73,6 +83,8 @@ interface DebugWindow {
   objectMsSum: number;
   emotionRuns: number;
   emotionMsSum: number;
+  embedRuns: number;
+  embedMsSum: number;
   errors: number;
   lastError: string;
   last: FrameSnapshot | null;
@@ -89,6 +101,8 @@ function freshWindow(): DebugWindow {
     objectMsSum: 0,
     emotionRuns: 0,
     emotionMsSum: 0,
+    embedRuns: 0,
+    embedMsSum: 0,
     errors: 0,
     lastError: '',
     last: null,
@@ -116,6 +130,7 @@ function summarize(w: DebugWindow, elapsedMs: number): string {
     ` faceMs=${(w.faceMsSum / Math.max(1, w.snapshots)).toFixed(1)}` +
     ` objRuns=${w.objectRuns} objMs=${w.objectRuns ? (w.objectMsSum / w.objectRuns).toFixed(1) : '-'}` +
     ` emoRuns=${w.emotionRuns} emoMs=${w.emotionRuns ? (w.emotionMsSum / w.emotionRuns).toFixed(1) : '-'}` +
+    ` embRuns=${w.embedRuns} embMs=${w.embedRuns ? (w.embedMsSum / w.embedRuns).toFixed(1) : '-'}` +
     ` faces=[${faces || 'none'}] objects=[${objects || 'none'}]` +
     (w.errors ? ` errors=${w.errors} last=${w.lastError}` : '')
   );
@@ -164,6 +179,14 @@ export function usePerceptionFrames({ isActive, position, onSnapshot }: UsePerce
     }
   }, [emotionDetector]);
 
+  const embedDetector = useTensorflowModel(require('../../../assets/models/mobilefacenet.tflite'), []);
+  const embedModel = embedDetector.state === 'loaded' ? embedDetector.model : undefined;
+  useEffect(() => {
+    if (embedDetector.state === 'error') {
+      console.error(`[${TAG}] Face embedding model failed to load:`, embedDetector.error);
+    }
+  }, [embedDetector]);
+
   // --- JS side -------------------------------------------------------------
   const onSnapshotRef = useRef(onSnapshot);
   onSnapshotRef.current = onSnapshot;
@@ -185,6 +208,10 @@ export function usePerceptionFrames({ isActive, position, onSnapshot }: UsePerce
       if (meta.emotionMs >= 0) {
         w.emotionRuns += 1;
         w.emotionMsSum += meta.emotionMs;
+      }
+      if (meta.embedMs >= 0) {
+        w.embedRuns += 1;
+        w.embedMsSum += meta.embedMs;
       }
       const scored = snapshot.faces.find((f) => f.emotionScores != null);
       if (scored) w.lastScored = scored;
@@ -222,13 +249,13 @@ export function usePerceptionFrames({ isActive, position, onSnapshot }: UsePerce
         const g = globalThis as unknown as { __perceptionFrames?: WorkletState };
         let st = g.__perceptionFrames;
         if (st == null || st.key !== position) {
-          st = { key: position, lastFaceAt: -Infinity, lastObjectAt: -Infinity, lastEmotionId: -1 };
+          st = { key: position, lastFaceAt: -Infinity, lastObjectAt: -Infinity, lastEmotionId: -1, lastEmbedId: -1 };
           g.__perceptionFrames = st;
         }
         if (now - st.lastFaceAt < FACE_INTERVAL_MS) return;
         st.lastFaceAt = now;
 
-        const meta: FrameMeta = { faceMs: 0, objectMs: 0, emotionMs: -1, error: '' };
+        const meta: FrameMeta = { faceMs: 0, objectMs: 0, emotionMs: -1, embedMs: -1, error: '' };
         const orientation = frame.orientation as FrameOrientation;
 
         // 1. Faces
@@ -247,6 +274,7 @@ export function usePerceptionFrames({ isActive, position, onSnapshot }: UsePerce
               avgEyeOpen: calculateAvgEyeOpen(f.leftEyeOpenProbability, f.rightEyeOpenProbability),
               yaw: f.yawAngle,
               pitch: f.pitchAngle,
+              roll: f.rollAngle,
             });
             rawBounds.push(f.bounds);
           }
@@ -304,6 +332,50 @@ export function usePerceptionFrames({ isActive, position, onSnapshot }: UsePerce
           }
         }
 
+        // 2b. Embedding model on one embeddable face, round-robin, at most one per frame. Same
+        // square crop as the photo route (centre of the face box, side = longer box side), turned
+        // upright by the head roll. Separate try: a failure here must never drop the snapshot.
+        if (embedModel != null && faces.length > 0 && pixelsOk && channels != null) {
+          try {
+            const ids: number[] = [];
+            const slots: number[] = [];
+            for (let i = 0; i < faces.length; i++) {
+              if (!isEmbeddableFace(faces[i])) continue;
+              ids.push(faces[i].trackingId);
+              slots.push(i);
+            }
+            if (ids.length > 0) {
+              const t0 = clock();
+              const id = nextEmotionFace(ids, st.lastEmbedId);
+              const k = slots[ids.indexOf(id)];
+              const input = new Float32Array(EMBED_INPUT_SIZE * EMBED_INPUT_SIZE * 3);
+              faceToEmbedInput(
+                getPixels(),
+                frame.width,
+                frame.height,
+                frame.bytesPerRow,
+                channels,
+                orientation,
+                rawBounds[k],
+                faces[k].roll,
+                EMBED_INPUT_SIZE,
+                input
+              );
+              const out = new Float32Array(embedModel.runSync([input.buffer])[0]);
+              let sum = 0;
+              for (let i = 0; i < out.length; i++) sum += out[i] * out[i];
+              const norm = Math.sqrt(sum) || 1;
+              const embedding: number[] = [];
+              for (let i = 0; i < out.length; i++) embedding.push(out[i] / norm);
+              faces[k] = { ...faces[k], embedding };
+              st.lastEmbedId = id;
+              meta.embedMs = clock() - t0;
+            }
+          } catch (e) {
+            meta.error = `embed: ${String(e)}`;
+          }
+        }
+
         // 3. Objects, on the same frame
         let objects: ObjectDetection[] | null = null;
         if (model != null && now - st.lastObjectAt >= OBJECT_INTERVAL_MS) {
@@ -354,7 +426,7 @@ export function usePerceptionFrames({ isActive, position, onSnapshot }: UsePerce
         frame.dispose();
       }
     },
-    [isActive, position, faceDetector, model, emotionModel, deliver, reportError]
+    [isActive, position, faceDetector, model, emotionModel, embedModel, deliver, reportError]
   );
 
   return useFrameOutput({

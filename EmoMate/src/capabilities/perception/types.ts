@@ -17,8 +17,12 @@ export interface FaceSample {
   avgEyeOpen: number;
   yaw: number;
   pitch: number;
+  /** Head roll in degrees (MLKit rollAngle) */
+  roll: number;
   /** Emotion model scores (see faceEmotion.ts), only on the face the model ran on this frame */
   emotionScores?: number[];
+  /** L2-normalized MobileFaceNet embedding of the roll-aligned crop, only on the face it ran on this frame */
+  embedding?: number[];
 }
 
 /** label = COCO English name */

@@ -25,6 +25,7 @@
  */
 
 import { COCO_LABELS } from './cocoLabels';
+import { FRAME_MAX_YAW_DEG, FRAME_MIN_FACE_WIDTH } from '../people/recognition/recognitionConfig';
 import type { NormBox } from './types';
 
 export type FrameOrientation = 'up' | 'right' | 'down' | 'left';
@@ -193,6 +194,94 @@ export function faceToModelInput(
       o += 3;
     }
   }
+}
+
+/**
+ * Float RGB crop for the face embedding model (MobileFaceNet), written as (v - 127.5) / 128.
+ * Same crop as faceToModelInput (centred on the face box, side = the longer face side) but the
+ * sample grid is first turned by the head roll so a tilted head comes out upright, and the
+ * sampling is bilinear. `out` holds size*size*3 floats (RGB).
+ *
+ * Roll sign (ASSUMPTION, check against device logs in Task 4): MLKit rollAngle is positive when
+ * the face is turned counter-clockwise on screen (head tilted toward its own right shoulder).
+ * A feature at crop offset (dx, dy) (y down) is therefore sampled at
+ * (dx cos r + dy sin r, -dx sin r + dy cos r), which undoes that rotation.
+ */
+export function faceToEmbedInput(
+  pixels: Uint8Array,
+  srcW: number,
+  srcH: number,
+  bytesPerRow: number,
+  channels: ChannelOrder,
+  orientation: FrameOrientation,
+  bounds: { x: number; y: number; width: number; height: number },
+  rollDeg: number,
+  size: number,
+  out: Float32Array
+): void {
+  'worklet';
+  const up = uprightSize(srcW, srcH, orientation);
+  const cu = (bounds.x + bounds.width / 2) / srcW;
+  const cv = (bounds.y + bounds.height / 2) / srcH;
+  const turned = orientation === 'left' || orientation === 'right';
+  let cx: number;
+  let cy: number;
+  if (orientation === 'right') {
+    cx = 1 - cv;
+    cy = cu;
+  } else if (orientation === 'left') {
+    cx = cv;
+    cy = 1 - cu;
+  } else if (orientation === 'down') {
+    cx = 1 - cu;
+    cy = 1 - cv;
+  } else {
+    cx = cu;
+    cy = cv;
+  }
+  const side = Math.max(turned ? bounds.height : bounds.width, turned ? bounds.width : bounds.height);
+  const centerX = cx * up.width;
+  const centerY = cy * up.height;
+  const r = (rollDeg * Math.PI) / 180;
+  const cos = Math.cos(r);
+  const sin = Math.sin(r);
+  const rOff = channels === 'bgra' ? 2 : 0;
+  const bOff = channels === 'bgra' ? 0 : 2;
+  const maxU = up.width - 1;
+  const maxV = up.height - 1;
+  let o = 0;
+  for (let oy = 0; oy < size; oy++) {
+    const dy = ((oy + 0.5) * side) / size - side / 2;
+    for (let ox = 0; ox < size; ox++) {
+      const dx = ((ox + 0.5) * side) / size - side / 2;
+      // Upright picture position of this output pixel centre; pixel (u, v) covers u..u+1
+      const fu = Math.min(maxU, Math.max(0, centerX + dx * cos + dy * sin - 0.5));
+      const fv = Math.min(maxV, Math.max(0, centerY - dx * sin + dy * cos - 0.5));
+      const u0 = Math.floor(fu);
+      const v0 = Math.floor(fv);
+      const u1 = Math.min(maxU, u0 + 1);
+      const v1 = Math.min(maxV, v0 + 1);
+      const au = fu - u0;
+      const av = fv - v0;
+      const i00 = uprightToRawIndex(u0, v0, srcW, srcH, bytesPerRow, orientation);
+      const i10 = uprightToRawIndex(u1, v0, srcW, srcH, bytesPerRow, orientation);
+      const i01 = uprightToRawIndex(u0, v1, srcW, srcH, bytesPerRow, orientation);
+      const i11 = uprightToRawIndex(u1, v1, srcW, srcH, bytesPerRow, orientation);
+      for (let c = 0; c < 3; c++) {
+        const off = c === 0 ? rOff : c === 1 ? 1 : bOff;
+        const top = pixels[i00 + off] * (1 - au) + pixels[i10 + off] * au;
+        const bottom = pixels[i01 + off] * (1 - au) + pixels[i11 + off] * au;
+        out[o + c] = (top * (1 - av) + bottom * av - 127.5) / 128;
+      }
+      o += 3;
+    }
+  }
+}
+
+/** A face the embedding model should run on: roughly frontal and big enough to carry identity */
+export function isEmbeddableFace(face: { box: NormBox; yaw: number }): boolean {
+  'worklet';
+  return Math.abs(face.yaw) <= FRAME_MAX_YAW_DEG && face.box.width >= FRAME_MIN_FACE_WIDTH;
 }
 
 /** Next face for the emotion model: the smallest tracking id above `lastId`, wrapping; -1 if none */

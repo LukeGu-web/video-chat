@@ -25,6 +25,7 @@ function face(
     avgEyeOpen: 0.6,
     yaw: 0,
     pitch: 0,
+    roll: 0,
     ...opts,
   };
 }

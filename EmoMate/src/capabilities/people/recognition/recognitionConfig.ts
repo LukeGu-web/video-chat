@@ -21,3 +21,12 @@ export const GREET_SILENCE_MS = 5000;
 export const EMBEDDING_MODEL_VERSION = 'mobilefacenet-v1';
 /** Model input size */
 export const MODEL_INPUT_SIZE = 112;
+
+/** Frame recognition: faces turned further than this (degrees of yaw) are not embedded */
+export const FRAME_MAX_YAW_DEG = 30;
+/** Frame recognition: faces narrower than this (normalized box width) are not embedded */
+export const FRAME_MIN_FACE_WIDTH = 0.12;
+/** Frame recognition thresholds (from the frame-recognition spike, tuned on device) */
+export const FRAME_SURE = 0.42;
+export const FRAME_MAYBE = 0.3;
+export const FRAME_MARGIN = 0.1;

@@ -20,6 +20,7 @@ import { debugLog, isDebugMode } from '../../utils/debug';
 import { currentSessionState } from '../people/recognition/recognitionStore';
 import type { UseFaceRecognitionReturn } from '../people/recognition/useFaceRecognition';
 import { describeEvent } from './eventText';
+import { frameRecDebug } from './frameRecDebug';
 import { initialObjectState, objectsInView, onObjects, type ObjectState } from './objectReducer';
 import { DEBUG_OVERLAY_INTERVAL_MS, OBJECT_GONE_MS } from './perceptionConfig';
 import {
@@ -221,6 +222,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
 
       const faces = onFaces(tracksRef.current, trackableFaces(s.faces), now);
       tracksRef.current = faces.state;
+      if (debug) frameRecDebug(s.faces, faces.state.tracks, now);
       const events = [...faces.events];
       if (s.objects !== null) {
         const objects = onObjects(objectsRef.current, s.objects, now);
@@ -233,7 +235,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       if (faces.recognize.length > 0 && !recognizingRef.current) startRecognition(faces.recognize);
       publishDebug(now);
     },
-    [forgetScene, logEvents, syncUserEmotion, startRecognition, publishDebug]
+    [forgetScene, logEvents, syncUserEmotion, startRecognition, publishDebug, debug]
   );
 
   const onCameraPositionChange = useCallback(

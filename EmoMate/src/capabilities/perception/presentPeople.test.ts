@@ -43,6 +43,7 @@ const face = (trackingId: number): FaceSample => ({
   avgEyeOpen: 1,
   yaw: 0,
   pitch: 0,
+  roll: 0,
 });
 
 describe('nameForFace', () => {

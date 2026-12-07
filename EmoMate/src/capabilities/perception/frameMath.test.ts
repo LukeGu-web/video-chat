@@ -1,8 +1,10 @@
 import {
   classLabel,
+  faceToEmbedInput,
   faceToModelInput,
   frameBoxToUpright,
   frameToModelInput,
+  isEmbeddableFace,
   nextEmotionFace,
   modelBoxToNorm,
   parseDetections,
@@ -328,5 +330,76 @@ describe('nextEmotionFace', () => {
     expect(nextEmotionFace([5, 2, 9], 9)).toBe(2);
     expect(nextEmotionFace([7], 7)).toBe(7);
     expect(nextEmotionFace([], 3)).toBe(-1);
+  });
+});
+
+// --- Embedding crop (roll-aligned) ---
+
+function greyFrame(w: number, h: number, value: number): Uint8Array {
+  const pixels = new Uint8Array(w * h * 4);
+  pixels.fill(value);
+  return pixels;
+}
+
+const EMBED_BOX = (width: number) => ({ x: 0.3, y: 0.3, width, height: width });
+const box = EMBED_BOX;
+
+/**
+ * 64x64 black frame with a bright 3x3 dot at 16 px right of the centre, the whole picture
+ * rotated counter-clockwise on screen by `angleDeg` (what MLKit reports as a positive roll).
+ * Sampled with the whole frame as the face box.
+ */
+function sampleDot(angleDeg: number, opts: { rollDeg?: number } = {}): Float32Array {
+  const n = 64;
+  const pixels = greyFrame(n, n, 0);
+  const a = (angleDeg * Math.PI) / 180;
+  const cx = Math.round(n / 2 + 16 * Math.cos(a));
+  const cy = Math.round(n / 2 - 16 * Math.sin(a));
+  for (let y = cy - 1; y <= cy + 1; y++) {
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      const i = (y * n + x) * 4;
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = 255;
+    }
+  }
+  const out = new Float32Array(16 * 16 * 3);
+  faceToEmbedInput(pixels, n, n, n * 4, 'rgba', 'up', { x: 0, y: 0, width: n, height: n }, opts.rollDeg ?? 0, 16, out);
+  return out;
+}
+
+/** Output pixel (x, y) of the brightest sample; the 3x3 dot is rounded to a source pixel, so compare within 1 */
+function brightestXY(out: Float32Array): { x: number; y: number } {
+  let best = 0;
+  for (let i = 0; i < out.length; i += 3) if (out[i] > out[best]) best = i;
+  return { x: (best / 3) % 16, y: Math.floor(best / 3 / 16) };
+}
+
+describe('faceToEmbedInput', () => {
+  it('normalizes pixels to (v - 127.5) / 128', () => {
+    // 4x4 grey frame (value 255), whole-frame face box, no roll
+    const out = new Float32Array(2 * 2 * 3);
+    faceToEmbedInput(greyFrame(4, 4, 255), 4, 4, 16, 'rgba', 'up', { x: 0, y: 0, width: 4, height: 4 }, 0, 2, out);
+    expect([...out].every((v) => Math.abs(v - (255 - 127.5) / 128) < 1e-6)).toBe(true);
+  });
+
+  it('rolling the crop by the head roll puts a tilted feature back upright', () => {
+    const upright = brightestXY(sampleDot(0));
+    const rolled = brightestXY(sampleDot(20, { rollDeg: 20 }));
+    expect(Math.abs(rolled.x - upright.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(rolled.y - upright.y)).toBeLessThanOrEqual(1);
+    // Without the roll the dot stays where the tilted face put it
+    const tilted = brightestXY(sampleDot(40));
+    expect(Math.abs(tilted.y - upright.y)).toBeGreaterThan(1);
+    // Wrong sign does not align
+    const wrong = brightestXY(sampleDot(40, { rollDeg: -40 }));
+    expect(Math.abs(wrong.y - upright.y)).toBeGreaterThan(1);
+  });
+});
+
+describe('isEmbeddableFace', () => {
+  it('takes frontal faces of a usable size only', () => {
+    expect(isEmbeddableFace({ box: box(0.3), yaw: 10 })).toBe(true);
+    expect(isEmbeddableFace({ box: box(0.3), yaw: -30 })).toBe(true);
+    expect(isEmbeddableFace({ box: box(0.3), yaw: 31 })).toBe(false);
+    expect(isEmbeddableFace({ box: box(0.1), yaw: 0 })).toBe(false);
   });
 });
