@@ -106,20 +106,27 @@ AI（兰兰）需要知道自己具备哪些能力，才能在对话中自然地
 
 ---
 
-## 三、Prompt Caching
+## 三、系统提示结构与 Prompt Caching
 
-通过 Claude Prompt Caching API（`anthropic-beta: prompt-caching-2024-07-31`），EmoMate 将稳定的系统提示块标记为可缓存，显著降低 API 成本和响应延迟。
+每回合的系统提示由 `capabilities/prompt/` 里的纯函数拼成四块(`assemble.ts` 的 `buildSystemBlocks`),`hooks/ai/buildAIContext.ts` 负责取数据并调用。设计见 `docs/superpowers/specs/2026-12-07-prompt-restructure-design.md`。
 
-### 三级缓存策略
+| 块 | 内容 | 来源 | 缓存 |
+|----|------|------|------|
+| 1 固定 | 人格、能力说明(`# 你能做什么`)、背景故事、隐藏标签规则(`<observation>`/`<mentioned>`/`<seen>`/`<asked>`/`.face=`/`<profile>`) | `fixedBlock.ts` | 缓存点(块末) |
+| 2 长期记忆 | `# 长期记忆`:`buildMemoryContext()` 的内存块(人物、偏好、episodes、facts);后面接 RAG 的"## 以前聊过的相关内容" | `longTermBlock.ts` | 内存块末尾有缓存点;RAG 段不缓存(每回合不同) |
+| 3 短期记忆 | `# 短期记忆`:"刚才见过的人"、"最近的变化"(观察记录)、"你还不知道的事"(顺口追问);只含最近 30 分钟 | `shortTermBlock.ts` | 不缓存 |
+| 4 当前画面 | `# 当前画面`:摄像头、画面里的人、用户的情绪(脸 + 话里)、画面里的物体、照片说明、这次回答长度 | `frameBlock.ts`、`turnFrame.ts` | 不缓存 |
 
-| 缓存块 | 内容 | 约 Token | 是否缓存 |
-|--------|------|---------|---------|
-| Block 1 | 核心人格设定 | ~1000 | ✅ 缓存 |
-| Block 2 | 能力说明 | ~200 | ✅ 缓存 |
-| Block 3 | 对话历史（前 5 条） | ~100 | ✅ 缓存 |
-| 动态 | 情绪响应、场景上下文、最新消息 | 可变 | ❌ 不缓存 |
+要点:
 
-缓存断点通过 `cache_control: { type: 'ephemeral' }` 标记，共 3 个（不超过 API 最大 4 个限制）。
+- 缓存点只有两个(块 1 末、块 2 的内存块末),聊天历史不设缓存点;RAG 段放在缓存点之后。
+- **聊天窗口**:最近 30 分钟、最多 10 条(`CHAT_WINDOW_MAX`),且不以助手消息开头(`chatWindow.ts` 的 `selectChatWindow`)。`SHORT_TERM_MS = 30 * 60_000` 在 `promptConfig.ts`,聊天窗口、被动事件、"刚才见过的人"都引用它。
+- **没有画面时**:`camera === null` 时当前画面块只写"现在看不到画面。"、话里的情绪和回答长度;不写看/兜底说明。例外:这一回合拍了照片(发给 Claude 或只留在手机上)就算有画面,摄像头取当前位置,人和照片说明照常写。照片发给 Claude 时始终写图片规则。
+- **LOOK_RULES**:说明何时调用 `look_at_camera`(问画面现在什么样时先看一眼;问是谁、表情、与画面无关的事不调用);是谁和表情看上面"画面里的人"。
+
+### 调试日志
+
+`buildAIContext.ts` 输出两条 `debugLog`:`Prompt`(每个系统块的首行、字数、是否缓存,和聊天窗口的消息条数)和 `PromptFull`(把各块文字按顺序拼起来的完整系统提示),用来核对每回合实际发给 Claude 的内容。
 
 ### 效果
 
@@ -128,7 +135,7 @@ AI（兰兰）需要知道自己具备哪些能力，才能在对话中自然地
 | 首字节响应时间 | ~2000ms | ~300ms | ↓ 85% |
 | 100 次请求成本 | $0.459 | $0.113 | ↓ 75% |
 
-缓存 TTL 为 5 分钟，缓存失效条件：内容变化（包括空格）、切换模型、超时。
+以上是早期(三个缓存点版本)的测量值,重排后未重测。缓存 TTL 为 5 分钟,缓存失效条件:内容变化(包括空格)、切换模型、超时。
 
 ### 缓存监控
 
@@ -138,6 +145,7 @@ AI（兰兰）需要知道自己具备哪些能力，才能在对话中自然地
 
 | 文件 | 职责 |
 |------|------|
-| `hooks/ai/buildAIContext.ts` | `buildCacheableSystemPrompt()`、`buildCacheableMessages()` |
+| `hooks/ai/buildAIContext.ts` | 取数据、组装四块系统提示和聊天窗口 |
+| `capabilities/prompt/` | 四个块的纯函数、`buildSystemBlocks`、`selectChatWindow`、`promptConfig` |
 | `hooks/useChatAI.ts` | 添加 `anthropic-beta` 请求头，集成缓存追踪 |
 | `utils/cacheMetrics.ts` | 缓存命中率、成本节省统计 |

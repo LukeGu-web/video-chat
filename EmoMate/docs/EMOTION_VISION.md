@@ -19,7 +19,7 @@
 
 **只有用户自己的脸驱动角色**:`usePerception` 只把"我"这张脸的稳定情绪通过 `onUserEmotion` 交给 `emotionStore`;其他人的情绪只写进事件(`emotion-changed`)。用户离开画面时清掉面部情绪,角色回到平静。
 
-**措辞**:事件、"镜头里现在"和认人提示里,难过写成"好像有点难过"(模型对难过最没把握),其他情绪照常;调试标签仍显示"难过"。
+**措辞**:事件、"当前画面"和认人提示里,难过写成"好像有点难过"(模型对难过最没把握),其他情绪照常;调试标签仍显示"难过"。
 
 **角色动作**:兰兰空闲时,确认开心或惊讶会当场做对应动作,同一种情绪做过一次后 60 秒内不再做(因为她在忙而被忽略的那次不算);确认难过只记录、不做动作(`MotionCoordinator.onCameraEmotion`)。
 
@@ -83,11 +83,15 @@
 
 事件由 `observationLog.ts` 悄悄记进观察记录(MMKV `observation-storage`,和照片共用 `e1`、`e2`… 编号,`kind: 'event'`),每个会话最多 60 条(`MAX_EVENTS_PER_SESSION`),不会让她开口。它们去三个地方:
 
-- **每回合的系统提示**(不缓存):`# 镜头里现在`(`sceneBlock.ts`:当前摄像头、用户的表情、画面里的东西,以这里为准)和 `# 最近的变化`(`visionPrompt.ts`:本会话的事件和观察,带"已提过/还没提过",她可以在相关时提一次,用 `<mentioned>` 标出)。认人结果仍在 `# 镜头里现在的人`。
+- **每回合的系统提示**(不缓存,结构见 `docs/AI_SYSTEM.md`):`# 当前画面`(块 4,`capabilities/prompt/frameBlock.ts`:当前摄像头、画面里的人、用户的表情(脸 + 话里)、画面里的东西、照片说明,以这里为准;没有画面时只写"现在看不到画面。"、话里的情绪和回答长度,但这一回合拍了照片就算有画面)和短期记忆里的"最近的变化"(块 3,`visionPrompt.ts`:本会话最近 30 分钟的事件和观察,最多 10 条,带"已提过/还没提过",她可以在相关时提一次,用 `<mentioned>` 标出)。认人结果是当前画面里的"画面里的人"。
 - **观察记录时间线**:设置菜单"观察记录"按会话分组显示事件和照片,可单条或全部删除;删掉后她下一次回复不再看到。页头说明:照片只保存在手机上、只有用户让她看的照片发给 Claude,但事件文字(人名、表情、物体)会随每回合发给 Claude 并用于记忆整理。
 - **记忆提取**:事件作为"这段时间兰兰在镜头里看到的"搭便车进入下一次提取调用(`useMemoryExtraction`),用 `analyzedObservationsAt` 游标记录分析到哪、成功后才前移;只有事件没有新消息时不单独发起调用。
 
-事件和照片一样保留 7 天(`RETENTION_MS`)。
+**级别**:照片 5 > 人(出现/离开)4 > 物体 3 > 表情 2 > 切换摄像头 1(`observationLog.ts` 的 `levelOf`)。
+
+- **过期**:被动事件 30 分钟后过期(`SHORT_TERM_MS`),`observationStore` 每 60 秒清理一次;照片保留 7 天(`RETENTION_MS`),但只有最近 30 分钟的进提示词。
+- **会话上限**:一个会话最多 60 条;满了以后,新事件的级别比已有的"已分析过"的最低级别条目高时,顶掉那一条(同级别顶最早的),否则丢弃新事件(`addEventDecision`)。
+- **进提示词**:本会话 30 分钟内的条目按级别、再按时间从新到旧取前 10 条(`MAX_PROMPT_OBSERVATIONS`)。
 
 ### 调试叠加层
 
@@ -103,7 +107,7 @@
 | `capabilities/perception/objectReducer.ts` | 物体的纯 reducer(去抖出现/不见) |
 | `capabilities/perception/emotionStabilizer.ts` | 表情去抖 |
 | `capabilities/perception/frameMath.ts` | 帧坐标转换、检测结果解析 |
-| `capabilities/perception/sceneBlock.ts` | `# 镜头里现在` 提示块 |
+| `capabilities/prompt/frameBlock.ts`、`turnFrame.ts` | `# 当前画面` 提示块(取代旧的 `sceneBlock.ts`) |
 | `capabilities/perception/eventText.ts` | 事件的文字描述 |
 | `capabilities/perception/overlayMath.ts` | 调试叠加层的坐标计算 |
 | `components/vision/PerceptionCamera.tsx` | 相机窗口(帧输出、拍照输出、点击放大) |

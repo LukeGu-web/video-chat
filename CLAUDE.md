@@ -30,6 +30,7 @@ video-chat/
 │   │   │   ├── emotion/        # Emotion state management
 │   │   │   ├── listen/         # Speech recognition
 │   │   │   ├── motion/         # MotionCoordinator + motionMapper
+│   │   │   ├── prompt/         # Four prompt blocks, assembly, chat window (pure functions)
 │   │   │   ├── perception/     # Frame output (face tracking + object detection), pure reducers, passive events
 │   │   │   ├── retrieval/      # RAG pipeline (query → retrieve → generate)
 │   │   │   ├── speak/          # TTS system (TTSQueue, providers, cache)
@@ -121,7 +122,8 @@ video-chat/
 - Claude Haiku/Sonnet with streaming SSE
 - Prompt caching (`cache_control`) for cost optimization
 - Dynamic token config (simple: 80 / normal: 150 / detailed: 300 / storytelling: 500)
-- Context: last 10 messages
+- Chat window: last 30 minutes, at most 10 messages
+- System prompt in four blocks (`capabilities/prompt/`): fixed (cached), long-term memory + RAG (memory cached), short-term memory, current frame
 
 #### TTS System (capabilities/speak/)
 
@@ -137,8 +139,8 @@ video-chat/
 - **Layer 2 (MMKV)**: Extraction trigger state + unprocessed messages
 - **Layer 3 (SQLite)**: `episodes` table — conversation summaries (max 100 chars each)
 - **Layer 4 (SQLite)**: `facts` table — knowledge facts with importance + expiry
-- **Extraction**: Claude Haiku triggered on: message count (every 20), silence (5 min), background, startup
-- **Injection**: `buildMemoryContext()` builds memory block injected into system prompt
+- **Extraction**: Claude Haiku triggered on: before messages leave the chat window (≥ 9 unanalyzed or oldest ≥ 25 min), silence (5 min), background, startup
+- **Injection**: `buildMemoryContext()` builds the long-term memory block (system prompt block 2, cached; RAG follows uncached); short-term memory (last 30 min) is block 3
 - **Topic Seeds**: `useTopicSeeds()` generates conversation openers from memory
 - **Key files**: `memoryDatabase.ts`, `memoryStore.ts`, `useMemoryExtraction.ts`, `useMemoryTriggers.ts`, `buildMemoryContext.ts`, `useTopicSeeds.ts`
 
@@ -146,9 +148,9 @@ video-chat/
 
 - **One frame output**: MLKit face tracking (~5 Hz) + face emotion model on one face per face pass + on-device EfficientDet-Lite0 object detection (every 2 s)
 - **Pure reducers**: people (tracking ids, recognition requested by the tracker, appear/leave, per-person emotion) and objects (debounced appear/gone)
-- **Passive events**: person appeared/left, emotion changed, object appeared/gone, camera flipped; logged silently in the observation log, shown on the "观察记录" timeline (deletable, kept 7 days), injected into each turn's prompt (`# 镜头里现在` + `# 最近的变化`) and into memory extraction (piggyback, cursor `analyzedObservationsAt`)
+- **Passive events**: person appeared/left, emotion changed, object appeared/gone, camera flipped; logged silently in the observation log, shown on the "观察记录" timeline (deletable; passive events expire after 30 minutes, photos kept 7 days), injected into each turn's prompt (`# 当前画面` + short-term `## 最近的变化`, last 30 minutes, max 10 by level) and into memory extraction (piggyback, cursor `analyzedObservationsAt`)
 - **Debug mode** (`SHOW_TEST_COMPONENTS=true`): overlay with face/object boxes, tap the camera window to enlarge; normal mode draws nothing
-- **Key files**: `usePerceptionFrames.ts`, `usePerception.ts`, `trackReducer.ts`, `objectReducer.ts`, `sceneBlock.ts`
+- **Key files**: `usePerceptionFrames.ts`, `usePerception.ts`, `trackReducer.ts`, `objectReducer.ts`; the frame block is `capabilities/prompt/frameBlock.ts`
 
 #### Visual Moments (capabilities/vision/moments/)
 
@@ -285,7 +287,7 @@ Zustand stores are organized by domain:
 
 ### Memory Injection
 
-`buildMemoryContext()` assembles a memory block from MMKV (profile + preferences) and SQLite (recent episodes + high-importance facts). This block is injected as a non-cached system prompt block, so it reflects the latest state on each conversation.
+`buildMemoryContext()` assembles a memory block from MMKV (profile + preferences) and SQLite (recent episodes + high-importance facts). This block is system prompt block 2 (long-term memory) with a cache point at its end; it changes only when the profile or memory changes. Short-term memory and the current frame are non-cached blocks.
 
 ## Project Documentation
 
