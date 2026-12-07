@@ -167,7 +167,7 @@ export const useAIConversationFlow = (
             // A recognized person in view right now (tracked or in this turn's photo); strangers and
             // labels left over from an earlier session do not count
             peopleInView: recognizedInView,
-            observationsText: formatObservationsForPrompt(entries, session.sessionId),
+            observationsText: formatObservationsForPrompt(entries, session.sessionId, Date.now()),
             lookOffered,
           }),
           perception.sceneBlock(),

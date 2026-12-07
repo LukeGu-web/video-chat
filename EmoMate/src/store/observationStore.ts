@@ -7,9 +7,9 @@
 import { create } from 'zustand';
 import { createMMKV } from 'react-native-mmkv';
 import {
+  addEventDecision,
   nextLabel,
   selectExpired,
-  shouldAddEvent,
   touchSession,
   type ObservationEntry,
   type SessionState,
@@ -17,6 +17,7 @@ import {
 import type { PerceptionEventType } from '../capabilities/perception/types';
 import { deletePhoto as deletePhotoFile } from '../capabilities/vision/moments/photoStorage';
 import type { MomentTrigger } from '../capabilities/vision/moments/types';
+import { useMemoryStore } from './memoryStore';
 import { toCurrentDocumentUri } from '../utils/fileSystemHelpers';
 
 const deletePhoto = (uri: string) => {
@@ -113,7 +114,14 @@ export const useObservationStore = create<ObservationStore>()((set, get) => {
 
     addEvent: (input) => {
       const session = touchSession(get().session, input.at);
-      if (!shouldAddEvent(get().entries, session.sessionId, input)) return null;
+      const decision = addEventDecision(
+        get().entries,
+        session.sessionId,
+        input,
+        useMemoryStore.getState().analyzedObservationsAt
+      );
+      if (!decision.add) return null;
+      if (decision.evictId) update(get().entries.filter((e) => e.id !== decision.evictId));
       const entry: ObservationEntry = {
         id: `ev${input.at}-${++eventCounter}`,
         sessionId: session.sessionId,
@@ -171,3 +179,8 @@ export const useObservationStore = create<ObservationStore>()((set, get) => {
 
 // Drop photos older than the retention period whenever the app starts
 useObservationStore.getState().pruneExpired(Date.now());
+
+// Passive events expire after 30 minutes: check once a minute
+const pruneTimer = setInterval(() => useObservationStore.getState().pruneExpired(Date.now()), 60_000);
+// Do not keep a Node process (tests) alive for this timer
+(pruneTimer as { unref?: () => void }).unref?.();

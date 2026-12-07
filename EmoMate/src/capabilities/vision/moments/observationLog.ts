@@ -4,6 +4,7 @@
  */
 
 import { MAX_PROMPT_OBSERVATIONS, RETENTION_MS, SESSION_IDLE_MS } from './momentsConfig';
+import { SHORT_TERM_MS } from '../../prompt/promptConfig';
 import type { PerceptionEventType } from '../../perception/types';
 import { MAX_EVENTS_PER_SESSION } from '../../perception/perceptionConfig';
 import type { MomentTrigger } from './types';
@@ -38,17 +39,61 @@ export interface EventInput {
   at: number;
 }
 
-/** False when the session is at the event cap or the same emotion was already logged for that subject */
-export function shouldAddEvent(entries: ObservationEntry[], sessionId: string, input: EventInput): boolean {
-  const events = entries.filter((e) => e.sessionId === sessionId && e.kind === 'event');
-  if (events.length >= MAX_EVENTS_PER_SESSION) return false;
+export type ObservationLevel = 5 | 4 | 3 | 2 | 1;
+
+/** Importance of an entry: photo 5, people 4, objects 3, emotion 2, camera flip 1 */
+export function levelOf(e: ObservationEntry): ObservationLevel {
+  if (e.kind !== 'event') return 5;
+  switch (e.eventType) {
+    case 'person-appeared':
+    case 'person-left':
+      return 4;
+    case 'object-appeared':
+    case 'object-gone':
+      return 3;
+    case 'emotion-changed':
+      return 2;
+    default:
+      return 1;
+  }
+}
+
+/**
+ * Whether a new event is logged. At the session cap the earliest already-analyzed
+ * entry of the lowest level below the new event's level is evicted; with no
+ * such entry the new event is dropped. A repeated emotion is never added.
+ */
+export function addEventDecision(
+  entries: ObservationEntry[],
+  sessionId: string,
+  input: EventInput,
+  analyzedAt: number
+): { add: boolean; evictId: string | null } {
+  const inSession = entries.filter((e) => e.sessionId === sessionId);
   if (
     input.type === 'emotion-changed' &&
-    events.some((e) => e.eventType === 'emotion-changed' && e.subjectKey === input.subjectKey && e.text === input.text)
+    inSession.some(
+      (e) =>
+        e.kind === 'event' &&
+        e.eventType === 'emotion-changed' &&
+        e.subjectKey === input.subjectKey &&
+        e.text === input.text
+    )
   ) {
-    return false;
+    return { add: false, evictId: null };
   }
-  return true;
+  if (inSession.length < MAX_EVENTS_PER_SESSION) return { add: true, evictId: null };
+
+  const newLevel = levelOf({ kind: 'event', eventType: input.type } as ObservationEntry);
+  let victim: ObservationEntry | null = null;
+  for (const e of inSession) {
+    const level = levelOf(e);
+    if (level >= newLevel || e.createdAt >= analyzedAt) continue;
+    if (!victim || level < levelOf(victim) || (level === levelOf(victim) && e.createdAt < victim.createdAt)) {
+      victim = e;
+    }
+  }
+  return victim ? { add: true, evictId: victim.id } : { add: false, evictId: null };
 }
 
 export interface SessionState {
@@ -85,12 +130,16 @@ function lineText(e: ObservationEntry): string | null | undefined {
   return e.kind === 'event' ? e.text : e.observation;
 }
 
-/** One line per observation of the session, newest 10, oldest first; '' when none */
-export function formatObservationsForPrompt(entries: ObservationEntry[], sessionId: string): string {
+/**
+ * Observations of the session within the short-term span: the top 10 by level,
+ * then newest, printed oldest first; '' when none
+ */
+export function formatObservationsForPrompt(entries: ObservationEntry[], sessionId: string, now: number): string {
   return entries
-    .filter((e) => e.sessionId === sessionId && lineText(e) != null)
+    .filter((e) => e.sessionId === sessionId && lineText(e) != null && now - e.createdAt <= SHORT_TERM_MS)
+    .sort((a, b) => levelOf(b) - levelOf(a) || b.createdAt - a.createdAt)
+    .slice(0, MAX_PROMPT_OBSERVATIONS)
     .sort((a, b) => a.createdAt - b.createdAt)
-    .slice(-MAX_PROMPT_OBSERVATIONS)
     .map(
       (e) =>
         `[${e.label}] ${formatTime(e.createdAt)} ${lineText(e)}${e.mentioned ? '(已提过)' : '(还没提过)'}`
@@ -98,6 +147,7 @@ export function formatObservationsForPrompt(entries: ObservationEntry[], session
     .join('\n');
 }
 
+/** Events expire after the short-term span, photos after the retention period */
 export function selectExpired(entries: ObservationEntry[], now: number): ObservationEntry[] {
-  return entries.filter((e) => now - e.createdAt > RETENTION_MS);
+  return entries.filter((e) => now - e.createdAt > (e.kind === 'event' ? SHORT_TERM_MS : RETENTION_MS));
 }

@@ -11,6 +11,11 @@ jest.mock('react-native-mmkv', () => ({
   }),
 }));
 
+// memoryStore pulls in an ESM-only dependency; the log only reads its extraction cursor
+jest.mock('./memoryStore', () => ({
+  useMemoryStore: { getState: () => ({ analyzedObservationsAt: 0 }) },
+}));
+
 const mockDeletePhoto = jest.fn();
 jest.mock('../capabilities/vision/moments/photoStorage', () => ({
   deletePhoto: (uri: string) => mockDeletePhoto(uri),
