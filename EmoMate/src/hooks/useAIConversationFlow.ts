@@ -72,7 +72,7 @@ export interface AIConversationFlowConfig {
   setLooking?: (value: boolean) => void;
 
   /** Face recognition: who is in this turn's photo and in view */
-  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'contextBlock' | 'recognizedInView' | 'recognizedPeopleInView' | 'afterReply'>;
+  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'peopleLines' | 'recognizedInView' | 'recognizedPeopleInView' | 'afterReply'>;
 
   /** Live camera perception: the scene right now and who is in view */
   perception: Pick<UsePerceptionReturn, 'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneBlock'>;
@@ -147,7 +147,16 @@ export const useAIConversationFlow = (
 
         // Who is here right now: tracked faces plus the faces in this turn's photo
         const presentFaces = mergePresentFaces(perception.presentFaces(), photoLabels);
-        const peopleBlock = recognition?.contextBlock(presentFaces);
+        const peopleParts = recognition?.peopleLines(presentFaces);
+        // Interim: both sections joined back into one block until the new prompt structure lands
+        const peopleBlock = peopleParts
+          ? [
+              peopleParts.presentLines ? `# 镜头里现在的人\n${peopleParts.presentLines}` : '',
+              peopleParts.recentLines ? `# 刚才见过的人\n${peopleParts.recentLines}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n\n') || undefined
+          : undefined;
         const peopleBlockLook = perception.lookBlockedByPeople();
         const sceneFresh = perception.isFresh();
         const lookOffered = shouldOfferLookTool({ hasImage: !!moment, cameraReady, peopleBlockLook, sceneFresh });
@@ -263,6 +272,7 @@ export const useAIConversationFlow = (
                 seenLabels: result.seenLabels,
                 profileEntries: result.profileEntries,
                 createdIds: applied.createdIds,
+                texts: [inputText, result.replyText],
               })
             ).overriddenPersonIds
           : [];

@@ -1,5 +1,5 @@
 /**
- * The "who is in view" block of the system prompt (not cached).
+ * Lines about the people in view and seen earlier, for the system prompt (not cached).
  * Copy follows docs/superpowers/specs/2026-12-04-face-recognition-design.md.
  */
 import type { EmotionType } from '../../../types/emotion';
@@ -25,41 +25,37 @@ function presentLine(f: BlockFace, describe: Describe): string {
     : `- [${f.label}] 画面里有一个人看着像${text},但不确定${mood}:可以试探地问一句"是${name}吗?",不确定就别叫名字。`;
 }
 
-/** A face seen earlier in this session that is no longer in view */
-function recentLine(f: BlockFace, describe: Describe): string {
+/** "刚才" under a minute, else "N 分钟前" */
+function whenInView(lastInViewAt: number, now: number): string {
+  const minutes = Math.floor((now - lastInViewAt) / 60_000);
+  return minutes < 1 ? '刚才' : `${minutes} 分钟前`;
+}
+
+/** A face seen earlier in the last 30 minutes that is no longer in view */
+function recentLine(f: BlockFace, describe: Describe, now: number): string {
+  const when = whenInView(f.lastInViewAt, now);
+  const talked = f.refreshedAt > f.lastInViewAt ? ',你们刚才还聊到过' : '';
   if (f.mentioned) {
     const who = f.kind === 'sure' && f.personId ? describe(f.personId).text : '这个人';
-    return `- [${f.label}] ${who}:刚才在,已经提过了,不要再主动提;用户问到这个人时照常回答,可以叫称呼。`;
+    return `- [${f.label}] ${who}:${when}在画面里${talked},已经提过了,不要再主动提;用户问到这个人时照常回答,可以叫称呼。`;
   }
   if (f.kind === 'stranger' || !f.personId) {
-    return `- [${f.label}] 一个你不认识的人,刚才在:${NOT_SOMEONE_KNOWN}用户问起时可以问一句这是谁、和用户什么关系。`;
+    return `- [${f.label}] 一个你不认识的人,${when}在画面里:${NOT_SOMEONE_KNOWN}用户问起时可以问一句这是谁、和用户什么关系。`;
   }
   const { name, text } = describe(f.personId);
   return f.kind === 'sure'
-    ? `- [${f.label}] ${text}:刚才在,认出来了。可以自然地提起这个人。`
-    : `- [${f.label}] 刚才有一个人看着像${text},但不确定:用户问起时可以试探地问一句"是${name}吗?",不确定就别叫名字。`;
+    ? `- [${f.label}] ${text}:${when}在画面里${talked},认出来了。可以自然地提起这个人。`
+    : `- [${f.label}] ${when}有一个人看着像${text},但不确定:用户问起时可以试探地问一句"是${name}吗?",不确定就别叫名字。`;
 }
 
-/**
- * Two sections: people in view right now, and people seen earlier in this session who are
- * no longer in view. An empty section is left out; the tag rules close the block once.
- */
-export function formatRecognitionBlock(faces: BlockFace[], describe: Describe): string | undefined {
-  const present = faces.filter((f) => f.presentNow);
-  const recent = faces.filter((f) => !f.presentNow);
-  const sections: string[] = [];
-  if (present.length > 0) {
-    sections.push(`# 镜头里现在的人
-照片或画面里的人就是下面这些(用户本人不在其中)。这是用户自己的手机按他存好的家人朋友头像比对出来的结果,是已知事实,不需要你看长相判断,也不要说不确定是谁。认出来的人,先认人:用称呼和对方打招呼或说话,不要只描述长相和画面。
-${present.map((f) => presentLine(f, describe)).join('\n')}`);
-  }
-  if (recent.length > 0) {
-    sections.push(`# 刚才见过的人
-下面这些人这次聊天里刚才在镜头里,现在不在画面里了。同样是手机比对头像的结果,是已知事实。不要说他们现在在画面里。
-${recent.map((f) => recentLine(f, describe)).join('\n')}`);
-  }
-  if (sections.length === 0) return undefined;
-  return `${sections.join('\n\n')}
-每个人这次聊天只提一次。提到或问了谁,在回复最后写 <seen>编号</seen>,这一行不会被读出来。
-用户告诉你某个编号的人是谁时(确认、纠正或介绍),在 <profile> 里给那个人加 .face=编号,例如 [p3].face=f2 或 new.face=f3。`;
+/** Lines of the people in view right now; no heading, undefined when nobody is */
+export function formatPresentPeople(faces: BlockFace[], describe: Describe): string | undefined {
+  const lines = faces.filter((f) => f.presentNow).map((f) => presentLine(f, describe));
+  return lines.length > 0 ? lines.join('\n') : undefined;
+}
+
+/** Lines of the people seen earlier and not in view now; undefined when there are none */
+export function formatRecentPeople(faces: BlockFace[], describe: Describe, now: number): string | undefined {
+  const lines = faces.filter((f) => !f.presentNow).map((f) => recentLine(f, describe, now));
+  return lines.length > 0 ? lines.join('\n') : undefined;
 }

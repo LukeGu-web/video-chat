@@ -2,9 +2,10 @@
  * Who has been seen in this chat session, and what the character has already said
  * about them. Pure: the recognition store keeps one of these per session.
  */
+import { SHORT_TERM_MS } from '../../prompt/promptConfig';
 import { MAX_PHOTOS_PER_PERSON } from '../peopleConfig';
 import type { FaceVerdict } from './classify';
-import { AUTO_AVATAR_MAX_SIMILARITY, FACE_IN_VIEW_MS, GREET_SILENCE_MS, STRANGER_MATCH } from './recognitionConfig';
+import { AUTO_AVATAR_MAX_SIMILARITY, GREET_SILENCE_MS, STRANGER_MATCH } from './recognitionConfig';
 import { cosine } from './vectors';
 
 export type RecognizedFace = FaceVerdict & { embedding: Float32Array; cropUri: string };
@@ -18,6 +19,10 @@ export interface SessionFace {
   embedding: Float32Array;
   cropUri: string;
   seenAt: number;
+  /** Last time the face was in front of a camera */
+  lastInViewAt: number;
+  /** The 30 minutes count from here: in view, or talked about */
+  refreshedAt: number;
 }
 
 export interface SessionState {
@@ -60,7 +65,7 @@ export function mergeRecognitionWithLabels(
     const same = faces.findIndex((f) =>
       v.personId !== null ? f.personId === v.personId : f.personId === null && cosine(f.embedding, v.embedding) >= STRANGER_MATCH
     );
-    const entry = { kind: v.kind, personId: v.personId, score: v.score, embedding: v.embedding, cropUri: v.cropUri, seenAt: now };
+    const entry = { kind: v.kind, personId: v.personId, score: v.score, embedding: v.embedding, cropUri: v.cropUri, seenAt: now, lastInViewAt: now, refreshedAt: now };
     if (same >= 0) {
       faces[same] = { ...faces[same], ...entry };
       labels.push(faces[same].label);
@@ -73,7 +78,24 @@ export function mergeRecognitionWithLabels(
   return { state: { ...state, nextLabel, faces }, labels };
 }
 
-const inView = (f: SessionFace, now: number) => now - f.seenAt <= FACE_IN_VIEW_MS;
+/** Faces the trackers see right now keep both clocks at `now` */
+export function touchInView(state: SessionState, presentLabels: string[], now: number): SessionState {
+  if (!state.faces.some((f) => presentLabels.includes(f.label))) return state;
+  return {
+    ...state,
+    faces: state.faces.map((f) => (presentLabels.includes(f.label) ? { ...f, lastInViewAt: now, refreshedAt: now } : f)),
+  };
+}
+
+/** The people talked about get 30 more minutes; when they were last in view stays */
+export function refreshMentioned(state: SessionState, personIds: string[], now: number): SessionState {
+  if (!state.faces.some((f) => f.personId !== null && personIds.includes(f.personId))) return state;
+  return {
+    ...state,
+    faces: state.faces.map((f) => (f.personId !== null && personIds.includes(f.personId) ? { ...f, refreshedAt: now } : f)),
+  };
+}
+
 const alreadyTalkedAbout = (f: SessionFace, state: SessionState) =>
   state.mentioned.includes(f.label) || (f.personId !== null && state.mentionedPeople.includes(f.personId));
 
@@ -89,7 +111,7 @@ export function facesInView(
 ): (SessionFace & { mentioned: boolean; presentNow: boolean })[] {
   return state.faces
     // A face the tracker still sees stays listed even when its recognition is old
-    .filter((f) => inView(f, now) || presentLabels.includes(f.label))
+    .filter((f) => presentLabels.includes(f.label) || now - f.refreshedAt <= SHORT_TERM_MS)
     .map((f) => ({ ...f, mentioned: alreadyTalkedAbout(f, state), presentNow: presentLabels.includes(f.label) }));
 }
 

@@ -11,6 +11,8 @@ import {
   recognizedPresentPeople,
   facesInView,
   recordAutoSave,
+  refreshMentioned,
+  touchInView,
   shouldAutoSave,
   type RecognizedFace,
 } from './sessionFaces';
@@ -85,13 +87,13 @@ describe('facesInView and markSeen', () => {
 
   it('keeps a face the tracker still sees even when recognized long ago', () => {
     const s = mergeRecognition(newSession('s1'), 's1', [face(), face({ personId: 'p2', index: 1 })], 0);
-    const later = 20 * 60_000;
+    const later = 40 * 60_000;
     expect(facesInView(s, later, ['f2']).map((f) => [f.label, f.presentNow])).toEqual([['f2', true]]);
   });
 
-  it('drops faces not seen for five minutes', () => {
+  it('drops faces not seen for 30 minutes', () => {
     const s = mergeRecognition(newSession('s1'), 's1', [face()], 0);
-    expect(facesInView(s, 5 * 60_000 + 1)).toEqual([]);
+    expect(facesInView(s, 30 * 60_000 + 1)).toEqual([]);
   });
 });
 
@@ -247,5 +249,23 @@ describe('facesInView with the people present now', () => {
       ['f1', false],
       ['f2', true],
     ]);
+  });
+});
+
+describe('short-term people', () => {
+  const s = mergeRecognition(newSession('s1'), 's1', [face()], 0);
+  it('keeps a person seen in the last 30 minutes, drops one after', () => {
+    expect(facesInView(s, 29 * 60_000).map((f) => f.label)).toEqual(['f1']);
+    expect(facesInView(s, 31 * 60_000)).toEqual([]);
+  });
+  it('a person still in view never expires and leaves the clock at the moment they leave', () => {
+    const stayed = touchInView(s, ['f1'], 40 * 60_000);
+    expect(facesInView(stayed, 65 * 60_000).map((f) => f.lastInViewAt)).toEqual([40 * 60_000]);
+  });
+  it('a mention restarts the 30 minutes but keeps the last time in view', () => {
+    const talked = refreshMentioned(s, ['p1'], 20 * 60_000);
+    const [f] = facesInView(talked, 45 * 60_000);
+    expect(f.lastInViewAt).toBe(0);
+    expect(f.refreshedAt).toBe(20 * 60_000);
   });
 });

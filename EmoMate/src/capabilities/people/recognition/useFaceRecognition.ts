@@ -16,12 +16,13 @@ import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
 import type { CameraPosition, RecognizedFace } from '../../perception';
 import { withTimeout } from '../../vision/moments/withTimeout';
 import { displayName, fieldText } from '../fields';
+import { mentionedPeopleIn } from '../mentions';
 import { savePersonPhoto } from '../personPhotos';
 import { assignFaces } from './classify';
 import { embedFacesInPhoto, warmUpEmbedder } from './faceEmbedder';
 import { resolveFaceTags } from './faceTag';
 import { getGallery, syncGallery } from './gallerySync';
-import { formatRecognitionBlock } from './recognitionPrompt';
+import { formatPresentPeople, formatRecentPeople } from './recognitionPrompt';
 import { currentSessionState, updateSessionState } from './recognitionStore';
 import {
   greetingText,
@@ -33,6 +34,8 @@ import {
   recognizedPresentPeople,
   facesInView,
   recordAutoSave,
+  refreshMentioned,
+  touchInView,
   shouldAutoSave,
   type RecognizedFace as VerdictFace,
 } from './sessionFaces';
@@ -63,8 +66,8 @@ export interface UseFaceRecognitionReturn {
    * the faces other than the user, or null when recognition did not finish
    */
   recognizePhoto: (uri: string, position: CameraPosition, waitMs: number) => Promise<string[] | null>;
-  /** Prompt block of people in view (remembers what was offered); `present` are here right now */
-  contextBlock: (present: { faceLabel: string; emotion: EmotionType }[]) => string | undefined;
+  /** Prompt lines of people in view and seen earlier (remembers what was offered); `present` are here right now */
+  peopleLines: (present: { faceLabel: string; emotion: EmotionType }[]) => { presentLines?: string; recentLines?: string };
   /** A recognized person (not a stranger) of this session is among `present` right now */
   recognizedInView: (present: { faceLabel: string }[]) => boolean;
   /** People of this session surely recognized among `present` right now, with how they are named */
@@ -74,6 +77,8 @@ export interface UseFaceRecognitionReturn {
     seenLabels: string[];
     profileEntries: string[];
     createdIds: Record<string, string>;
+    /** The user's words and the character's reply of this turn */
+    texts: string[];
   }) => Promise<{ overriddenPersonIds: string[] }>;
 }
 
@@ -253,9 +258,9 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     []
   );
 
-  const contextBlock = useCallback((present: { faceLabel: string; emotion: EmotionType }[]) => {
+  const peopleLines = useCallback((present: { faceLabel: string; emotion: EmotionType }[]) => {
     const current = currentSessionState();
-    debugLog('FaceDiag',`contextBlock: session ${current.sessionId}, mentioned ${JSON.stringify(current.mentioned)}, present ${JSON.stringify(present)}`);
+    debugLog('FaceDiag',`peopleLines: session ${current.sessionId}, mentioned ${JSON.stringify(current.mentioned)}, present ${JSON.stringify(present)}`);
     const faces = facesInView(
       current,
       Date.now(),
@@ -266,16 +271,19 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       strangers: faces.filter((f) => f.kind === 'stranger').map((f) => f.label),
     };
     debugLog('FaceDiag',`prompt block: ${faces.map((f) => `${f.label}:${f.kind}${f.mentioned ? '(mentioned)' : ''}${f.presentNow ? '(present)' : ''}`).join(', ') || 'none'}`);
-    const block = formatRecognitionBlock(faces, describePerson);
-    if (block) debugLog('FaceDiag',`block text:\n${block}`);
-    return block;
+    const now = Date.now();
+    const presentLines = formatPresentPeople(faces, describePerson);
+    const recentLines = formatRecentPeople(faces, describePerson, now);
+    if (presentLines || recentLines) debugLog('FaceDiag',`people lines:\n${presentLines ?? ''}\n${recentLines ?? ''}`);
+    return { presentLines, recentLines };
   }, []);
 
   const afterReply = useCallback(
-    async (args: { seenLabels: string[]; profileEntries: string[]; createdIds: Record<string, string> }) => {
+    async (args: { seenLabels: string[]; profileEntries: string[]; createdIds: Record<string, string>; texts: string[] }) => {
       const offered = offeredRef.current;
       offeredRef.current = { labels: [], strangers: [] };
-      let state = updateSessionState((s) => markSeen(s, args.seenLabels));
+      const mentionedIds = mentionedPeopleIn(args.texts.join('\n'), usePeopleStore.getState().people);
+      let state = updateSessionState((s) => refreshMentioned(markSeen(s, args.seenLabels), mentionedIds, Date.now()));
       debugLog('FaceDiag',
         `afterReply: session ${state.sessionId}, seen ${JSON.stringify(args.seenLabels)}, faces ${state.faces.map((f) => f.label).join(',')}, mentioned ${JSON.stringify(state.mentioned)}`
       );
@@ -328,6 +336,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       const now = Date.now();
       const busy = paramsRef.current.isBusy();
       if (busy) lastBusyAtRef.current = now;
+      updateSessionState((s) => touchInView(s, paramsRef.current.getPresentLabels(), now));
       const lastActivityAt = Math.max(useObservationStore.getState().session.lastActivityAt, lastBusyAtRef.current);
       const face = pickGreeting(
         currentSessionState(),
@@ -346,7 +355,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   }, []);
 
   return useMemo(
-    () => ({ recognizeNow, isRecognizing, recognizePhoto, contextBlock, recognizedInView, recognizedPeopleInView, afterReply }),
-    [recognizeNow, isRecognizing, recognizePhoto, contextBlock, recognizedInView, recognizedPeopleInView, afterReply]
+    () => ({ recognizeNow, isRecognizing, recognizePhoto, peopleLines, recognizedInView, recognizedPeopleInView, afterReply }),
+    [recognizeNow, isRecognizing, recognizePhoto, peopleLines, recognizedInView, recognizedPeopleInView, afterReply]
   );
 }

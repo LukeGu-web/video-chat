@@ -21,5 +21,3 @@ export const GREET_SILENCE_MS = 5000;
 export const EMBEDDING_MODEL_VERSION = 'mobilefacenet-v1';
 /** Model input size */
 export const MODEL_INPUT_SIZE = 112;
-/** Faces not seen for this long are no longer "in view" for the prompt or a greeting */
-export const FACE_IN_VIEW_MS = 5 * 60_000;
