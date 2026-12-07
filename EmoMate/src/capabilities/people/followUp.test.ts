@@ -44,13 +44,12 @@ describe('follow-up questions', () => {
     expect(listAskable([me], state, NOW + 7 * DAY).map((a) => a.key)).toContain('me.occupation');
   });
 
-  it('prompt says to ask only when the topic fits, one at a time, and to write the asked tag', () => {
-    const text = buildFollowUpPrompt([{ key: 'me.occupation', label: '你的职业' }])!;
-    expect(text).toContain('你的职业');
-    expect(text).toContain('me.occupation');
-    expect(text).toContain('<asked>');
-    expect(text).toContain('不相关就别问');
-    expect(text).toContain('一次最多问一个');
+  it('prompt is only the item lines (heading and rules live in the short-term block)', () => {
+    const text = buildFollowUpPrompt([
+      { key: 'me.occupation', label: '你的职业' },
+      { key: 'me.age', label: '你的年龄' },
+    ])!;
+    expect(text).toBe('me.occupation(你的职业)\nme.age(你的年龄)');
     expect(buildFollowUpPrompt([])).toBeUndefined();
   });
 });

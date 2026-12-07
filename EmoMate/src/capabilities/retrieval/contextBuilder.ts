@@ -76,15 +76,10 @@ export function buildRetrievalContext(
   const sections: string[] = [];
 
   if (conversationItems.length > 0) {
-    sections.push(`## 相关对话\n\n${conversationItems.map((i) => i.content).join('\n')}`);
+    sections.push(`## 以前聊过的相关内容\n${conversationItems.map((i) => i.content).join('\n')}`);
   }
 
-  return `# 相关记忆
-
-${sections.join('\n\n')}
-
----
-根据上述记忆信息回答用户的问题。`;
+  return sections.join('\n\n');
 }
 
 // ============================================
@@ -99,7 +94,7 @@ function intelligentTruncate<T extends { tokens: number; relevance: number }>(
   items: T[],
   maxTokens: number
 ): T[] {
-  const headerTokens = estimateTokens('# 相关记忆\n\n## 识别过的物品\n\n---\n根据上述记忆信息回答用户的问题。');
+  const headerTokens = estimateTokens('## 以前聊过的相关内容\n');
   const availableTokens = maxTokens - headerTokens - 50; // Reserve 50 tokens for safety
 
   const selected: T[] = [];

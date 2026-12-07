@@ -52,7 +52,7 @@ describe('buildLookFollowUpMessages', () => {
     const out = buildLookFollowUpMessages(history, '我看看~', 'toolu_1', 'BASE64', note);
     const text = ((out[2].content as any[])[0].content[1].text as string);
     expect(text).toContain(note);
-    expect(text.indexOf(note)).toBeLessThan(text.indexOf('<observation>'));
+    expect(text.indexOf(note)).toBeLessThan(text.indexOf('不要念参数'));
   });
 
   it('leaves the photo text unchanged without a people note', () => {
@@ -78,7 +78,8 @@ describe('buildLookFollowUpMessages', () => {
       type: 'image',
       source: { type: 'base64', media_type: 'image/jpeg', data: 'BASE64' },
     });
-    expect(result.content[1].text).toContain('<observation>');
+    expect(result.content[1].text).toContain('这是你现在从摄像头看到的画面');
+    expect(result.content[1].text).not.toContain('<observation>');
     expect(result.is_error).toBeUndefined();
   });
 

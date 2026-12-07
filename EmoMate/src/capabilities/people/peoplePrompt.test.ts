@@ -10,7 +10,7 @@ describe('formatPeopleBlock', () => {
     const me = person('me', { name: entry('Luke'), occupation: entry('设计师'), likes: entry(['吉他', '猫']) });
     const notes: PersonNote[] = [{ id: 1, personId: 'me', text: '最近在学吉他', source: 'ai', createdAt: 1 }];
     const text = formatPeopleBlock([me], notes, NOW);
-    expect(text).toContain('# 关于用户');
+    expect(text).toContain('## 关于用户');
     expect(text).toContain('称呼: Luke');
     expect(text).toContain('职业: 设计师');
     expect(text).toContain('喜欢的: 吉他、猫');
@@ -22,7 +22,7 @@ describe('formatPeopleBlock', () => {
       lastMentionedAt: NOW - DAY,
     });
     const text = formatPeopleBlock([person('me'), yu], [], NOW);
-    expect(text).toContain('# 用户身边的人');
+    expect(text).toContain('## 用户身边的人');
     expect(text).toContain('小雨(我妹)[p1]— 妹妹,女,25');
   });
 
@@ -42,7 +42,7 @@ describe('formatPeopleBlock', () => {
   it('lists declined fields under 不要问', () => {
     const me = person('me', { age: entry(null, { source: 'user', state: 'declined' }) });
     const text = formatPeopleBlock([me], [], NOW);
-    expect(text).toContain('# 不要问');
+    expect(text).toContain('## 不要问');
     expect(text).toContain('用户的年龄');
   });
 
@@ -59,6 +59,7 @@ describe('buildProfileTagRules', () => {
     expect(text).toContain('me.maritalStatus');
     expect(text).toContain('+=');
     expect(text).toContain('只记用户这句话里明确说出的');
+    expect(text).not.toContain('# 记下资料');
   });
 
   it('explains how to create an introduced person and mark who is in the photo', () => {

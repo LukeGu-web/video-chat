@@ -39,9 +39,7 @@ export function listAskable(people: Person[], state: FollowUpState, now: number)
 
 export function buildFollowUpPrompt(askable: { key: string; label: string }[]): string | undefined {
   if (askable.length === 0) return undefined;
-  return `# 你还不知道的事
-下面是你还不知道的关于用户的事。只有当前话题刚好相关时,才像朋友一样顺口问一句,不相关就别问,一次最多问一个,不要像填表。问了的话,在回复最后另起一行写 <asked>编号</asked>,这一行不会被读出来。
-${askable.map((a) => `${a.key}(${a.label})`).join('\n')}`;
+  return askable.map((a) => `${a.key}(${a.label})`).join('\n');
 }
 
 export function recordTurn(state: FollowUpState, askedKeys: string[], now: number): FollowUpState {

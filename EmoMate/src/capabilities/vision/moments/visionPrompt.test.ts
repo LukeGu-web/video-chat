@@ -1,9 +1,9 @@
 import { buildVisionContext } from './visionPrompt';
 
 describe('buildVisionContext', () => {
-  it('asks for an observation tag only when a photo is attached', () => {
+  it('image rules no longer ask for an observation tag (it lives in the reply format)', () => {
     const withImage = buildVisionContext({ hasImage: true, observationsText: '' });
-    expect(withImage).toContain('<observation>');
+    expect(withImage).not.toContain('<observation>');
     expect(withImage).toContain('不要念参数');
 
     const without = buildVisionContext({ hasImage: false, observationsText: '[o1] 14:02 你在窗边(还没提过)' });
@@ -54,7 +54,7 @@ describe('buildVisionContext', () => {
       '- 用户问画面里的人或东西现在什么样(穿什么、拿着什么、发型、好不好看、"这个怎么样"):一定先调用看一眼。画面随时会变,之前看到的、聊过的都不算数,刚看过也要重新看。'
     );
     expect(text).toContain(
-      '- 问是谁、问表情或心情、问和画面无关的事(比如这个人最近忙不忙)、普通聊天:都不要调用。是谁和表情看"镜头里现在的人"。'
+      '- 问是谁、问表情或心情、问和画面无关的事(比如这个人最近忙不忙)、普通聊天:都不要调用。是谁和表情看上面"画面里的人"。'
     );
     expect(text).toContain('说了"我看看"就一定要调用,不要只说不看。');
   });

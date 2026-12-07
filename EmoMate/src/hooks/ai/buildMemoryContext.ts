@@ -23,10 +23,10 @@ function formatPreferences(prefs: UserPreferences): string[] {
 }
 
 function formatEpisode(episode: Episode): string {
-  const ageMs = Date.now() - episode.timestamp;
-  const ageDays = Math.floor(ageMs / (1000 * 60 * 60 * 24));
-  const ageHours = Math.floor(ageMs / (1000 * 60 * 60));
-  const age = ageDays > 0 ? `${ageDays}d ago` : ageHours > 0 ? `${ageHours}h ago` : 'recently';
+  // Local calendar days, not 24-hour spans
+  const startOfDay = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((startOfDay(Date.now()) - startOfDay(episode.timestamp)) / 86_400_000);
+  const age = days <= 0 ? '今天' : days === 1 ? '昨天' : `${days}天前`;
   return `[${age}] ${episode.summary}`;
 }
 
@@ -66,21 +66,21 @@ export function buildMemoryContext(
 
   if (peopleBlock) sections.push(peopleBlock);
   const activity = formatActivity(profile);
-  if (activity) sections.push(`# Habits\n${activity}`);
+  if (activity) sections.push(`## 习惯\n${activity}`);
 
   const prefLines = formatPreferences(preferences);
   if (prefLines.length > 0) {
-    sections.push(`# User preferences\n${prefLines.map((l) => `- ${l}`).join('\n')}`);
+    sections.push(`## 用户偏好\n${prefLines.map((l) => `- ${l}`).join('\n')}`);
   }
 
   if (episodes.length > 0) {
     const episodeLines = episodes.map(formatEpisode).join('\n');
-    sections.push(`# Recent memory\n${episodeLines}`);
+    sections.push(`## 以前的对话\n${episodeLines}`);
   }
 
   if (factsToShow.length > 0) {
     const factLines = factsToShow.map(formatFact).join('\n');
-    sections.push(`# Important facts\n${factLines}`);
+    sections.push(`## 重要事实\n${factLines}`);
   }
 
   const memoryBlock = sections.join('\n\n');

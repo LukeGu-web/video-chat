@@ -4,3 +4,8 @@ export {
   EXTRACT_BEFORE_EXPIRY_MS,
   EXTRACT_BEFORE_WINDOW,
 } from './promptConfig';
+export { formatCapabilities, REPLY_FORMAT, buildFixedBlock } from './fixedBlock';
+export { buildLongTermBlock, formatRagSection } from './longTermBlock';
+export { buildShortTermBlock } from './shortTermBlock';
+export { buildFrameBlock } from './frameBlock';
+export type { FrameInput } from './frameBlock';
