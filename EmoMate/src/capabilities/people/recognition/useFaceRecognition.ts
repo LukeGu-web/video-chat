@@ -1,13 +1,12 @@
 /**
  * Recognizes people on camera and feeds the result into the conversation:
- * - on request (from face tracking): a recognition photo with per-face results (not an
- *   observation, never sent to Claude)
+ * - frame recognition (usePerception): verdicts about people other than the user join
+ *   the session faces without a photo
  * - turns with a photo: the photo is recognized before the turn is sent (short wait)
  * - the prompt block for the next turn, the <seen>/<profile face=> bookkeeping after a
  *   reply, automatic avatars, and one greeting per person after a quiet moment
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import * as ImageManipulator from 'expo-image-manipulator';
 import { usePeopleStore } from '../../../store/peopleStore';
 import { useObservationStore } from '../../../store/observationStore';
 import type { EmotionType } from '../../../types/emotion';
@@ -15,10 +14,11 @@ import { debugLog } from '../../../utils/debug';
 import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
 import type { CameraPosition, RecognizedFace } from '../../perception';
 import { withTimeout } from '../../vision/moments/withTimeout';
+import { ME_ID } from '../types';
 import { displayName, fieldText } from '../fields';
 import { mentionedPeopleIn } from '../mentions';
 import { savePersonPhoto } from '../personPhotos';
-import { assignFaces } from './classify';
+import { assignFaces, type Verdict } from './classify';
 import { embedFacesInPhoto, warmUpEmbedder } from './faceEmbedder';
 import { resolveFaceTags } from './faceTag';
 import { getGallery, syncGallery } from './gallerySync';
@@ -41,7 +41,7 @@ import {
 } from './sessionFaces';
 
 export interface UseFaceRecognitionParams {
-  /** Takes a photo now (temporary file), filled by PerceptionCamera */
+  /** Takes a photo now (temporary file), filled by PerceptionCamera (not used until face crops are taken on demand) */
   captureNowRef: { current: ((options?: { silent?: boolean }) => Promise<string | null>) | null };
   /** She is thinking, generating or speaking */
   isBusy: () => boolean;
@@ -53,13 +53,11 @@ export interface UseFaceRecognitionParams {
 
 export interface UseFaceRecognitionReturn {
   /**
-   * Takes a recognition photo now (not an observation, never sent to Claude) and
-   * recognizes every face in it, the user included. Resolves to 'busy' when nothing was
-   * tried (a recognition is already running or the camera is not ready), to null when the
-   * photo or the recognition failed; never rejects.
+   * Adds a frame recognition verdict (with the averaged frame embedding) to the session
+   * faces and returns its label; null for the user (and for a session that gave no label)
    */
-  recognizeNow: (position: CameraPosition) => Promise<RecognizedFace[] | null | 'busy'>;
-  /** A recognition request or recognition (turn photos included) is running */
+  recognizeFrame: (verdict: Verdict, embedding: Float32Array) => string | null;
+  /** A photo recognition is running */
   isRecognizing: () => boolean;
   /**
    * Recognizes the faces in a photo, waiting at most `waitMs`; resolves to the labels of
@@ -84,8 +82,6 @@ export interface UseFaceRecognitionReturn {
 
 const GALLERY_SYNC_DEBOUNCE_MS = 1000;
 const GREETING_CHECK_MS = 1000;
-/** Recognition photos are resized to this height (a face stays well above the size limit) */
-const RECOGNITION_PHOTO_HEIGHT_PX = 1280;
 
 function describePerson(personId: string): { name: string; text: string } {
   const person = usePeopleStore.getState().people.find((p) => p.id === personId);
@@ -102,6 +98,8 @@ async function autoSaveAvatars(labels: string[]): Promise<void> {
     const state = currentSessionState();
     const face = state.faces.find((f) => f.label === label);
     if (!face?.personId) continue;
+    // Recognized on camera frames only: no crop to save yet
+    if (!face.cropUri) continue;
     const photos = usePeopleStore.getState().photos.filter((p) => p.personId === face.personId);
     const personPhotos = photos.map((p) => ({
       singleFace: p.singleFace,
@@ -120,8 +118,6 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   const paramsRef = useRef(params);
   paramsRef.current = params;
   const runningRef = useRef<Promise<RecognizedFace[] | null> | null>(null);
-  // A recognizeNow request is in flight (capture and resize happen before recognize starts)
-  const requestingRef = useRef(false);
   // Labels offered in the last prompt, so tags in the reply can be checked against them
   const offeredRef = useRef<{ labels: string[]; strangers: string[] }>({ labels: [], strangers: [] });
   const lastBusyAtRef = useRef(0);
@@ -138,7 +134,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       useObservationStore.getState().touch(now);
       const sessionId = currentSessionState().sessionId;
       const faces = await embedFacesInPhoto(uri);
-      const verdicts = assignFaces(faces, getGallery(), position);
+      const verdicts = assignFaces(faces, getGallery());
       debugLog('FaceDiag',
         `recognize done in ${Date.now() - now}ms: ${faces.length} faces, ${faces.filter((f) => f.clear).length} clear`,
         JSON.stringify(
@@ -166,7 +162,9 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
         .map((f) => f.label);
       await autoSaveAvatars(sureLabels);
       // The user's own crop is not needed
-      recognized.filter((r) => r.isMe).forEach((r) => void safeDeleteFile(r.cropUri));
+      recognized.forEach((r) => {
+        if (r.isMe && r.cropUri) void safeDeleteFile(r.cropUri);
+      });
       // Labels come in the order of the faces other than the user
       let next = 0;
       return verdicts.map((v) => ({
@@ -186,46 +184,22 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     return run;
   }, []);
 
-  const recognizeNow = useCallback(
-    async (position: CameraPosition): Promise<RecognizedFace[] | null | 'busy'> => {
-      const capture = paramsRef.current.captureNowRef.current;
-      // One recognition at a time: a request while another request or any recognition
-      // (turn photos included) is running is dropped without trying
-      if (!capture || requestingRef.current || runningRef.current) return 'busy';
-      requestingRef.current = true;
-      let tempUri: string | null = null;
-      let uprightUri: string | null = null;
-      try {
-        // Tracker-driven recognition photos are silent (they never leave the phone)
-        tempUri = await withTimeout(capture({ silent: true }), 3000);
-        if (!tempUri) return null;
-        // The camera file may be stored sideways with an orientation flag; the face
-        // detector needs the pixels upright (turn photos get this from savePhoto)
-        // A hung resize must not block recognition for the rest of the session
-        const upright = await withTimeout(
-          ImageManipulator.manipulateAsync(tempUri, [{ resize: { height: RECOGNITION_PHOTO_HEIGHT_PX } }], {
-            compress: 0.9,
-            format: ImageManipulator.SaveFormat.JPEG,
-          }),
-          3000
-        );
-        if (!upright) return null;
-        uprightUri = upright.uri;
-        debugLog('FaceDiag', `recognition photo (${position}) ${upright.width}x${upright.height}`);
-        return await recognize(uprightUri, position);
-      } catch (error) {
-        console.warn('[FaceRecognition] Recognition photo failed', error);
-        return null;
-      } finally {
-        requestingRef.current = false;
-        if (tempUri) void safeDeleteFile(tempUri);
-        if (uprightUri) void safeDeleteFile(uprightUri);
-      }
-    },
-    [recognize]
-  );
+  const recognizeFrame = useCallback((verdict: Verdict, embedding: Float32Array): string | null => {
+    // The user is never a session face
+    if (verdict.kind === 'sure' && verdict.personId === ME_ID) return null;
+    const sessionId = currentSessionState().sessionId;
+    const face: VerdictFace = { ...verdict, index: 0, isMe: false, scores: [], embedding };
+    let label: string | null = null;
+    updateSessionState((s) => {
+      const merged = mergeRecognitionWithLabels(s, sessionId, [face], Date.now());
+      label = merged.labels[0] ?? null;
+      return merged.state;
+    });
+    debugLog('FaceDiag', `frame verdict ${verdict.kind}${verdict.personId ? `(${verdict.personId})` : ''} -> ${label}`);
+    return label;
+  }, []);
 
-  const isRecognizing = useCallback(() => requestingRef.current || runningRef.current !== null, []);
+  const isRecognizing = useCallback(() => runningRef.current !== null, []);
 
   const recognizePhoto = useCallback(
     async (uri: string, position: CameraPosition, waitMs: number) => {
@@ -297,7 +271,8 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
         const autoPhotoId = state.autoPhotoByLabel[label];
         const autoPhoto = autoPhotoId ? store.photos.find((p) => p.id === autoPhotoId) : undefined;
         if (autoPhoto && autoPhoto.personId !== personId) store.removePhoto(autoPhoto.id);
-        const saved = await savePersonPhoto(personId, face.cropUri, null, { requireSingleFace: true });
+        // A face recognized on camera frames only has no crop yet: the binding still holds
+        const saved = face.cropUri ? await savePersonPhoto(personId, face.cropUri, null, { requireSingleFace: true }) : null;
         if (saved) overriddenPersonIds.push(personId);
         state = updateSessionState((s) =>
           markSeen(
@@ -305,7 +280,10 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
             [label]
           )
         );
-        debugLog('FaceRecognition', `face ${label} -> ${personId}${saved ? '' : ' (no clear face, not saved)'}`);
+        debugLog(
+          'FaceRecognition',
+          `face ${label} -> ${personId}${saved ? '' : face.cropUri ? ' (no clear face, not saved)' : ' (no crop, not saved)'}`
+        );
       }
       return { overriddenPersonIds };
     },
@@ -355,7 +333,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   }, []);
 
   return useMemo(
-    () => ({ recognizeNow, isRecognizing, recognizePhoto, peopleLines, recognizedInView, recognizedPeopleInView, afterReply }),
-    [recognizeNow, isRecognizing, recognizePhoto, peopleLines, recognizedInView, recognizedPeopleInView, afterReply]
+    () => ({ recognizeFrame, isRecognizing, recognizePhoto, peopleLines, recognizedInView, recognizedPeopleInView, afterReply }),
+    [recognizeFrame, isRecognizing, recognizePhoto, peopleLines, recognizedInView, recognizedPeopleInView, afterReply]
   );
 }

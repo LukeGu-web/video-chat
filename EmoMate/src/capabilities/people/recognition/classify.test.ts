@@ -50,50 +50,34 @@ describe('classifyScores', () => {
 
 describe('assignFaces', () => {
   const gallery = [g('me', 0), g('p1', 90)];
+  const clear = (embedding: Float32Array) => ({ embedding, clear: true });
+  /** A face scoring `score` against an avatar at 0 degrees */
+  const vecNear = (score: number) => unit((Math.acos(score) * 180) / Math.PI);
+  const galleryWithMe = () => [g('me', 0)];
 
   it('marks the face recognized as the user', () => {
-    const v = assignFaces(
-      [
-        { embedding: unit(5), clear: true },
-        { embedding: unit(85), clear: true },
-      ],
-      gallery,
-      'front'
-    );
+    const v = assignFaces([clear(unit(5)), clear(unit(85))], gallery);
     expect(v.map((x) => [x.index, x.isMe, x.personId])).toEqual([
       [0, true, 'me'],
       [1, false, 'p1'],
     ]);
   });
 
-  it('on the front camera treats the face most like the user as the user', () => {
-    // Neither face is sure to be "me"; the one at 40 degrees is closest
-    const v = assignFaces(
-      [
-        { embedding: unit(150), clear: true },
-        { embedding: unit(40), clear: true },
-      ],
-      gallery,
-      'front'
-    );
-    expect(v.find((x) => x.isMe)?.index).toBe(1);
-  });
-
-  it('on the front camera without any avatar of the user takes the largest face', () => {
-    const v = assignFaces(
-      [
-        { embedding: unit(200), clear: true },
-        { embedding: unit(250), clear: true },
-      ],
-      [g('p1', 90)],
-      'front'
-    );
-    expect(v.find((x) => x.isMe)?.index).toBe(0);
-  });
-
-  it('does not assume the user is there on the back camera', () => {
-    const v = assignFaces([{ embedding: unit(150), clear: true }], gallery, 'back');
+  it('no fallback: on a front photo nobody is the user unless sure', () => {
+    const v = assignFaces([clear(vecNear(0.35))], galleryWithMe());
+    expect(v[0].kind).toBe('maybe');
     expect(v[0].isMe).toBe(false);
+  });
+
+  it('no fallback with several faces, none of them sure to be the user', () => {
+    const v = assignFaces([clear(unit(150)), clear(unit(45))], gallery);
+    expect(v.map((x) => x.kind)).toEqual(['sure', 'maybe']);
+    expect(v.some((x) => x.isMe)).toBe(false);
+  });
+
+  it('no fallback without any avatar of the user', () => {
+    const v = assignFaces([clear(unit(200)), clear(unit(250))], [g('p1', 90)]);
+    expect(v.some((x) => x.isMe)).toBe(false);
   });
 
   it('drops faces that are not clear', () => {
@@ -102,8 +86,7 @@ describe('assignFaces', () => {
         { embedding: unit(0), clear: true },
         { embedding: unit(90), clear: false },
       ],
-      gallery,
-      'front'
+      gallery
     );
     expect(v.map((x) => x.index)).toEqual([0]);
   });

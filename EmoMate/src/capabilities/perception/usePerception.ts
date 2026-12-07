@@ -2,7 +2,9 @@
  * Perception orchestrator: turns camera snapshots into the live scene.
  *
  * - faces go to the track reducer, objects (detector runs only) to the object reducer
- * - new unrecognized tracks trigger one recognition photo at a time (useFaceRecognition)
+ * - frame recognition: face embeddings accumulate per track; one track at a time is judged
+ *   against the avatar gallery and bound to the user, a person or a stranger (only this
+ *   sets isMe; an unbound track never drives the avatar)
  * - every event is written to the observation log with people named from the session faces
  * - the user's stabilized facial emotion drives the avatar
  * - the scene facts and the people in view feed the next turn's frame block
@@ -17,6 +19,17 @@ import { usePeopleStore } from '../../store/peopleStore';
 import { usePerceptionDebugStore } from '../../store/perceptionDebugStore';
 import type { EmotionType } from '../../types/emotion';
 import { debugLog, isDebugMode } from '../../utils/debug';
+import {
+  addSamples,
+  averageSamples,
+  classifyFrame,
+  decide,
+  dueTracks,
+  resetFrameRec,
+  type Binding,
+  type FrameRecState,
+} from '../people/recognition/frameRecognition';
+import { getGallery } from '../people/recognition/gallerySync';
 import { currentSessionState } from '../people/recognition/recognitionStore';
 import type { UseFaceRecognitionReturn } from '../people/recognition/useFaceRecognition';
 import { describeEvent } from './eventText';
@@ -33,12 +46,11 @@ import {
   type PresentFace,
 } from './presentPeople';
 import {
+  applyBinding,
+  clearFaceLabels,
   initialTrackState,
   onCameraFlipped,
   onFaces,
-  onRecognitionSkipped,
-  onRecognitionStarted,
-  onRecognized,
   type TrackState,
 } from './trackReducer';
 import type { CameraPosition, FrameSnapshot, ObjectDetection, PerceptionEventDraft } from './types';
@@ -46,7 +58,7 @@ import type { CameraPosition, FrameSnapshot, ObjectDetection, PerceptionEventDra
 const TAG = 'Perception';
 
 export interface UsePerceptionParams {
-  recognition: Pick<UseFaceRecognitionReturn, 'recognizeNow' | 'isRecognizing'>;
+  recognition: Pick<UseFaceRecognitionReturn, 'recognizeFrame'>;
   /** The user's stabilized facial emotion when it changes; null once when the user is no longer in view (clear) */
   onUserEmotion: (e: EmotionType | null) => void;
   /** Camera running (screen focused); when false the scene is forgotten without events */
@@ -91,9 +103,11 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
   const lastDetectionsRef = useRef<ObjectDetection[]>([]);
   const lastSnapshotAtRef = useRef(0);
   const activeRef = useRef(isActive);
-  // Bumped whenever the scene is forgotten (flip, inactive, gap): late recognition results are dropped
+  // Bumped whenever the scene is forgotten (flip, inactive, gap); frame recognition starts over
   const epochRef = useRef(0);
-  const recognizingRef = useRef(false);
+  const frameRecRef = useRef<FrameRecState>(resetFrameRec(0));
+  // Chat session the track labels belong to (null before the first check)
+  const labelSessionRef = useRef<string | null>(null);
   // undefined = nothing sent yet
   const lastUserEmotionRef = useRef<EmotionType | null | undefined>(undefined);
   const lastDebugAtRef = useRef(0);
@@ -122,6 +136,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       objectsRef.current = initialObjectState;
       lastDetectionsRef.current = [];
       epochRef.current++;
+      frameRecRef.current = resetFrameRec(epochRef.current);
       debugLog(TAG, `scene reset (${reason})`);
       // The user is no longer in view: clear the avatar's facial emotion
       syncUserEmotion();
@@ -144,7 +159,6 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
           faceLabel: t.faceLabel,
           name: t.faceLabel === null ? null : nameOf(t.faceLabel),
           emotion: t.emotion.current,
-          recognizing: t.recognizing,
         })),
         objects: lastDetectionsRef.current,
         at: now,
@@ -162,6 +176,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       objectsRef.current = initialObjectState;
       lastDetectionsRef.current = [];
       epochRef.current++;
+      frameRecRef.current = resetFrameRec(epochRef.current);
       debugLog(TAG, `camera flipped to ${position}`);
       logEvents(r.events);
       syncUserEmotion();
@@ -169,43 +184,50 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
     [logEvents, syncUserEmotion]
   );
 
-  const startRecognition = useCallback(
-    (ids: number[]) => {
-      // Recognizer busy (e.g. a turn photo): do not even start, the tracks ask again later
-      if (paramsRef.current.recognition.isRecognizing()) return;
-      recognizingRef.current = true;
-      tracksRef.current = onRecognitionStarted(tracksRef.current, ids);
-      const position = tracksRef.current.position;
-      const epoch = epochRef.current;
-      debugLog(TAG, `recognize tracks ${JSON.stringify(ids)} (${position})`);
-      void paramsRef.current.recognition
-        .recognizeNow(position)
-        .catch(() => null)
-        .then((faces) => {
-          recognizingRef.current = false;
-          if (epoch !== epochRef.current) {
-            // Tracks from before a flip or reset are gone; new tracks never had the flag set
-            debugLog(TAG, `recognition result dropped (scene changed)`);
-            return;
-          }
-          if (faces === 'busy') {
-            // Nothing was tried: no attempt used
-            debugLog(TAG, `recognition for ${JSON.stringify(ids)} skipped (busy)`);
-            tracksRef.current = onRecognitionSkipped(tracksRef.current, ids);
-            return;
-          }
-          debugLog(
-            TAG,
-            `recognition for ${JSON.stringify(ids)}: ${faces === null ? 'failed/busy' : JSON.stringify(faces.map((f) => ({ label: f.faceLabel, me: f.isMe, c: [f.center.x.toFixed(2), f.center.y.toFixed(2)] })))}`
-          );
-          const r = onRecognized(tracksRef.current, ids, faces, Date.now());
-          tracksRef.current = r.state;
-          logEvents(r.events);
-          syncUserEmotion();
-          publishDebug(Date.now(), true);
-        });
+  /**
+   * Labels belong to one chat session: when it changed, every track forgets its label
+   * (no events) and frame recognition starts over. Returns true when that happened.
+   */
+  const checkSession = useCallback((): boolean => {
+    const sessionId = currentSessionState().sessionId;
+    const previous = labelSessionRef.current;
+    labelSessionRef.current = sessionId;
+    if (previous === null || previous === sessionId) return false;
+    tracksRef.current = clearFaceLabels(tracksRef.current);
+    frameRecRef.current = resetFrameRec(epochRef.current);
+    debugLog(TAG, `chat session changed (${previous} -> ${sessionId}): labels cleared`);
+    return true;
+  }, []);
+
+  /** Accumulate this frame's embeddings, judge at most one track and bind it when its verdict changed */
+  const recognizeFrames = useCallback(
+    (faces: FrameSnapshot['faces'], now: number): PerceptionEventDraft[] => {
+      // Every tracked id (not only the faces of this frame): tracks missing from the list lose their state
+      const liveIds = tracksRef.current.tracks.map((t) => t.trackingId);
+      frameRecRef.current = addSamples(frameRecRef.current, faces, liveIds);
+      const [trackingId] = dueTracks(frameRecRef.current, faces.length, now);
+      if (trackingId === undefined) return [];
+      const avg = averageSamples(frameRecRef.current.byTrack[trackingId]);
+      const verdict = classifyFrame(avg, getGallery());
+      const decided = decide(frameRecRef.current, trackingId, verdict, now);
+      frameRecRef.current = decided.state;
+      const binding: Binding | null = decided.changed;
+      if (!binding) return [];
+      // Someone appearing counts as activity: a long-idle session starts over here, before
+      // the label is taken, so the label and the events belong to the same session
+      useObservationStore.getState().touch(now);
+      // The session changed: this verdict is dropped with the rest, the track is judged again
+      if (checkSession()) return [];
+      const label = binding.kind === 'me' ? null : paramsRef.current.recognition.recognizeFrame(verdict, avg);
+      if (debug) {
+        const target = binding.kind === 'me' ? 'me' : binding.kind === 'stranger' ? `${label ?? '-'} (stranger)` : (label ?? '-');
+        debugLog('FrameRec', `bind #${trackingId} -> ${target}`);
+      }
+      const r = applyBinding(tracksRef.current, trackingId, binding, label, now);
+      tracksRef.current = r.state;
+      return r.events;
     },
-    [logEvents, syncUserEmotion, publishDebug]
+    [checkSession, debug]
   );
 
   const onSnapshot = useCallback(
@@ -220,10 +242,13 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       }
       lastSnapshotAtRef.current = now;
 
-      const faces = onFaces(tracksRef.current, trackableFaces(s.faces), now);
+      // Before the reducers run, so no event of this frame carries a label of an old session
+      checkSession();
+      const trackable = trackableFaces(s.faces);
+      const faces = onFaces(tracksRef.current, trackable, now);
       tracksRef.current = faces.state;
-      if (debug) frameRecDebug(s.faces, faces.state.tracks, now);
-      const events = [...faces.events];
+      const events = [...faces.events, ...recognizeFrames(trackable, now)];
+      if (debug) frameRecDebug(s.faces, tracksRef.current.tracks, now);
       if (s.objects !== null) {
         const objects = onObjects(objectsRef.current, s.objects, now);
         objectsRef.current = objects.state;
@@ -232,10 +257,9 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       }
       logEvents(events);
       syncUserEmotion();
-      if (faces.recognize.length > 0 && !recognizingRef.current) startRecognition(faces.recognize);
       publishDebug(now);
     },
-    [forgetScene, logEvents, syncUserEmotion, startRecognition, publishDebug, debug]
+    [forgetScene, checkSession, logEvents, syncUserEmotion, recognizeFrames, publishDebug, debug]
   );
 
   const onCameraPositionChange = useCallback(

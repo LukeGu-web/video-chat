@@ -1,8 +1,8 @@
 /**
  * Debug only (SHOW_TEST_COMPONENTS): scores the MobileFaceNet embeddings
  * computed on frame crops against the avatar gallery and logs them once a second per
- * track, next to what the photo route decided for that track. Compare with the
- * FaceDiag "recognize done" lines of the photo route.
+ * track, next to the track's current binding. Compare with the FaceDiag
+ * "recognize done" lines of the photo route.
  */
 import { usePeopleStore } from '../../store/peopleStore';
 import { debugLog } from '../../utils/debug';
@@ -62,10 +62,10 @@ export function frameRecDebug(faces: FaceSample[], tracks: Track[], now: number)
     if (now - s.lastLogAt < LOG_INTERVAL_MS) continue;
     s.lastLogAt = now;
     const t = tracks.find((x) => x.trackingId === f.trackingId);
-    const photoRoute = !t ? 'no track' : t.isMe ? 'me' : (t.faceLabel ?? 'unrecognized');
+    const bound = !t ? 'no track' : t.isMe ? 'me' : (t.faceLabel ?? 'unrecognized');
     debugLog(
       TAG,
-      `#${f.trackingId} photoRoute=${photoRoute} roll=${f.roll.toFixed(0)} yaw=${f.yaw.toFixed(0)}` +
+      `#${f.trackingId} bound=${bound} roll=${f.roll.toFixed(0)} yaw=${f.yaw.toFixed(0)}` +
         ` w=${f.box.width.toFixed(2)} | single: ${describe(s.recent[s.recent.length - 1])}` +
         ` | avg${s.recent.length}: ${describe(average(s.recent))}`
     );

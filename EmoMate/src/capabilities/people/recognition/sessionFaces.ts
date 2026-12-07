@@ -8,7 +8,8 @@ import type { FaceVerdict } from './classify';
 import { AUTO_AVATAR_MAX_SIMILARITY, GREET_SILENCE_MS, STRANGER_MATCH } from './recognitionConfig';
 import { cosine } from './vectors';
 
-export type RecognizedFace = FaceVerdict & { embedding: Float32Array; cropUri: string };
+/** cropUri is missing for faces recognized on camera frames (no photo) */
+export type RecognizedFace = FaceVerdict & { embedding: Float32Array; cropUri?: string };
 
 export interface SessionFace {
   /** Temporary id used in the prompt and in tags: f1, f2, ... */
@@ -17,7 +18,8 @@ export interface SessionFace {
   personId: string | null;
   score: number;
   embedding: Float32Array;
-  cropUri: string;
+  /** Face crop from a photo; missing when the face was only recognized on camera frames */
+  cropUri?: string;
   seenAt: number;
   /** Last time the face was in front of a camera */
   lastInViewAt: number;
@@ -65,7 +67,17 @@ export function mergeRecognitionWithLabels(
     const same = faces.findIndex((f) =>
       v.personId !== null ? f.personId === v.personId : f.personId === null && cosine(f.embedding, v.embedding) >= STRANGER_MATCH
     );
-    const entry = { kind: v.kind, personId: v.personId, score: v.score, embedding: v.embedding, cropUri: v.cropUri, seenAt: now, lastInViewAt: now, refreshedAt: now };
+    const entry = {
+      kind: v.kind,
+      personId: v.personId,
+      score: v.score,
+      embedding: v.embedding,
+      // A frame verdict has no crop: an earlier photo's crop of the same face is kept
+      ...(v.cropUri !== undefined ? { cropUri: v.cropUri } : {}),
+      seenAt: now,
+      lastInViewAt: now,
+      refreshedAt: now,
+    };
     if (same >= 0) {
       faces[same] = { ...faces[same], ...entry };
       labels.push(faces[same].label);

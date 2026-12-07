@@ -14,7 +14,6 @@ export interface DebugTrack {
   /** Person name, '一个陌生人', or null while not recognized */
   name: string | null;
   emotion: EmotionType;
-  recognizing: boolean;
 }
 
 export interface PerceptionDebugSnapshot {

@@ -4,14 +4,8 @@ import {
   initialEmotionStabilizer,
   sampleEmotion,
 } from './emotionStabilizer';
-import {
-  MATCH_MAX_DISTANCE,
-  MAX_RECOGNIZE_ATTEMPTS,
-  PERSON_LEFT_CONFIRM_MS,
-  RECOGNIZE_RETRY_MS,
-  TRACK_LOST_MS,
-  TRACK_STABLE_MS,
-} from './perceptionConfig';
+import type { Binding } from '../people/recognition/frameRecognition';
+import { MATCH_MAX_DISTANCE, PERSON_LEFT_CONFIRM_MS, TRACK_LOST_MS } from './perceptionConfig';
 import type {
   CameraPosition,
   FaceSample,
@@ -24,13 +18,10 @@ export interface Track {
   box: NormBox;
   firstSeenAt: number;
   lastSeenAt: number;
+  /** Set only by recognition (frame recognition, or a photo sure to show the user) */
   isMe: boolean;
   /** session face label from sessionFaces ('f1'…), null until recognized */
   faceLabel: string | null;
-  recognizeAttempts: number;
-  /** Time of the last finished attempt (success or failure), -Infinity before the first */
-  lastAttemptAt: number;
-  recognizing: boolean;
   emotion: EmotionStabilizer;
 }
 
@@ -101,9 +92,6 @@ function newTrack(face: FaceSample, now: number): Track {
     lastSeenAt: now,
     isMe: false,
     faceLabel: null,
-    recognizeAttempts: 0,
-    lastAttemptAt: -Infinity,
-    recognizing: false,
     emotion: initialEmotionStabilizer,
   };
 }
@@ -113,7 +101,7 @@ export function onFaces(
   s: TrackState,
   faces: FaceSample[],
   now: number
-): { state: TrackState; events: PerceptionEventDraft[]; recognize: number[] } {
+): { state: TrackState; events: PerceptionEventDraft[] } {
   const events: PerceptionEventDraft[] = [];
   const byId = new Map(faces.map((f) => [f.trackingId, f]));
 
@@ -139,21 +127,6 @@ export function onFaces(
   for (const t of dropped) {
     if (t.faceLabel !== null && !tracks.some((o) => o.faceLabel === t.faceLabel)) {
       departed.push({ faceLabel: t.faceLabel, lostAt: now, logged: false });
-    }
-  }
-
-  // Lone face on the front camera is the user; isMe moves to it from tracks no longer in view
-  if (
-    s.position === 'front' &&
-    faces.length === 1 &&
-    !tracks.some((t) => t.isMe && byId.has(t.trackingId))
-  ) {
-    const i = tracks.findIndex((t) => t.trackingId === faces[0].trackingId);
-    if (i >= 0 && tracks[i].faceLabel === null) {
-      for (let j = 0; j < tracks.length; j++) {
-        if (tracks[j].isMe) tracks[j] = { ...tracks[j], isMe: false };
-      }
-      tracks[i] = { ...tracks[i], isMe: true };
     }
   }
 
@@ -190,44 +163,79 @@ export function onFaces(
     }
   }
 
-  // Only faces in this snapshot can be photographed
-  const recognize = tracks
-    .filter(
-      (t) =>
-        byId.has(t.trackingId) &&
-        !t.isMe &&
-        t.faceLabel === null &&
-        !t.recognizing &&
-        t.recognizeAttempts < MAX_RECOGNIZE_ATTEMPTS &&
-        now - t.lastAttemptAt >= RECOGNIZE_RETRY_MS &&
-        now - t.firstSeenAt >= TRACK_STABLE_MS
-    )
-    .map((t) => t.trackingId);
-
-  return { state: { ...s, tracks, departed }, events, recognize };
+  return { state: { ...s, tracks, departed }, events };
 }
 
-/** Mark tracks as having a recognition request in flight. */
-export function onRecognitionStarted(s: TrackState, trackingIds: number[]): TrackState {
-  const ids = new Set(trackingIds);
-  return {
-    ...s,
-    tracks: s.tracks.map((t) => (ids.has(t.trackingId) ? { ...t, recognizing: true } : t)),
-  };
+/** A label no longer held by `trackingId`: it departs unless another track still holds it */
+function releaseLabel(
+  tracks: Track[],
+  departed: DepartedFace[],
+  trackingId: number,
+  label: string,
+  now: number
+): DepartedFace[] {
+  if (tracks.some((o) => o.trackingId !== trackingId && o.faceLabel === label)) return departed;
+  return [...departed.filter((d) => d.faceLabel !== label), { faceLabel: label, lostAt: now, logged: false }];
 }
 
-/** The request was not taken (recognizer busy, camera not ready): clear the flag, no attempt used. */
-export function onRecognitionSkipped(s: TrackState, trackingIds: number[]): TrackState {
-  const ids = new Set(trackingIds);
-  return {
-    ...s,
-    tracks: s.tracks.map((t) => (ids.has(t.trackingId) ? { ...t, recognizing: false } : t)),
-  };
+/** A label newly held by `trackingId`: person-appeared unless it is the same visit */
+function takeLabel(
+  tracks: Track[],
+  departed: DepartedFace[],
+  trackingId: number,
+  label: string,
+  now: number,
+  events: PerceptionEventDraft[]
+): DepartedFace[] {
+  // Same person under a new tracking id while the old track is still kept: continuation
+  if (tracks.some((o) => o.trackingId !== trackingId && o.faceLabel === label)) return departed;
+  const prior = departed.find((d) => d.faceLabel === label);
+  // Back before person-left was confirmed: same visit, no event
+  if (!prior || prior.logged) {
+    events.push({ type: 'person-appeared', at: now, subjectKey: label, faceLabel: label });
+  }
+  return prior ? departed.filter((d) => d !== prior) : departed;
 }
 
 /**
- * Apply a recognition result for the given tracks. faces === null means the
- * request failed: the attempt still counts, nothing is bound.
+ * Frame recognition bound (or rebound) a track. The user: isMe, no label. Anyone else:
+ * not the user, with the session label (null when the session gave none). A label the
+ * track drops departs (person-left after PERSON_LEFT_CONFIRM_MS); a new one appears.
+ */
+export function applyBinding(
+  s: TrackState,
+  trackingId: number,
+  binding: Binding,
+  faceLabel: string | null,
+  now: number
+): { state: TrackState; events: PerceptionEventDraft[] } {
+  const t = s.tracks.find((x) => x.trackingId === trackingId);
+  if (!t) return { state: s, events: [] };
+  const isMe = binding.kind === 'me';
+  const label = isMe ? null : faceLabel;
+  if (t.isMe === isMe && t.faceLabel === label) return { state: s, events: [] };
+
+  const events: PerceptionEventDraft[] = [];
+  let departed = s.departed;
+  if (t.faceLabel !== null && t.faceLabel !== label) {
+    departed = releaseLabel(s.tracks, departed, trackingId, t.faceLabel, now);
+  }
+  if (label !== null && label !== t.faceLabel) {
+    departed = takeLabel(s.tracks, departed, trackingId, label, now, events);
+  }
+  const tracks = s.tracks.map((x) => (x.trackingId === trackingId ? { ...x, isMe, faceLabel: label } : x));
+  return { state: { ...s, tracks, departed }, events };
+}
+
+/** The chat session changed: labels of the old session mean nothing now (no events) */
+export function clearFaceLabels(s: TrackState): TrackState {
+  return { ...s, tracks: s.tracks.map((t) => (t.faceLabel === null ? t : { ...t, faceLabel: null })), departed: [] };
+}
+
+/**
+ * Apply the recognition result of a photo the user asked for to the given tracks,
+ * matched by position. face.isMe is true only when the photo was sure it shows the user.
+ * faces === null means the recognition failed: nothing changes.
  */
 export function onRecognized(
   s: TrackState,
@@ -235,13 +243,9 @@ export function onRecognized(
   faces: RecognizedFace[] | null,
   now: number
 ): { state: TrackState; events: PerceptionEventDraft[] } {
+  if (faces === null) return { state: s, events: [] };
   const ids = new Set(trackingIds);
-  let tracks = s.tracks.map((t) =>
-    ids.has(t.trackingId)
-      ? { ...t, recognizeAttempts: t.recognizeAttempts + 1, lastAttemptAt: now, recognizing: false }
-      : t
-  );
-  if (faces === null) return { state: { ...s, tracks }, events: [] };
+  let tracks = s.tracks;
 
   const matches = matchFacesToTracks(
     faces,

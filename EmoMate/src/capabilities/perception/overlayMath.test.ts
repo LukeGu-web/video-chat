@@ -3,7 +3,7 @@ import type { DebugTrack } from '../../store/perceptionDebugStore';
 
 const box = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
 const track = (over: Partial<DebugTrack>): DebugTrack => ({
-  trackingId: 7, box, isMe: false, faceLabel: 'f1', name: null, emotion: 'joy', recognizing: false, ...over,
+  trackingId: 7, box, isMe: false, faceLabel: 'f1', name: null, emotion: 'joy', ...over,
 });
 
 describe('boxToPixels', () => {

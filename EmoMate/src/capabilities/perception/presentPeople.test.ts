@@ -29,9 +29,6 @@ const track = (over: Partial<Track>): Track => ({
   lastSeenAt: 0,
   isMe: false,
   faceLabel: null,
-  recognizeAttempts: 0,
-  lastAttemptAt: -Infinity,
-  recognizing: false,
   emotion: initialEmotionStabilizer,
   ...over,
 });

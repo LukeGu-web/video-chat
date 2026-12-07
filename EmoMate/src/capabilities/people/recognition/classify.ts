@@ -45,16 +45,11 @@ export function classifyScores(scores: PersonScore[]): Verdict {
 }
 
 /**
- * Verdicts for the clear faces of one photo. On the front camera the user is assumed
- * to be in the picture: when no face is recognized as the user, the face most like
- * the user (or the largest one, without any avatar of the user) is taken as the user.
+ * Verdicts for the clear faces of one photo. A face is the user only when it is surely
+ * recognized as the user; nobody is assumed to be the user.
  */
-export function assignFaces(
-  faces: { embedding: Float32Array; clear: boolean }[],
-  gallery: GalleryFace[],
-  position: 'front' | 'back'
-): FaceVerdict[] {
-  const verdicts: FaceVerdict[] = faces
+export function assignFaces(faces: { embedding: Float32Array; clear: boolean }[], gallery: GalleryFace[]): FaceVerdict[] {
+  return faces
     .map((f, index) => ({ f, index }))
     .filter(({ f }) => f.clear)
     .map(({ f, index }) => {
@@ -62,15 +57,4 @@ export function assignFaces(
       const verdict = classifyScores(scores);
       return { ...verdict, index, scores, isMe: verdict.kind === 'sure' && verdict.personId === ME_ID };
     });
-  if (position === 'front' && verdicts.length > 0 && !verdicts.some((v) => v.isMe)) {
-    // Faces recognized as someone else cannot be the user
-    const candidates = verdicts.filter((v) => !(v.kind === 'sure' && v.personId !== ME_ID));
-    const meScore = (v: FaceVerdict) => v.scores.find((s) => s.personId === ME_ID)?.score;
-    const withScore = candidates.filter((v) => meScore(v) !== undefined);
-    const pick = withScore.length
-      ? withScore.reduce((a, b) => (meScore(b)! > meScore(a)! ? b : a))
-      : candidates[0];
-    if (pick) pick.isMe = true;
-  }
-  return verdicts;
 }

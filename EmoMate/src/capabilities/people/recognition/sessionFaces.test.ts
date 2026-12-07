@@ -35,6 +35,21 @@ function face(over: Partial<FaceVerdict> & { deg?: number } = {}): RecognizedFac
 }
 
 describe('mergeRecognition', () => {
+  it('frame verdicts merge without a crop', () => {
+    const { cropUri: _crop, ...verdict } = face();
+    const s = mergeRecognition(newSession('s1'), 's1', [{ ...verdict, embedding: unit(1) }], 0);
+    expect(s.faces).toHaveLength(1);
+    expect(s.faces[0].cropUri).toBeUndefined();
+  });
+
+  it('a frame verdict keeps the crop of an earlier photo of the same face', () => {
+    const { cropUri: _crop, ...verdict } = face();
+    let s = mergeRecognition(newSession('s1'), 's1', [face()], 0);
+    s = mergeRecognition(s, 's1', [{ ...verdict, score: 0.7 }], 100);
+    expect(s.faces).toHaveLength(1);
+    expect(s.faces[0]).toMatchObject({ label: 'f1', cropUri: 'file:///tmp/0.jpg', score: 0.7, seenAt: 100 });
+  });
+
   it('gives each new face a label', () => {
     const s = mergeRecognition(newSession('s1'), 's1', [face(), face({ personId: 'p2', index: 1 })], 100);
     expect(s.faces.map((f) => [f.label, f.personId])).toEqual([
