@@ -7,6 +7,7 @@ import { immer } from 'zustand/middleware/immer';
 import {
   ME_ID,
   applyMemoryOps,
+  canDeletePhoto,
   mergePeople,
   migrateProfile,
   type AppliedChanges,
@@ -157,7 +158,8 @@ export const usePeopleStore = create<PeopleState & PeopleActions>()(
 
       removePhoto: (id) => {
         const photo = get().photos.find((p) => p.id === id);
-        if (!photo) return;
+        // The main user always keeps one avatar, for every caller
+        if (!photo || !canDeletePhoto(photo, get().photos)) return;
         deletePhotoRow(id);
         deletePhotoFiles(photo);
         get().reload();

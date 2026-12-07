@@ -1,6 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, Alert, Image, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import type { PersonPhoto } from '../../capabilities/people';
+import { canDeletePhoto, type PersonPhoto } from '../../capabilities/people';
 
 interface Props {
   photos: PersonPhoto[];
@@ -9,9 +9,11 @@ interface Props {
   onAdd?: () => void;
   /** A library add is running */
   adding?: boolean;
+  /** Photo ids to draw a conspicuous border around */
+  flaggedIds?: string[];
 }
 
-export default function PhotoStrip({ photos, onDelete, onAdd, adding = false }: Props) {
+export default function PhotoStrip({ photos, onDelete, onAdd, adding = false, flaggedIds = [] }: Props) {
   if (photos.length === 0) {
     return (
       <View className='px-4 py-3'>
@@ -25,7 +27,9 @@ export default function PhotoStrip({ photos, onDelete, onAdd, adding = false }: 
     );
   }
   const confirm = (photo: PersonPhoto) =>
-    Alert.alert('删除这张照片?', undefined, [
+    !canDeletePhoto(photo, photos)
+      ? Alert.alert('主用户至少要保留一张头像,不能删除最后一张。')
+      : Alert.alert('删除这张照片?', undefined, [
       { text: '取消', style: 'cancel' },
       { text: '删除', style: 'destructive', onPress: () => onDelete(photo.id) },
     ]);
@@ -33,7 +37,10 @@ export default function PhotoStrip({ photos, onDelete, onAdd, adding = false }: 
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 8 }}>
       {photos.map((photo) => (
         <TouchableOpacity key={photo.id} onLongPress={() => confirm(photo)}>
-          <Image source={{ uri: photo.uri }} className='w-20 h-28 rounded-lg bg-gray-100' />
+          <Image
+            source={{ uri: photo.uri }}
+            className={`w-20 h-28 rounded-lg bg-gray-100 ${flaggedIds.includes(photo.id) ? 'border-4 border-red-500' : ''}`}
+          />
           {photo.source === 'auto' ? (
             // Saved automatically when the person was recognized
             <View className='absolute px-1 rounded bottom-1 left-1 bg-black/50'>

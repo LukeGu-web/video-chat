@@ -1,7 +1,7 @@
 /**
  * One person: photos, fields (tap to edit, clear or mark as private), notes, delete and merge.
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { RouteProp } from '@react-navigation/native';
@@ -15,6 +15,7 @@ import {
   ME_ID,
   ALBUM_FULL_MESSAGE,
   albumPickLimit,
+  runMainAvatarCheckOnce,
   type FieldKey,
 } from '../capabilities/people';
 import { addAlbumPhoto } from '../capabilities/people/albumPicker';
@@ -43,6 +44,12 @@ const PersonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
   const photos = useMemo(() => allPhotos.filter((p) => p.personId === personId), [allPhotos, personId]);
   const store = usePeopleStore.getState;
   const [adding, setAdding] = useState(false);
+  const [flagged, setFlagged] = useState<string[]>([]);
+
+  // Main user: flag old avatars that look unlike the rest (runs once the face data exists)
+  useEffect(() => {
+    if (personId === ME_ID) setFlagged(runMainAvatarCheckOnce().flagged);
+  }, [personId, allPhotos]);
 
   const addFromAlbum = useCallback(async () => {
     if (albumPickLimit(photos.length) === 0) {
@@ -193,12 +200,21 @@ const PersonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
       </View>
 
       <ScrollView>
+        {personId === ME_ID && flagged.length > 0 ? (
+          <Text className='px-4 pt-3 text-sm text-red-500'>
+            这几张头像和你的其他头像不太像,可能存进了别人的脸。确认不是你的话可以删掉。
+          </Text>
+        ) : null}
         <PhotoStrip
           photos={photos}
+          flaggedIds={personId === ME_ID ? flagged : undefined}
           onDelete={(id) => store().removePhoto(id)}
           onAdd={addFromAlbum}
           adding={adding}
         />
+        {personId === ME_ID && photos.length === 1 ? (
+          <Text className='px-4 text-xs text-gray-400'>主用户至少要保留一张头像,不能删除最后一张。</Text>
+        ) : null}
 
         <Text className='px-4 pt-2 pb-2 text-sm text-gray-500'>基本信息</Text>
         {fieldsFor(person).map((field) => (
