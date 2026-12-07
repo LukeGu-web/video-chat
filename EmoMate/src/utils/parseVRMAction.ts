@@ -1,4 +1,5 @@
 import { VRMAMotionName } from '../types/vrm';
+import { findToolCallPartialStart, stripCompleteToolCalls } from './stripToolCallText';
 
 export type ActionIntent =
   | { type: 'emotion'; emotion: string }
@@ -45,6 +46,7 @@ export function findPartialTagStart(text: string): number {
       }
     }
   }
+  consider(findToolCallPartialStart(text));
   return start;
 }
 
@@ -65,7 +67,7 @@ export function parseVRMAction(text: string): ParseActionResult {
       // malformed JSON — discard tag but still strip it from text
     }
   }
-  let stripped = text.replace(HIDDEN_BLOCK_REGEX, '');
+  let stripped = stripCompleteToolCalls(text.replace(HIDDEN_BLOCK_REGEX, ''));
 
   const partialStart = findPartialTagStart(stripped);
   const hasPartialTag = partialStart !== -1;

@@ -1,4 +1,5 @@
 import { findPartialTagStart, parseHiddenTags, parseVRMAction } from './parseVRMAction';
+import { stripToolCallText } from './stripToolCallText';
 
 describe('parseVRMAction', () => {
   test('parses an emotion tag', () => {
@@ -107,5 +108,32 @@ describe('seen tag', () => {
 
   it('holds back a partly streamed seen tag', () => {
     expect(findPartialTagStart('小雨来啦<se')).toBe(4);
+  });
+});
+
+describe('tool-call text written as plain text', () => {
+  const call =
+    '<function_calls>\n<invoke name="look_at_camera">\n<parameter name="x">1</parameter>\n</invoke>\n</function_calls>';
+
+  test('stripToolCallText removes complete blocks and an unterminated tail', () => {
+    expect(stripToolCallText(`我看看~${call}好的。`)).toBe('我看看~好的。');
+    expect(stripToolCallText('先看<invoke name="look_at_camera">')).toBe('先看');
+    expect(stripToolCallText('a<parameter name="q">x</parameter>b')).toBe('ab');
+    expect(stripToolCallText('a</invoke>b')).toBe('ab');
+  });
+
+  test('parseVRMAction removes tool-call text and reports it as partial while open', () => {
+    expect(parseVRMAction(`好~${call}`).cleanText).toBe('好~');
+    const open = parseVRMAction('我看看~<invoke name="look_at_camera">');
+    expect(open.cleanText).toBe('我看看~');
+    expect(open.hasPartialTag).toBe(true);
+  });
+
+  test('never leaks any part of a tool call at any chunk split position', () => {
+    const full = `我看看~${call}`;
+    for (let i = 1; i <= full.length; i++) {
+      const { cleanText } = parseVRMAction(full.slice(0, i));
+      expect(cleanText).not.toMatch(/<|invoke|parameter|function_calls/);
+    }
   });
 });

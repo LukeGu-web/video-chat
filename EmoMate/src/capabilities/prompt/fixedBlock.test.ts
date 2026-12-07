@@ -7,6 +7,10 @@ describe('fixed block', () => {
     expect(text).not.toMatch(/语调|生气|Claude Vision/);
     expect(formatCapabilities({ canSpeak: false })).not.toContain('你说的话会被读出来');
   });
+  it('look line defers to the frame block for whether look is available this turn', () => {
+    const text = formatCapabilities({ canSpeak: true });
+    expect(text).toContain('如果"当前画面"里写了这一轮可以调用 look_at_camera,就调用它看一眼');
+  });
   it('fixed block: personality, abilities, story, reply format in order', () => {
     const t = buildFixedBlock({ personality: 'P', canSpeak: true, backgroundStory: 'S' });
     expect(t.indexOf('P')).toBeLessThan(t.indexOf('# 你能做什么'));

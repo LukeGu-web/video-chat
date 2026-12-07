@@ -33,7 +33,10 @@ describe('buildFrameBlock', () => {
     expect(buildFrameBlock({ ...base, lookOffered: true, photo: 'sent' }, 'neutral', 'x')).not.toContain(
       'look_at_camera 看一眼用户摄像头'
     );
-    expect(buildFrameBlock(base, 'neutral', 'x')).toContain('就说你这次没看清');
+    const fallback = buildFrameBlock(base, 'neutral', 'x');
+    expect(fallback).toContain('这一轮也不能调用 look_at_camera');
+    expect(fallback).toContain('直接说你这次没看清');
+    expect(fallback).toContain('不要说"我看看"');
   });
   it('look rules point at the frame block people section (user decision)', () => {
     const t = buildFrameBlock({ ...base, lookOffered: true }, 'neutral', 'x');
