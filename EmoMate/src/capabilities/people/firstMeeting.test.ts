@@ -1,5 +1,9 @@
 import {
   firstMeetingLine,
+  firstMeetingWaiting,
+  holdSilenceTopics,
+  silenceTopicsHeld,
+  withoutFirstMeetFace,
   initialFirstMeetState,
   recordFirstMeetingAsked,
   shouldStartFirstMeeting,
@@ -94,6 +98,8 @@ describe('first meeting in the frame block', () => {
     const t = buildFrameBlock({ ...base, firstMeeting: { label: 'f1', name: null } }, 'neutral', 'x');
     expect(t).toContain('# 初次见面');
     expect(t).toContain('me.name=称呼; me.face=f1');
+    // Last in the block: the emotion, objects, photo and length lines do not fall under its heading
+    expect(t.indexOf('# 初次见面')).toBeGreaterThan(t.indexOf('这次回答:x。'));
     expect(t).toContain(
       '# 初次见面\n画面里的 [f1] 应该就是这部手机的主人,你们是第一次见面,你刚才问了他怎么称呼。\n他说出自己的称呼时,写 <profile>me.name=称呼; me.face=f1</profile>。他说不是、或者没回答,就不写 me.face。'
     );
@@ -102,8 +108,9 @@ describe('first meeting in the frame block', () => {
   it('with a name it asks for a confirmation', () => {
     const t = buildFrameBlock({ ...base, presentLines: '- [f1] X', firstMeeting: { label: 'f1', name: 'Luke' } }, 'neutral', 'x');
     expect(t).toContain(
-      '画面里的人(用户本人不在其中):\n- [f1] X\n# 初次见面\n画面里的 [f1] 应该就是这部手机的主人,你刚才问了他是不是Luke。\n他确认就是Luke时,写 <profile>me.face=f1</profile>。他说不是、或者没回答,就不写 me.face。'
+      '这次回答:x。\n# 初次见面\n画面里的 [f1] 应该就是这部手机的主人,你刚才问了他是不是Luke。\n他确认就是Luke时,写 <profile>me.face=f1</profile>。他说不是、或者没回答,就不写 me.face。'
     );
+    expect(t.endsWith('就不写 me.face。')).toBe(true);
   });
 
   it('no section without first meeting', () => {
@@ -115,5 +122,30 @@ describe('firstMeetingLine', () => {
   it('first-meeting lines', () => {
     expect(firstMeetingLine(null)).toBe('你好呀,我是兰兰~第一次见面,我该怎么称呼你呀?');
     expect(firstMeetingLine('Luke')).toBe('是Luke吗?好像还没好好看过你的样子~');
+  });
+});
+
+describe('first meeting face is not listed as a stranger', () => {
+  it('drops only the first-meeting face', () => {
+    const faces = [{ label: 'f1' }, { label: 'f2' }];
+    expect(withoutFirstMeetFace(faces, 'f1')).toEqual([{ label: 'f2' }]);
+    expect(withoutFirstMeetFace(faces, null)).toBe(faces);
+  });
+});
+
+describe('silence topics wait for the first meeting', () => {
+  afterEach(() => holdSilenceTopics(null));
+  it('waiting while asked and within the retry time', () => {
+    expect(firstMeetingWaiting(null, 0)).toBe(false);
+    expect(firstMeetingWaiting({ askedAt: 1000 }, 1000 + FIRST_MEET_RETRY_MS - 1)).toBe(true);
+    expect(firstMeetingWaiting({ askedAt: 1000 }, 1000 + FIRST_MEET_RETRY_MS)).toBe(false);
+  });
+  it('held until the first meeting ends or its retry time passes', () => {
+    expect(silenceTopicsHeld(0)).toBe(false);
+    holdSilenceTopics({ askedAt: 1000 });
+    expect(silenceTopicsHeld(2000)).toBe(true);
+    expect(silenceTopicsHeld(1000 + FIRST_MEET_RETRY_MS)).toBe(false);
+    holdSilenceTopics(null);
+    expect(silenceTopicsHeld(2000)).toBe(false);
   });
 });

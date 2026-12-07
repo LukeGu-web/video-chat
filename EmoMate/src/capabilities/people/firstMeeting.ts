@@ -50,3 +50,27 @@ export function recordFirstMeetingAsked(state: FirstMeetState, today: string, no
 export function firstMeetingLine(name: string | null): string {
   return name ? `是${name}吗?好像还没好好看过你的样子~` : '你好呀,我是兰兰~第一次见面,我该怎么称呼你呀?';
 }
+
+/** The faces without the first-meeting face (it is the owner, not listed as a stranger) */
+export function withoutFirstMeetFace<T extends { label: string }>(faces: T[], label: string | null): T[] {
+  return label === null ? faces : faces.filter((f) => f.label !== label);
+}
+
+/** She asked and is waiting for the answer (until the retry time) */
+export function firstMeetingWaiting(meet: { askedAt: number } | null, now: number): boolean {
+  return meet !== null && now - meet.askedAt < FIRST_MEET_RETRY_MS;
+}
+
+// The first meeting being waited on, read by the silence topics (spec 2.3: a higher one waiting
+// keeps the lower ones quiet). Module state: the two hooks live in different trees of the screen.
+let heldBy: { askedAt: number } | null = null;
+
+/** Set while a first meeting is asked and waiting; null when it is over */
+export function holdSilenceTopics(meet: { askedAt: number } | null): void {
+  heldBy = meet;
+}
+
+/** The silence topics must not speak now */
+export function silenceTopicsHeld(now: number): boolean {
+  return firstMeetingWaiting(heldBy, now);
+}

@@ -51,6 +51,17 @@ export function isSureMe(embedding: Float32Array, gallery: GalleryFace[]): boole
 }
 
 /**
+ * A face picked for a new avatar of the main user may be saved: surely the main user while
+ * the gallery has avatars of them; with none, any picked face (it already matched the
+ * confirmed user track's frame embedding, and a track is the user with no avatar only after
+ * the owner confirmed it at the first meeting)
+ */
+export function acceptSelfAvatarFace(embedding: Float32Array, gallery: GalleryFace[]): boolean {
+  if (!gallery.some((g) => g.personId === ME_ID)) return true;
+  return isSureMe(embedding, gallery);
+}
+
+/**
  * Verdicts for the clear faces of one photo. A face is the user only when it is surely
  * recognized as the user; nobody is assumed to be the user.
  */

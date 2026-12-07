@@ -155,6 +155,9 @@ export const useAIConversationFlow = (
           startSmallTalk();
         }
 
+        // First meeting in progress: only with a fresh scene (the face is in view right now);
+        // before peopleLines, which leaves that face out of the people in view
+        const firstMeeting = recognition?.firstMeetingForPrompt(perception.isFresh()) ?? null;
         // Who is here right now: tracked faces plus the faces in this turn's photo
         const presentFaces = mergePresentFaces(perception.presentFaces(), photoLabels);
         // People in view go to the current frame, people seen earlier to short-term memory
@@ -176,8 +179,6 @@ export const useAIConversationFlow = (
           ? buildFollowUpPrompt(listAskable(usePeopleStore.getState().people, followUpState, endedAt))
           : undefined;
 
-        // First meeting in progress: only with a fresh scene (the face is in view right now)
-        const firstMeeting = recognition?.firstMeetingForPrompt(sceneFresh) ?? null;
         // Current frame: facts from the phone right now; no fresh scene and no photo = no picture
         const frame = buildTurnFrame({
           scene: perception.sceneFacts(),

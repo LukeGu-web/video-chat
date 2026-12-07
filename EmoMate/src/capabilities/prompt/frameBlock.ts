@@ -63,7 +63,6 @@ export function buildFrameBlock(frame: FrameInput, textEmotion: string, replyLen
   } else {
     lines.push(`用户用的是${frame.camera === 'front' ? '前置' : '后置'}摄像头。`);
     if (frame.presentLines) lines.push(`画面里的人(用户本人不在其中):\n${frame.presentLines}`);
-    if (frame.firstMeeting) lines.push(firstMeetingSection(frame.firstMeeting));
     if (frame.unrecognizedOthers > 0) lines.push(`画面里还有${frame.unrecognizedOthers}个没认出来的人。`);
   }
   const face =
@@ -80,5 +79,7 @@ export function buildFrameBlock(frame: FrameInput, textEmotion: string, replyLen
   const photo = photoParagraph(frame);
   if (photo) lines.push(photo);
   lines.push(`这次回答:${replyLength}。`);
+  // Last, so the lines above do not fall under its heading
+  if (frame.camera !== null && frame.firstMeeting) lines.push(firstMeetingSection(frame.firstMeeting));
   return lines.join('\n');
 }

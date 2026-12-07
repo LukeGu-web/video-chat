@@ -26,6 +26,7 @@ import {
   decide,
   dueTracks,
   resetFrameRec,
+  setDecided,
   type Binding,
   type FrameRecState,
 } from '../people/recognition/frameRecognition';
@@ -364,6 +365,8 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       const r = claimTrackAsMe(tracksRef.current, label, Date.now());
       if (r.trackingId === null) return false;
       tracksRef.current = r.state;
+      // Frame recognition agrees, so a later recheck neither needs confirmations nor rebinds away
+      frameRecRef.current = setDecided(frameRecRef.current, r.trackingId, { kind: 'me' });
       debugLog(TAG, `first meeting: #${r.trackingId} (${label}) is the user`);
       syncUserEmotion();
       return true;

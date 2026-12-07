@@ -42,16 +42,22 @@ export function resolveFaceTags(
     const [, id, kind, value] = match;
     if (kind === 'face') {
       withFace.add(id);
-      // The main user's face is accepted only from the first-meeting block
-      if (resolveId(id) === ME_ID && value !== firstMeetLabel) continue;
+      // The main user's face is accepted only from the first-meeting block, and that face
+      // (not offered as a person) goes to nobody else
+      if (resolveId(id) === ME_ID) {
+        if (value === firstMeetLabel && !out.some((a) => a.label === value)) out.push({ personId: ME_ID, label: value });
+        continue;
+      }
+      if (value === firstMeetLabel) continue;
       add(resolveId(id), value);
     } else if (NEW_PERSON.test(id)) {
       photoMarked.push(id);
     }
   }
   // "new.photo=1" with exactly one stranger in view: that stranger is the new person
-  if (strangerLabels.length === 1) {
-    for (const id of photoMarked) if (!withFace.has(id)) add(resolveId(id), strangerLabels[0]);
+  const strangers = strangerLabels.filter((l) => l !== firstMeetLabel);
+  if (strangers.length === 1) {
+    for (const id of photoMarked) if (!withFace.has(id)) add(resolveId(id), strangers[0]);
   }
   return out;
 }

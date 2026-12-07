@@ -40,3 +40,14 @@ describe('photoOverridden', () => {
     expect(photoOverridden([{ personId: 'p9', label: 'f2' }], 'p1')).toBe(false);
   });
 });
+
+describe('resolveFaceTags with a first meeting', () => {
+  it('me.face resolves for the first-meeting face even though it is not offered as a person', () => {
+    expect(resolveFaceTags(['me.face=f1'], {}, [], [], 'f1')).toEqual([{ personId: 'me', label: 'f1' }]);
+  });
+  it('nobody but the main user can take the first-meeting face', () => {
+    expect(resolveFaceTags(['p3.face=f1'], {}, ['f1'], [], 'f1')).toEqual([]);
+    expect(resolveFaceTags(['new.name=老王', 'new.face=f1'], { new: 'p9' }, ['f1'], ['f1'], 'f1')).toEqual([]);
+    expect(resolveFaceTags(['new.photo=1'], { new: 'p9' }, ['f1'], ['f1'], 'f1')).toEqual([]);
+  });
+});

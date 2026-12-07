@@ -22,9 +22,11 @@ import { ME_ID } from '../types';
 import { displayName, fieldText } from '../fields';
 import {
   firstMeetingLine,
+  holdSilenceTopics,
   initialFirstMeetState,
   recordFirstMeetingAsked,
   shouldStartFirstMeeting,
+  withoutFirstMeetFace,
   type FirstMeetState,
 } from '../firstMeeting';
 import { FIRST_MEET_KEY, FIRST_MEET_RETRY_MS } from '../peopleConfig';
@@ -33,7 +35,7 @@ import { localDay } from '../selfAvatar';
 import { GREET_SILENCE_MS } from './recognitionConfig';
 import { mentionedPeopleIn } from '../mentions';
 import { savePersonPhoto, saveSelfAvatar } from '../personPhotos';
-import { assignFaces, isSureMe, type Verdict } from './classify';
+import { acceptSelfAvatarFace, assignFaces, type Verdict } from './classify';
 import { embedFacesInPhoto, warmUpEmbedder } from './faceEmbedder';
 import { resolveFaceTags } from './faceTag';
 import { getGallery, syncGallery } from './gallerySync';
@@ -102,8 +104,9 @@ export interface UseFaceRecognitionReturn {
   recognizedPeopleInView: (present: { faceLabel: string }[]) => { name: string; text: string }[];
   /**
    * The first meeting in progress for this turn's frame block (remembered as offered, so only
-   * a `me.face` for that face counts after the reply); null when there is none or when
-   * `sceneFresh` is false (the face is not known to be in view, nothing is offered)
+   * a `me.face` for that face counts after the reply, and peopleLines leaves that face out);
+   * null when there is none or when `sceneFresh` is false (nothing is offered). Call it before
+   * peopleLines.
    */
   firstMeetingForPrompt: (sceneFresh: boolean) => { label: string; name: string | null } | null;
   /** Bookkeeping after a reply; returns people who got a face crop instead of the turn photo */
@@ -288,10 +291,11 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
 
   const captureSelfAvatar = useCallback(
     async (target: Float32Array, stillAlone: () => boolean): Promise<boolean> => {
-      // Only a face surely recognized as the user becomes the user's avatar
+      // A face surely recognized as the user (or, with no avatar of the user yet, the face most
+      // like the owner confirmed at the first meeting) becomes the user's avatar
       const cropUri = await cropFromPhoto(target, 'me', {
         ready: stillAlone,
-        accept: (embedding) => isSureMe(embedding, getGallery()),
+        accept: (embedding) => acceptSelfAvatarFace(embedding, getGallery()),
       });
       if (!cropUri) return false;
       try {
@@ -415,10 +419,14 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   const peopleLines = useCallback((present: { faceLabel: string; emotion: EmotionType }[]) => {
     const current = currentSessionState();
     debugLog('FaceDiag',`peopleLines: session ${current.sessionId}, mentioned ${JSON.stringify(current.mentioned)}, present ${JSON.stringify(present)}`);
-    const faces = facesInView(
-      current,
-      Date.now(),
-      present.map((p) => p.faceLabel)
+    // The first-meeting face of this prompt is the owner: not listed, not offered as a stranger
+    const faces = withoutFirstMeetFace(
+      facesInView(
+        current,
+        Date.now(),
+        present.map((p) => p.faceLabel)
+      ),
+      offeredFirstMeetRef.current
     ).map((f) => ({ ...f, emotion: present.find((p) => p.faceLabel === f.label)?.emotion }));
     offeredRef.current = {
       labels: faces.map((f) => f.label),
@@ -453,6 +461,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       // The session no longer holds the face: its crop file goes too
       if (cropUri) void safeDeleteFile(cropUri);
       firstMeetRef.current = null;
+      holdSilenceTopics(null);
       debugLog(
         'FaceRecognition',
         `first meeting: ${label} is the main user (${saved ? 'avatar saved' : cropUri ? 'no clear face, not saved' : 'no crop, not saved'}, ${bound ? 'track bound' : 'no track'})`
@@ -478,7 +487,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       const assignments = resolveFaceTags(
         args.profileEntries,
         args.createdIds,
-        firstMeetLabel !== null ? [...offered.labels, firstMeetLabel] : offered.labels,
+        offered.labels,
         offered.strangers,
         firstMeetLabel
       );
@@ -529,6 +538,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       if (now - meet.askedAt >= FIRST_MEET_RETRY_MS || mePhotoCount > 0 || !inView) {
         debugLog('FaceRecognition', `first meeting with ${meet.label} over`);
         firstMeetRef.current = null;
+        holdSilenceTopics(null);
       } else {
         return true;
       }
@@ -553,6 +563,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     saveKV(FIRST_MEET_KEY, recordFirstMeetingAsked(state, today, now));
     const name = mainUserName();
     firstMeetRef.current = { label, name, askedAt: now };
+    holdSilenceTopics(firstMeetRef.current);
     const text = firstMeetingLine(name);
     debugLog('FaceRecognition', `first meeting with ${label}: ${text}`);
     void paramsRef.current.sayProactively(text);

@@ -1,5 +1,5 @@
 import { ME_ID } from '../types';
-import { assignFaces, classifyScores, isSureMe, scorePeople } from './classify';
+import { acceptSelfAvatarFace, assignFaces, classifyScores, isSureMe, scorePeople } from './classify';
 import type { GalleryFace } from './gallery';
 
 /** Unit vector at an angle: cosine of two of them is cos(difference) */
@@ -99,5 +99,16 @@ describe('isSureMe', () => {
     expect(isSureMe(unit(0), [g('p1', 5), g(ME_ID, 80)])).toBe(false); // someone else
     expect(isSureMe(unit(0), [g(ME_ID, 5), g('p1', 8)])).toBe(false); // no clear lead: maybe
     expect(isSureMe(unit(0), [])).toBe(false);
+  });
+});
+
+describe('acceptSelfAvatarFace', () => {
+  it('with avatars of the main user: only a face surely the main user', () => {
+    expect(acceptSelfAvatarFace(unit(0), [g(ME_ID, 5), g('p1', 80)])).toBe(true);
+    expect(acceptSelfAvatarFace(unit(0), [g('p1', 5), g(ME_ID, 80)])).toBe(false);
+  });
+  it('without any avatar of the main user (owner confirmed at first meeting): the picked face is accepted', () => {
+    expect(acceptSelfAvatarFace(unit(0), [])).toBe(true);
+    expect(acceptSelfAvatarFace(unit(0), [g('p1', 80)])).toBe(true);
   });
 });

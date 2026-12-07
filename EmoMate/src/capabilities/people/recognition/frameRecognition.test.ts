@@ -8,6 +8,7 @@ import {
   decide,
   dueTracks,
   resetFrameRec,
+  setDecided,
   type Binding,
   type FrameRecState,
 } from './frameRecognition';
@@ -131,4 +132,18 @@ describe('scene changes', () => {
 
 it('an empty gallery is a stranger', () => {
   expect(classifyFrame(vec(1), []).kind).toBe('stranger');
+});
+
+describe('setDecided (first meeting)', () => {
+  it('the track is decided as the user, pending cleared; rechecks saying me change nothing', () => {
+    let s = decided(1, { kind: 'stranger' }, 0);
+    s.byTrack[1] = { ...s.byTrack[1], pending: { binding: { kind: 'stranger' }, count: 1 } };
+    s = setDecided(s, 1, { kind: 'me' });
+    expect(s.byTrack[1]).toMatchObject({ decided: { kind: 'me' }, pending: null });
+    expect(decide(s, 1, sure(me), 1000).changed).toBeNull();
+  });
+  it('an unknown track changes nothing', () => {
+    const s = resetFrameRec(1);
+    expect(setDecided(s, 9, { kind: 'me' })).toBe(s);
+  });
 });

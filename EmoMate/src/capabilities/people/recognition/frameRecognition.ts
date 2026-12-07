@@ -35,6 +35,13 @@ export function resetFrameRec(epoch: number): FrameRecState {
 }
 
 /** Sort an embedding against the gallery with the frame thresholds */
+/** First meeting: the track is decided as `binding` (the owner confirmed it), no pending rebind */
+export function setDecided(s: FrameRecState, trackingId: number, binding: Binding): FrameRecState {
+  const t = s.byTrack[trackingId];
+  if (!t) return s;
+  return { ...s, byTrack: { ...s.byTrack, [trackingId]: { ...t, decided: binding, pending: null } } };
+}
+
 export function classifyFrame(embedding: Float32Array, gallery: GalleryFace[]): Verdict {
   const [first, second] = scorePeople(embedding, gallery);
   if (!first || first.score < FRAME_MAYBE) return { kind: 'stranger', personId: null, score: first?.score ?? 0 };
