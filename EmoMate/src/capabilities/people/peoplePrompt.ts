@@ -49,7 +49,7 @@ export function formatPeopleBlock(people: Person[], notes: PersonNote[], now: nu
   return sections.join('\n\n');
 }
 
-/** Fixed rules for the <profile> tag, sent every user turn (uncached) */
+/** Fixed rules for the <profile> tag; part of the reply format in the fixed (cached) block */
 export function buildProfileTagRules(): string {
   const meKeys = ME_FIELDS.map((k) => `me.${k}(${FIELD_LABELS[k]})`).join('、');
   const otherKeys = OTHER_FIELDS.filter((k) => k !== 'name')

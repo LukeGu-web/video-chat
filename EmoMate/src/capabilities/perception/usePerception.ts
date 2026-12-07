@@ -5,7 +5,7 @@
  * - new unrecognized tracks trigger one recognition photo at a time (useFaceRecognition)
  * - every event is written to the observation log with people named from the session faces
  * - the user's stabilized facial emotion drives the avatar
- * - the scene block and the people in view feed the next turn's prompt
+ * - the scene facts and the people in view feed the next turn's frame block
  * - debug mode publishes tracks and object boxes for the overlay (throttled)
  *
  * All state lives in refs: snapshots arrive several times a second and nothing here renders.
@@ -31,7 +31,6 @@ import {
   userEmotionFromTracks,
   type PresentFace,
 } from './presentPeople';
-import { formatSceneBlock } from './sceneBlock';
 import {
   initialTrackState,
   onCameraFlipped,
@@ -53,6 +52,16 @@ export interface UsePerceptionParams {
   isActive?: boolean;
 }
 
+/** What the camera sees right now, for the frame block of the prompt */
+export interface SceneFacts {
+  camera: CameraPosition;
+  /** The user's stabilized facial emotion */
+  faceEmotion: EmotionType | null;
+  objects: string[];
+  /** Tracked people other than the user who were not recognized */
+  unrecognizedOthers: number;
+}
+
 export interface UsePerceptionReturn {
   onSnapshot: (s: FrameSnapshot) => void;
   onCameraPositionChange: (p: CameraPosition) => void;
@@ -62,7 +71,8 @@ export interface UsePerceptionReturn {
   /** A tracked face that is not the user */
   lookBlockedByPeople: () => boolean;
   presentFaces: () => PresentFace[];
-  sceneBlock: () => string | undefined;
+  /** Facts of the current frame; null when the scene is not fresh */
+  sceneFacts: () => SceneFacts | null;
 }
 
 function nameOf(faceLabel: string): string {
@@ -266,19 +276,19 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
     [isFresh]
   );
 
-  const sceneBlock = useCallback((): string | undefined => {
+  const sceneFacts = useCallback((): SceneFacts | null => {
     // Camera not running or no recent frame: nothing current to describe
-    if (!isFresh()) return undefined;
-    return formatSceneBlock({
-      position: tracksRef.current.position,
-      userEmotion: userEmotionFromTracks(tracksRef.current.tracks),
+    if (!isFresh()) return null;
+    return {
+      camera: tracksRef.current.position,
+      faceEmotion: userEmotionFromTracks(tracksRef.current.tracks),
       objects: objectsInView(objectsRef.current),
       unrecognizedOthers: unrecognizedOthersCount(tracksRef.current.tracks),
-    });
+    };
   }, [isFresh]);
 
   return useMemo(
-    () => ({ onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneBlock }),
-    [onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneBlock]
+    () => ({ onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneFacts }),
+    [onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneFacts]
   );
 }

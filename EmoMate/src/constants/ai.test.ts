@@ -6,6 +6,7 @@ import {
   getClaudeModelFor,
   getFishAudioApiKey,
   getThinkingOff,
+  lengthGuidance,
 } from './ai';
 import { clearApiKeys, setApiKeys } from '../capabilities/apiKeys';
 
@@ -58,5 +59,14 @@ describe('API keys', () => {
     const after = getAICapabilities();
     expect(after.find((c) => c.id === 'text_conversation')?.isAvailable).toBe(true);
     expect(after.find((c) => c.id === 'voice_synthesis')?.isAvailable).toBe(true);
+  });
+});
+
+describe('lengthGuidance', () => {
+  test('maps each conversation type to the reply length', () => {
+    expect(lengthGuidance('simple')).toBe('1句话');
+    expect(lengthGuidance('normal')).toBe('1-2句话');
+    expect(lengthGuidance('detailed')).toBe('2-3句话');
+    expect(lengthGuidance('storytelling')).toBe('可以详细讲述');
   });
 });

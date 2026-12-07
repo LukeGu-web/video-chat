@@ -29,7 +29,7 @@ function photoParagraph(frame: FrameInput): string | undefined {
   // No frame: nothing about people on screen or looking
   if (frame.camera === null) return undefined;
   if (frame.photo === 'kept-on-phone') {
-    return PHOTO_ON_PHONE_NOTE.replace('见"镜头里现在的人"', '见上面"画面里的人"');
+    return PHOTO_ON_PHONE_NOTE;
   }
   if (frame.lookOffered) return `这一回合没有新的照片。\n${LOOK_RULES}`;
   return '这一回合没有新的照片。问到画面里的人是谁,按上面的认人结果回答;问到画面现在什么样,就说你这次没看清,请对方再给你看一下。';

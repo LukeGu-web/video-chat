@@ -8,7 +8,6 @@ export * from './eventText';
 export * from './cocoLabels';
 export * from './frameMath';
 export * from './usePerceptionFrames';
-export * from './sceneBlock';
 export * from './presentPeople';
 export * from './usePerception';
 export * from './overlayMath';

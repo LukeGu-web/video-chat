@@ -6,8 +6,8 @@
  * 2. Plays short filler speech while a turn with a photo sent to Claude waits for its first sentence
  * 3. Recognizes people in the photo on the phone; a photo of people is told as text,
  *    only photos of things go to Claude
- * 4. Sends the message with the session's observations; on either camera, without a
- *    photo and with nobody but the user in view, lets the character call look_at_camera itself
+ * 4. Sends the message with this turn's current frame and short-term memory; on either camera,
+ *    without a photo and with nobody but the user in view, lets the character call look_at_camera itself
  * 5. Records what the character saw and which observations it brought up
  *
  * @module useAIConversationFlow
@@ -19,7 +19,6 @@ import { createSmallTalkManager, type SmallTalkManager } from '../utils/smallTal
 import { FISH_AUDIO_CONFIG } from '../constants/ai';
 import type { ChatAIConfig, SendMessageResult } from './useChatAI';
 import {
-  buildVisionContext,
   formatObservationsForPrompt,
   lookPeopleNote,
   shouldOfferLookTool,
@@ -28,7 +27,6 @@ import {
 import { useObservationStore } from '../store/observationStore';
 import { attachMomentPhoto, maybeCaptureSelfAvatar } from '../capabilities/people/personPhotos';
 import {
-  buildProfileTagRules,
   profileEntriesToOps,
   buildFollowUpPrompt,
   canFollowUp,
@@ -46,6 +44,7 @@ import {
   type UseFaceRecognitionReturn,
 } from '../capabilities/people/recognition';
 import { mergePresentFaces, type UsePerceptionReturn } from '../capabilities/perception';
+import { buildShortTermBlock, type FrameInput } from '../capabilities/prompt';
 
 const FOLLOW_UP_KEY = 'follow_up_state';
 
@@ -75,7 +74,7 @@ export interface AIConversationFlowConfig {
   recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'peopleLines' | 'recognizedInView' | 'recognizedPeopleInView' | 'afterReply'>;
 
   /** Live camera perception: the scene right now and who is in view */
-  perception: Pick<UsePerceptionReturn, 'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneBlock'>;
+  perception: Pick<UsePerceptionReturn, 'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneFacts'>;
 }
 
 export interface UseAIConversationFlowReturn {
@@ -147,16 +146,8 @@ export const useAIConversationFlow = (
 
         // Who is here right now: tracked faces plus the faces in this turn's photo
         const presentFaces = mergePresentFaces(perception.presentFaces(), photoLabels);
+        // People in view go to the current frame, people seen earlier to short-term memory
         const peopleParts = recognition?.peopleLines(presentFaces);
-        // Interim: both sections joined back into one block until the new prompt structure lands
-        const peopleBlock = peopleParts
-          ? [
-              peopleParts.presentLines ? `# 镜头里现在的人\n${peopleParts.presentLines}` : '',
-              peopleParts.recentLines ? `# 刚才见过的人\n${peopleParts.recentLines}` : '',
-            ]
-              .filter(Boolean)
-              .join('\n\n') || undefined
-          : undefined;
         const peopleBlockLook = perception.lookBlockedByPeople();
         const sceneFresh = perception.isFresh();
         const lookOffered = shouldOfferLookTool({ hasImage: !!moment, cameraReady, peopleBlockLook, sceneFresh });
@@ -168,30 +159,30 @@ export const useAIConversationFlow = (
           `look ${lookOffered ? 'offered' : 'not offered'} (photo ${!!moment}, camera ${cameraReady}, fresh ${sceneFresh}, people block ${peopleBlockLook}); recognized in view ${recognizedInView}; photo names [${lookPeople.map((p) => p.name).join(', ')}]`
         );
 
-        const { entries, session } = useObservationStore.getState();
-        const visionContext = [
-          buildVisionContext({
-            hasImage: sendImage,
-            photoKeptOnPhone: !!moment && !sendImage,
-            // A recognized person in view right now (tracked or in this turn's photo); strangers and
-            // labels left over from an earlier session do not count
-            peopleInView: recognizedInView,
-            observationsText: formatObservationsForPrompt(entries, session.sessionId, Date.now()),
-            lookOffered,
-          }),
-          perception.sceneBlock(),
-          peopleBlock,
-        ]
-          .filter(Boolean)
-          .join('\n\n');
-
         // Follow-up questions: only every few turns, and only about fields still empty
         const followUpState = loadKV<FollowUpState>(FOLLOW_UP_KEY, initialFollowUpState);
-        const followUpPrompt = canFollowUp(followUpState)
+        const followUp = canFollowUp(followUpState)
           ? buildFollowUpPrompt(listAskable(usePeopleStore.getState().people, followUpState, endedAt))
           : undefined;
-        // Profile tag rules ride on every turn so fields update right after the user says them
-        const followUpContext = [buildProfileTagRules(), followUpPrompt].filter(Boolean).join('\n\n');
+
+        // Current frame: facts from the phone right now (no fresh scene = no picture)
+        const scene = perception.sceneFacts();
+        const frame: FrameInput = {
+          camera: scene?.camera ?? null,
+          presentLines: peopleParts?.presentLines,
+          unrecognizedOthers: scene?.unrecognizedOthers ?? 0,
+          faceEmotion: scene?.faceEmotion ?? null,
+          objects: scene?.objects ?? [],
+          photo: sendImage ? 'sent' : moment ? 'kept-on-phone' : null,
+          lookOffered,
+        };
+        // Short-term memory: people seen earlier, recent changes, follow-up questions
+        const { entries, session } = useObservationStore.getState();
+        const shortTerm = buildShortTermBlock({
+          recentLines: peopleParts?.recentLines,
+          observations: formatObservationsForPrompt(entries, session.sessionId, Date.now()),
+          followUp,
+        });
 
         // Look tool timing, measured from the end of the utterance
         let lookStartedAt: number | null = null;
@@ -206,8 +197,7 @@ export const useAIConversationFlow = (
             backgroundStory: backgroundContext ? formatStoryForAI(backgroundContext) : undefined,
             image: sendImage && moment ? { base64: moment.base64 } : undefined,
             momentId: moment?.momentId,
-            visionContext,
-            followUpContext,
+            turn: { frame, shortTerm },
             // Always sent so the tool definition keeps the cache prefix stable
             look: {
               offer: lookOffered,

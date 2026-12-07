@@ -1,11 +1,12 @@
 /**
  * AI Context Builder
  *
- * This module provides unified functions for building AI context and API configurations.
- * It eliminates 72 lines of duplicate code from useChatAI.ts by centralizing:
- * - Scene context processing and freshness checking
- * - API request configuration building
- * - System message construction
+ * Builds the API request configuration of one main-chat turn:
+ * - system prompt from four blocks (fixed, long-term [+RAG], short-term, current frame),
+ *   with cache points only on the fixed and long-term blocks
+ * - the chat window (last 30 minutes, at most 10 messages) with relative-time prefixes
+ *
+ * Spec: docs/superpowers/specs/2026-12-07-prompt-restructure-design.md
  *
  * @module buildAIContext
  */
@@ -13,22 +14,45 @@
 import {
   CLAUDE_API_CONFIG,
   getClaudeApiKey,
+  getFishAudioApiKey,
   AI_ERROR_MESSAGES,
-  buildSystemPrompt,
   getResponseLengthConfig,
-  generateCapabilityPrompt,
-  generateEmotionalResponsePrompt,
+  lengthGuidance,
 } from '../../constants/ai';
-import { ChatMessage, ChatAIConfig } from '../useChatAI';
-import { debugLog, debugWarn } from '../../utils/debug';
+import type { ChatMessage, ChatAIConfig } from '../useChatAI';
+import { debugLog } from '../../utils/debug';
 import { getRelativeTime } from '../../utils/timeFormat';
+import {
+  buildFixedBlock,
+  buildFrameBlock,
+  buildLongTermBlock,
+  buildSystemBlocks,
+  formatRagSection,
+  selectChatWindow,
+  type CacheableSystemBlock,
+  type FrameInput,
+} from '../../capabilities/prompt';
+
+export type { CacheableSystemBlock };
+
+export type ConversationType = 'simple' | 'normal' | 'detailed' | 'storytelling';
+
+/** Frame used when the turn has no frame facts (e.g. a turn not started by the conversation flow) */
+const NO_FRAME: FrameInput = {
+  camera: null,
+  unrecognizedOthers: 0,
+  faceEmotion: null,
+  objects: [],
+  photo: null,
+  lookOffered: false,
+};
 
 /**
- * API request configuration result
+ * API request configuration of one turn
  */
-export interface APIRequestConfig {
+export interface CacheableAPIRequestConfig {
   model: string;
-  systemMessage: string;
+  systemMessage: CacheableSystemBlock[];
   contextMessages: Array<{ role: string; content: string }>;
   lengthConfig: {
     maxTokens: number;
@@ -40,58 +64,60 @@ export interface APIRequestConfig {
 }
 
 /**
- * Build unified API request configuration
+ * Build the API request configuration of one turn
  *
- * This function unifies the API configuration building logic that was duplicated
- * in both callClaudeAPI and callClaudeAPIStreaming functions.
- *
- * @param messages - Chat message history
- * @param config - Chat AI configuration
- * @param conversationType - Type of conversation (simple, normal, detailed, storytelling)
- * @param currentPersonality - Current personality prompt
- * @returns Complete API request configuration
- * @throws Error if API key is missing
+ * @param messages - Chat history including the current user message (last)
+ * @param config - Chat AI configuration (turn = frame facts and short-term block)
+ * @param conversationType - Conversation type (reply length)
+ * @param personality - Personality prompt (used unless config.personality is set)
+ * @param memoryBlock - Long-term memory content (cached block)
+ * @param extras - RAG output (uncached, after long-term memory) and the text emotion of this utterance
+ * @throws Error if the API key is missing
  */
-export function buildAPIRequestConfig(
+export function buildCacheableAPIRequestConfig(
   messages: ChatMessage[],
   config: ChatAIConfig,
-  conversationType: 'simple' | 'normal' | 'detailed' | 'storytelling',
-  currentPersonality: string
-): APIRequestConfig {
-  // Step 1: Get and validate API key
+  conversationType: ConversationType,
+  personality: string,
+  memoryBlock: string | undefined,
+  extras: { rag?: string; textEmotion: string }
+): CacheableAPIRequestConfig {
   const apiKey = config.apiKey || getClaudeApiKey();
   if (!apiKey) {
     throw new Error(AI_ERROR_MESSAGES.API_KEY_MISSING);
   }
 
-  // Step 2: Select model
   const model = config.modelType
     ? CLAUDE_API_CONFIG.models[config.modelType]
     : CLAUDE_API_CONFIG.models[CLAUDE_API_CONFIG.defaultModel];
 
-  // Step 3: Get dynamic token configuration
   const lengthConfig = getResponseLengthConfig(conversationType);
 
-  // Step 4: Get personality text
-  const personalityText = config.personality || currentPersonality;
+  const systemMessage = buildSystemBlocks({
+    fixed: buildFixedBlock({
+      personality: config.personality || personality,
+      canSpeak: !!getFishAudioApiKey(),
+      backgroundStory: config.backgroundStory,
+    }),
+    longTerm: memoryBlock ? buildLongTermBlock(memoryBlock) : undefined,
+    rag: extras.rag ? formatRagSection(extras.rag) : undefined,
+    shortTerm: config.turn?.shortTerm,
+    frame: buildFrameBlock(config.turn?.frame ?? NO_FRAME, extras.textEmotion, lengthGuidance(conversationType)),
+  });
 
-  // Step 5: Build system message
-  const systemMessage = buildSystemPrompt(
-    personalityText,
-    config.userEmotion,
-    conversationType,
-    config.backgroundStory,
-    config.visionContext
+  // Chat window: last 30 minutes, at most 10 messages; no cache point on the history
+  const contextMessages = selectChatWindow(messages, Date.now()).map((msg) => ({
+    role: msg.role,
+    content: `(${getRelativeTime(msg.timestamp)}) ${msg.content}`,
+  }));
+
+  debugLog(
+    'Prompt',
+    systemMessage
+      .map((b) => `${b.text.split('\n', 1)[0].slice(0, 40)} (${b.text.length} chars${b.cache_control ? ', cached' : ''})`)
+      .join(' | ') + ` | ${contextMessages.length} messages`
   );
-
-  // Step 7: Filter and prepare context messages with time annotations
-  const contextMessages = messages
-    .filter((msg) => msg.role !== 'system')
-    .slice(-10) // Keep last 10 messages for context
-    .map((msg) => ({
-      role: msg.role,
-      content: `(${getRelativeTime(msg.timestamp)}) ${msg.content}`,
-    }));
+  debugLog('PromptFull', systemMessage.map((b) => b.text).join('\n\n----\n\n'));
 
   return {
     model,
@@ -100,375 +126,4 @@ export function buildAPIRequestConfig(
     lengthConfig,
     apiKey,
   };
-}
-
-/**
- * Cacheable system prompt block type
- * Used for Claude Prompt Caching API
- */
-export interface CacheableSystemBlock {
-  type: 'text';
-  text: string;
-  cache_control?: { type: 'ephemeral' };
-}
-
-/**
- * Estimate token count (rough approximation: 1 token ≈ 4 chars for Chinese)
- * This is a conservative estimate for safety
- */
-function estimateTokenCount(text: string): number {
-  return Math.ceil(text.length / 4);
-}
-
-/**
- * Get minimum cache size requirement based on model
- */
-function getMinCacheTokens(model: string): number {
-  // Claude API requirements:
-  // - Haiku: 2048 tokens minimum
-  // - Sonnet/Opus: 1024 tokens minimum
-  return model.includes('haiku') ? 2048 : 1024;
-}
-
-/**
- * Build cacheable system prompt for Claude Prompt Caching
- *
- * FIXED: Merged Personality + Capability into single large cache block
- * to meet minimum token requirements (≥1024 for Sonnet, ≥2048 for Haiku)
- *
- * Cache structure:
- * - Block 1 (Cached): Core prompt (Personality + Capability) ~1200 tokens ✅
- * - Block 2 (Dynamic): Emotional response (changes each conversation)
- * - Block 3 (Optional): Background story (if provided)
- * - Block 4 (Optional): Vision context: attached photo rules and session observations
- *
- * @param personality - Core personality prompt
- * @param userEmotion - Current user emotion state
- * @param conversationType - Type of conversation
- * @param backgroundStory - Optional background story
- * @param visionContext - Optional vision context (photo rules + observations)
- * @param model - Claude model being used (for token requirement check)
- * @returns Array of cacheable system blocks
- *
- * @see https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching
- */
-export function buildCacheableSystemPrompt(
-  personality: string,
-  userEmotion: string | undefined,
-  conversationType: 'simple' | 'normal' | 'detailed' | 'storytelling',
-  backgroundStory?: string,
-  visionContext?: string,
-  model: string = 'haiku',
-  memoryBlock?: string
-): CacheableSystemBlock[] {
-  const systemBlocks: CacheableSystemBlock[] = [];
-
-  // Get capability prompt
-  const capabilityPrompt = generateCapabilityPrompt();
-
-  // FIX: Merge Personality + Capability into one large block
-  // This ensures we meet minimum token requirements
-  const corePrompt = `${personality}\n\n${capabilityPrompt}`;
-  const coreTokens = estimateTokenCount(corePrompt);
-  const minTokens = getMinCacheTokens(model);
-
-  // Block 1: Core prompt (Personality + Capability) - CACHED if large enough
-  if (coreTokens >= minTokens) {
-    systemBlocks.push({
-      type: 'text',
-      text: corePrompt,
-      cache_control: { type: 'ephemeral' }, // Cache for 5 minutes
-    });
-
-    debugLog('buildCacheableSystemPrompt', 'Core prompt cached', {
-      tokens: coreTokens,
-      minRequired: minTokens,
-      meetsRequirement: true,
-    });
-  } else {
-    // Fallback: Don't cache if too small
-    systemBlocks.push({
-      type: 'text',
-      text: corePrompt,
-      // No cache_control - too small to cache
-    });
-
-    debugWarn('buildCacheableSystemPrompt', 'Core prompt too small for caching', {
-      tokens: coreTokens,
-      minRequired: minTokens,
-      meetsRequirement: false,
-    });
-  }
-
-  // Block 2: Emotional response (DYNAMIC - not cached)
-  // This changes based on user emotion and conversation type
-  const emotionalPrompt = generateEmotionalResponsePrompt(
-    userEmotion,
-    conversationType
-  );
-  systemBlocks.push({
-    type: 'text',
-    text: emotionalPrompt,
-    // No cache_control - this is dynamic content
-  });
-
-  // Block 3: Background story (OPTIONAL - not cached, normal priority)
-  if (backgroundStory) {
-    systemBlocks.push({
-      type: 'text',
-      text: backgroundStory,
-      // No cache_control - scene-specific content
-    });
-  }
-
-  // Block 4: Vision context (OPTIONAL - not cached): photo rules and session observations
-  if (visionContext) {
-    systemBlocks.push({
-      type: 'text',
-      text: visionContext,
-    });
-  }
-
-  // Memory context — injected without cache_control since it updates frequently
-  if (memoryBlock) {
-    systemBlocks.push({
-      type: 'text',
-      text: `# Memory\n${memoryBlock}`,
-    });
-  }
-
-  debugLog('buildCacheableSystemPrompt', 'Created system blocks', {
-    totalBlocks: systemBlocks.length,
-    cachedBlocks: systemBlocks.filter((b) => b.cache_control).length,
-    dynamicBlocks: systemBlocks.filter((b) => !b.cache_control).length,
-    coreTokens,
-    minRequired: minTokens,
-  });
-
-  return systemBlocks;
-}
-
-/**
- * Cacheable message type
- * Used for caching conversation history
- */
-export interface CacheableMessage {
-  role: string;
-  content: string;
-  cache_control?: { type: 'ephemeral' };
-}
-
-/**
- * Enhanced API request configuration with cacheable system
- */
-export interface CacheableAPIRequestConfig extends Omit<APIRequestConfig, 'systemMessage' | 'contextMessages'> {
-  systemMessage: string | CacheableSystemBlock[];
-  contextMessages: Array<{ role: string; content: string }> | CacheableMessage[];
-  enableCache: boolean;
-}
-
-/**
- * Build API request configuration with optional caching support
- *
- * @param messages - Chat message history
- * @param config - Chat AI configuration
- * @param conversationType - Type of conversation
- * @param currentPersonality - Current personality prompt
- * @param enableCache - Enable prompt caching (default: true in production)
- * @returns Complete API request configuration with optional caching
- */
-/** Per-turn, uncached context: photo rules and observations, then follow-up questions */
-function dynamicContext(config: ChatAIConfig): string | undefined {
-  const parts = [config.visionContext, config.followUpContext].filter((p): p is string => !!p);
-  return parts.length > 0 ? parts.join('\n\n') : undefined;
-}
-
-export function buildCacheableAPIRequestConfig(
-  messages: ChatMessage[],
-  config: ChatAIConfig,
-  conversationType: 'simple' | 'normal' | 'detailed' | 'storytelling',
-  currentPersonality: string,
-  enableCache: boolean = process.env.NODE_ENV === 'production',
-  memoryBlock?: string
-): CacheableAPIRequestConfig {
-  // Get base configuration (without systemMessage)
-  const baseConfig = buildAPIRequestConfig(
-    messages,
-    config,
-    conversationType,
-    currentPersonality
-  );
-
-  // Get personality text
-  const personalityText = config.personality || currentPersonality;
-
-  // Decide whether to use cacheable format
-  let systemMessage: string | CacheableSystemBlock[];
-
-  if (enableCache) {
-    // Use cacheable array format with model parameter for token validation
-    systemMessage = buildCacheableSystemPrompt(
-      personalityText,
-      config.userEmotion,
-      conversationType,
-      config.backgroundStory,
-      dynamicContext(config),
-      baseConfig.model, // Pass model for token requirement check
-      memoryBlock
-    );
-    debugLog('buildCacheableAPIRequestConfig', 'Using cacheable system prompt format');
-  } else {
-    // Use traditional string format (backward compatible)
-    systemMessage = buildSystemPrompt(
-      personalityText,
-      config.userEmotion,
-      conversationType,
-      config.backgroundStory,
-      dynamicContext(config)
-    );
-    debugWarn('buildCacheableAPIRequestConfig', 'Using traditional system prompt format (cache disabled)');
-  }
-
-  // Build cacheable messages if cache is enabled
-  let contextMessages: Array<{ role: string; content: string }> | CacheableMessage[];
-
-  if (enableCache) {
-    contextMessages = buildCacheableMessages(
-      messages,
-      5, // Cache first 5 messages in conversation history
-      baseConfig.model // Pass model for token requirement check
-    );
-  } else {
-    // Use traditional message format with time annotations
-    contextMessages = messages
-      .filter((msg) => msg.role !== 'system')
-      .slice(-10)
-      .map((msg) => ({
-        role: msg.role,
-        content: `(${getRelativeTime(msg.timestamp)}) ${msg.content}`,
-      }));
-  }
-
-  return {
-    ...baseConfig,
-    systemMessage,
-    contextMessages,
-    enableCache,
-  };
-}
-
-/**
- * Build cacheable messages with conversation history caching
- *
- * FIXED: Added token validation - only cache if message history is large enough
- * For safety, we require at least 200 tokens in cached messages
- *
- * Strategy:
- * - Keep last 10 messages for context
- * - Cache first N messages (default: 5) if total size ≥ 200 tokens
- * - Leave recent messages uncached (they change frequently)
- *
- * Cache breakpoint placement:
- * - system: Block 1 (merged personality + capabilities)
- * - messages: Block 2 (early conversation history) - only if large enough
- * - Total: 1-2 cache breakpoints (max 4 allowed)
- *
- * @param messages - Full message history
- * @param cacheHistoryLength - Number of early messages to cache (default: 5)
- * @param model - Claude model being used (for token requirement check)
- * @returns Array of cacheable messages
- *
- * @see https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching
- */
-export function buildCacheableMessages(
-  messages: ChatMessage[],
-  cacheHistoryLength: number = 5,
-  model: string = 'haiku'
-): CacheableMessage[] {
-  // Filter and prepare context messages (last 10 messages)
-  const contextMessages = messages
-    .filter((msg) => msg.role !== 'system')
-    .slice(-10);
-
-  // If we don't have enough messages, don't cache
-  if (contextMessages.length <= cacheHistoryLength) {
-    debugLog('buildCacheableMessages', 'Not enough messages to cache, using standard format');
-    return contextMessages.map((msg) => ({
-      role: msg.role,
-      content: `(${getRelativeTime(msg.timestamp)}) ${msg.content}`,
-    }));
-  }
-
-  // Split messages into cached (stable) and recent (dynamic)
-  const cachedMessages = contextMessages.slice(0, cacheHistoryLength);
-  const recentMessages = contextMessages.slice(cacheHistoryLength);
-
-  // FIX: Estimate total tokens in cached messages
-  const cachedText = cachedMessages.map((m) => m.content).join('\n');
-  const cachedTokens = estimateTokenCount(cachedText);
-
-  // Conservative requirement: at least 200 tokens for message caching
-  // (Much lower than system prompt requirement since messages come after system)
-  const MIN_MESSAGE_CACHE_TOKENS = 200;
-
-  // Build cacheable message array
-  const cacheableMessages: CacheableMessage[] = [];
-
-  // Add cached messages (all but the last one) with time annotations
-  for (let i = 0; i < cachedMessages.length - 1; i++) {
-    cacheableMessages.push({
-      role: cachedMessages[i].role,
-      content: `(${getRelativeTime(cachedMessages[i].timestamp)}) ${cachedMessages[i].content}`,
-    });
-  }
-
-  // Add cache breakpoint to the last cached message (only if large enough)
-  if (cachedMessages.length > 0) {
-    const lastCached = cachedMessages[cachedMessages.length - 1];
-
-    if (cachedTokens >= MIN_MESSAGE_CACHE_TOKENS) {
-      cacheableMessages.push({
-        role: lastCached.role,
-        content: `(${getRelativeTime(lastCached.timestamp)}) ${lastCached.content}`,
-        cache_control: { type: 'ephemeral' }, // Cache breakpoint 2
-      });
-
-      debugLog('buildCacheableMessages', 'Message history cached', {
-        tokens: cachedTokens,
-        minRequired: MIN_MESSAGE_CACHE_TOKENS,
-        meetsRequirement: true,
-      });
-    } else {
-      // Don't cache if too small
-      cacheableMessages.push({
-        role: lastCached.role,
-        content: `(${getRelativeTime(lastCached.timestamp)}) ${lastCached.content}`,
-        // No cache_control
-      });
-
-      debugWarn('buildCacheableMessages', 'Message history too small for caching', {
-        tokens: cachedTokens,
-        minRequired: MIN_MESSAGE_CACHE_TOKENS,
-        meetsRequirement: false,
-      });
-    }
-  }
-
-  // Add recent messages (not cached) with time annotations
-  for (const msg of recentMessages) {
-    cacheableMessages.push({
-      role: msg.role,
-      content: `(${getRelativeTime(msg.timestamp)}) ${msg.content}`,
-    });
-  }
-
-  debugLog('buildCacheableMessages', 'Created cacheable messages', {
-    totalMessages: cacheableMessages.length,
-    cachedMessages: cachedMessages.length,
-    recentMessages: recentMessages.length,
-    cachedTokens,
-    cacheBreakpoints: cachedTokens >= MIN_MESSAGE_CACHE_TOKENS ? 1 : 0,
-  });
-
-  return cacheableMessages;
 }

@@ -14,3 +14,11 @@ describe('long-term block', () => {
     expect(formatRagSection(t)).toBe(t);
   });
 });
+
+describe('formatRagSection with a summary before the retrieval section', () => {
+  it('does not add a second heading', () => {
+    const rag = '[对话摘要 - 3天前] 聊了猫\n\n## 以前聊过的相关内容\n用户: 我养了猫';
+    const t = formatRagSection(rag)!;
+    expect(t.split('## 以前聊过的相关内容').length - 1).toBe(1);
+  });
+});

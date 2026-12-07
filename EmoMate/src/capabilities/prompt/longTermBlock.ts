@@ -7,8 +7,11 @@ export function buildLongTermBlock(memory: string): string | undefined {
 
 const RAG_HEADING = '## 以前聊过的相关内容';
 
-/** Section for the RAG output; adds the heading unless buildRetrievalContext already wrote it */
+/**
+ * Section for the RAG output; adds the heading unless buildRetrievalContext already wrote it
+ * (also when a conversation summary precedes the retrieval section)
+ */
 export function formatRagSection(rag: string): string | undefined {
   if (!rag) return undefined;
-  return rag.startsWith(RAG_HEADING) ? rag : `${RAG_HEADING}\n${rag}`;
+  return rag.includes(RAG_HEADING) ? rag : `${RAG_HEADING}\n${rag}`;
 }

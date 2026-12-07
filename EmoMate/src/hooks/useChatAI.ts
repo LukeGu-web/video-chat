@@ -54,6 +54,7 @@ import {
   type ApiMessage,
   type AttachedMoment,
 } from '../capabilities/vision/moments';
+import type { FrameInput } from '../capabilities/prompt';
 
 // Re-export ChatMessage for convenience
 export type { ChatMessage };
@@ -64,17 +65,14 @@ export interface ChatAIConfig {
   apiKey?: string;
   enableTTS?: boolean; // 是否启用语音合成
   voiceId?: string; // TTS provider voice ID
-  userEmotion?: string; // 用户当前情绪状态
-  backgroundStory?: string; // 背景故事上下文
+  backgroundStory?: string; // Background story, part of the fixed (cached) block
   isVoiceMessage?: boolean; // 是否为语音消息
   /** Camera photo sent with this turn only */
   image?: { base64: string };
-  /** Follow-up question rules for this turn (people memory); uncached */
-  followUpContext?: string;
   /** Visual moment of the attached photo; stored on the user message for people memory */
   momentId?: string;
-  /** Photo rules and session observations for the system prompt */
-  visionContext?: string;
+  /** This turn's current frame facts and short-term memory block (system prompt blocks 3 and 4) */
+  turn?: { frame: FrameInput; shortTerm?: string };
   /**
    * Called when the first sentence of each streaming request is ready (e.g. to stop
    * filler speech). A reply that uses the look tool spans two requests, so this may
@@ -225,7 +223,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       | 'normal'
       | 'detailed'
       | 'storytelling' = 'normal',
-    onSentence: (sentence: string, options?: TTSSynthesisOptions) => void
+    onSentence: (sentence: string, options?: TTSSynthesisOptions) => void,
+    extras: { rag?: string; textEmotion: string }
   ): Promise<{ text: string; hidden: HiddenTags; lookedMomentId: string | null }> => {
     // Get current language from user store
     const currentLanguage = useUserStore.getState().currentLanguage;
@@ -239,12 +238,13 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       config,
       conversationType,
       languageAwarePersonality,
-      true, // Prompt caching on in every build (overrides the production-only default)
-      memoryBlock // Task 5: Inject memory block into system prompt
+      memoryBlock, // Long-term memory block (cached)
+      extras
     );
 
-    const hasVision = !!config.image || !!config.visionContext;
-    const tagOverhead = config.followUpContext ? CLAUDE_API_CONFIG.profileTagOverhead : 0;
+    const hasVision = !!config.image || !!config.turn;
+    // The <profile>/<asked> tag rules are in the fixed block on every turn
+    const tagOverhead = CLAUDE_API_CONFIG.profileTagOverhead;
     const look = config.look;
 
     // Only the current turn carries the photo; history stays text
@@ -257,7 +257,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const baseBody = {
       model: apiConfig.model,
       thinking: getThinkingOff(apiConfig.model),
-      system: apiConfig.systemMessage, // Can be string or array of CacheableSystemBlock
+      system: apiConfig.systemMessage, // Four blocks; cache points on fixed and long-term
       stop_sequences: ['用户:', 'User:', '---'],
       stream: true, // Enable streaming
       // The tool definition rides on every user turn so the cache prefix stays stable;
@@ -374,11 +374,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         xhr.setRequestHeader('x-api-key', apiConfig.apiKey);
         xhr.setRequestHeader('anthropic-version', CLAUDE_API_CONFIG.version);
 
-        // Phase 1: Enable Prompt Caching (if cache is enabled)
-        if (apiConfig.enableCache) {
-          xhr.setRequestHeader('anthropic-beta', 'prompt-caching-2024-07-31');
-          console.log('[ChatAI] ✅ Prompt Caching enabled');
-        }
+        // Prompt caching (cache points are set in the system blocks)
+        xhr.setRequestHeader('anthropic-beta', 'prompt-caching-2024-07-31');
 
         let processedLength = 0;
         // Track processed lines to avoid duplicates (per request)
@@ -401,13 +398,11 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         xhr.onload = () => {
           if (xhr.status === 200) {
             // Phase 2: Track cache usage from API response
-            if (apiConfig.enableCache) {
-              const cacheUsage = parseCacheUsageFromSSE(xhr.responseText);
-              if (cacheUsage) {
-                trackCacheUsage(cacheUsage);
-              } else {
-                console.warn('[ChatAI] ⚠️ Could not parse cache usage from response');
-              }
+            const cacheUsage = parseCacheUsageFromSSE(xhr.responseText);
+            if (cacheUsage) {
+              trackCacheUsage(cacheUsage);
+            } else {
+              console.warn('[ChatAI] ⚠️ Could not parse cache usage from response');
             }
             resolve(xhr.responseText);
           } else {
@@ -531,17 +526,12 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         intent: ragResult.analysis.intent,
       });
 
-      // Enhanced config with emotion and RAG context
-      const enhancedConfig = {
-        ...config,
-        userEmotion: config?.userEmotion || detectedEmotion,
-        // Add RAG context to background story (priority over manual background story)
-        backgroundStory: ragResult.context || config?.backgroundStory,
-      };
+      // RAG goes after long-term memory (its own uncached block); the background story stays
+      const enhancedConfig: ChatAIConfig = { ...config };
 
       // Initialize TTS queue (Phase 3: Store in ref for interruption)
       const voiceId = enhancedConfig?.voiceId || FISH_AUDIO_CONFIG.voices.lanlan;
-      const userEmotion = enhancedConfig?.userEmotion;
+      const userEmotion = detectedEmotion;
       const ttsQueue = new TTSQueue({
         // Phase 3: Callbacks for subtitle display
         onItemStart: (item) => {
@@ -592,7 +582,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
                 ...sentenceOptions,
               });
             }
-          }
+          },
+          { rag: ragResult.context || undefined, textEmotion: detectedEmotion }
         );
 
         // Add AI message with full response

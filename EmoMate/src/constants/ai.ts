@@ -1,6 +1,5 @@
 import { getClaudeApiKey, getFishAudioApiKey } from '../capabilities/apiKeys/keyStore';
 import { AI_PERSONALITY } from './personality';
-import { getCurrentDateTime } from '../utils/timeFormat';
 import aiModelConfig from './ai-model-config.json';
 
 // Model IDs and per-feature model choice live in ./ai-model-config.json.
@@ -320,39 +319,6 @@ export const PERSONALITY_PROMPTS = {
   companion: createPersonalitySystemPrompt(), // 使用兰兰的人格设定
 };
 
-// 构建完整的系统提示，包含人格、能力信息和背景故事
-export const buildSystemPrompt = (
-  personality: string,
-  userEmotion?: string,
-  conversationType:
-    | 'simple'
-    | 'normal'
-    | 'detailed'
-    | 'storytelling' = 'normal',
-  backgroundStory?: string,
-  visionContext?: string,
-): string => {
-  const capabilityPrompt = generateCapabilityPrompt();
-  const emotionalPrompt = generateEmotionalResponsePrompt(
-    userEmotion,
-    conversationType,
-  );
-
-  // Add current time context
-  const currentTime = getCurrentDateTime();
-  const timeSection = `\n\n# 当前时间\n${currentTime}\n\n重要提示：对话历史中的每条消息都带有时间标注（例如"刚才"、"3小时前"、"3天前"等），这些时间是相对于当前时间的。请注意消息的时间流逝，理解用户所说的"今天"、"昨天"、"明天"等时间概念。`;
-
-  // Add background story if provided (normal priority)
-  const backgroundSection = backgroundStory ? `\n\n${backgroundStory}` : '';
-
-  // Add vision context if provided: attached photo rules and session observations
-  const visionSection = visionContext ? `\n\n${visionContext}` : '';
-
-  return `${personality}
-
-${capabilityPrompt}${emotionalPrompt}${timeSection}${backgroundSection}${visionSection}`;
-};
-
 // 实用的能力查询函数
 export const hasCapability = (capabilityId: string): boolean => {
   const capabilities = getAICapabilities();
@@ -588,106 +554,17 @@ export const getAICapabilities = (): AICapability[] => {
   ];
 };
 
-// 生成AI能力描述文本，用于system prompt
-export const generateCapabilityPrompt = (): string => {
-  const capabilities = getAICapabilities();
-  const availableCapabilities = capabilities.filter((cap) => cap.isAvailable);
-
-  if (availableCapabilities.length === 0) {
-    return '你当前只能进行基础的文本交流。';
-  }
-
-  const capabilityList = availableCapabilities
-    .map((cap) => `- ${cap.name}: ${cap.description}`)
-    .join('\n');
-
-  // Check if visual capabilities are available
-  const hasVision = availableCapabilities.some(
-    (cap) =>
-      cap.id === 'visual_perception' ||
-      cap.id === 'scene_understanding' ||
-      cap.id === 'object_recognition',
-  );
-
-  const visionGuidance = hasVision
-    ? `\n\n## 视觉能力使用指南：
-- 你可以通过摄像头看到用户给你看的东西
-- 只有在对话里附带了照片、或下面列出了你看到过的东西时，才谈论画面，不要编造看到的内容`
-    : '';
-
-  return `# 🎯 你的能力
-
-${capabilityList}
-
-## 能力使用原则：
-- 你的回复会自动转为语音播放
-- 不要说"我无法发声"或"只能文字回复"
-- 当用户询问能力时，基于上述列表自信回答${visionGuidance}`;
-};
-
-// 根据用户情绪和对话类型生成合适的回应风格提示
-export const generateEmotionalResponsePrompt = (
-  userEmotion?: string,
-  conversationType:
-    | 'simple'
-    | 'normal'
-    | 'detailed'
-    | 'storytelling' = 'normal',
-): string => {
-  if (!userEmotion) return '';
-
-  const lengthGuidance =
-    conversationType === 'simple'
-      ? '1句话'
-      : conversationType === 'normal'
-        ? '1-2句话'
-        : conversationType === 'detailed'
-          ? '2-3句话'
-          : '可以详细讲述';
-
-  switch (userEmotion.toLowerCase()) {
-    case 'happy':
-    case 'excited':
-    case 'joy':
-      return `\n\n# 用户情绪：开心
-- 语气：活力充满、共鸣开心
-- 表达："太好了呢！"、"真开心！"、"好棒！"
-- 长度：${lengthGuidance}`;
-
-    case 'sad':
-    case 'depressed':
-    case 'upset':
-      return `\n\n# 用户情绪：难过
-- 语气：温柔关怀、给予安慰
-- 表达："没事吧…"、"我在这里陪你"、"想聊聊吗"
-- 长度：${lengthGuidance}`;
-
-    case 'confused':
-    case 'thinking':
-      return `\n\n# 用户情绪：困惑
-- 语气：耐心引导、帮助理清
-- 表达："让我想想"、"这样啊"、"我来解释一下"
-- 长度：${lengthGuidance}`;
-
-    case 'nervous':
-    case 'shy':
-      return `\n\n# 用户情绪：紧张/害羞
-- 语气：轻松温柔、营造舒适氛围
-- 表达："诶嘿嘿"、"不用紧张"、"慢慢来"
-- 长度：${lengthGuidance}`;
-
-    case 'neutral':
-      return `\n\n# 用户情绪：平静
-- 语气：自然轻松、日常对话
-- 长度：${lengthGuidance}`;
-
-    default:
-      return `\n\n# 用户情绪：需要关心
-- 语气：温柔关怀
-- 表达："怎么了？"、"别担心哦"
-- 长度：${lengthGuidance}`;
-  }
-};
+/** Reply length for this turn, written into the current frame block */
+export const lengthGuidance = (
+  conversationType: 'simple' | 'normal' | 'detailed' | 'storytelling',
+): string =>
+  conversationType === 'simple'
+    ? '1句话'
+    : conversationType === 'normal'
+      ? '1-2句话'
+      : conversationType === 'detailed'
+        ? '2-3句话'
+        : '可以详细讲述';
 
 // 智能验证和优化回应格式 - 根据对话类型动态调整 (Phase 4: 优化完整性)
 export const validateAndOptimizeResponse = (

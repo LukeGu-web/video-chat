@@ -10,3 +10,5 @@ export { buildShortTermBlock } from './shortTermBlock';
 export { buildFrameBlock } from './frameBlock';
 export type { FrameInput } from './frameBlock';
 export { selectChatWindow } from './chatWindow';
+export { buildSystemBlocks } from './assemble';
+export type { CacheableSystemBlock } from './assemble';
