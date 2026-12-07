@@ -57,7 +57,7 @@
 
 ## 二、感知模块(capabilities/perception/)
 
-设计和真机试验结果见 `docs/superpowers/specs/2026-12-05-perception-fusion-design.md`。摄像头一直开着,手机在本地持续"看":人脸、表情、认人、画面里的东西都在手机上算,不发给 Claude。Claude 只在用户让她看(见第三节)时才收到照片;认人直接在相机帧上做,不再静音拍照;只有需要裁脸(存头像)时才拍照,不发给 Claude。
+设计和真机试验结果见 `docs/superpowers/specs/2026-12-05-perception-fusion-design.md`。摄像头一直开着,手机在本地持续"看":人脸、表情、认人、画面里的东西都在手机上算,不发给 Claude。Claude 只在用户让她看(见第三节)时才收到照片;认人直接在相机帧上做,不再为认人静音拍照;只有需要裁脸(存头像)时才静音拍照,不发给 Claude,并且让位给用户要求的照片(`captureGate.ts`)。
 
 ### 帧输出
 
@@ -73,7 +73,7 @@
 
 状态变化都在无副作用的纯函数里,方便测试(`perceptionConfig.ts` 放全部常量):
 
-- **人(`trackReducer.ts`)**:按 MLKit 跟踪编号跟踪每张脸。认人在帧上进行(`usePerceptionFrames.ts` 对每张脸出特征,`frameRecognition.ts` 按跟踪编号累积、判定、复核、改绑,见 `docs/MEMORY_SYSTEM.md`"认人");认出后得到会话里的脸编号(f1、f2…),只有被认成主用户的跟踪才是"我",前置单张脸不再默认是用户。转头会让跟踪编号变化,同一个人换编号不记离开/出现;脸消失超过 10 秒(`PERSON_LEFT_CONFIRM_MS`)才记一次"离开"。每张脸有自己的表情去抖。
+- **人(`trackReducer.ts`)**:按 MLKit 跟踪编号跟踪每张脸。认人在帧上进行(`usePerceptionFrames.ts` 对每张脸出特征,`frameRecognition.ts` 按跟踪编号累积、判定、复核、改绑,见 `docs/MEMORY_SYSTEM.md`"认人");认出后得到会话里的脸编号(f1、f2…),只有被认成主用户的跟踪才是"我"(同一时刻最多一条),前置单张脸不再默认是用户。转头会让跟踪编号变化,同一个人换编号不记离开/出现;脸消失超过 10 秒(`PERSON_LEFT_CONFIRM_MS`)才记一次"离开"。每张脸有自己的表情去抖。
 - **物体(`objectReducer.ts`)**:4 秒窗口里被检测到 2 次以上才算"出现",连续 10 秒没检测到才算"不见了"(去抖,避免误检刷屏)。
 - **事件**:`person-appeared`、`person-left`、`emotion-changed`、`object-appeared`、`object-gone`、`camera-flipped`。
 
@@ -127,7 +127,7 @@
 ### 实现注意点
 
 1. **不手写 Frame Processor**:人脸检测用 face-detector 的 `useFaceDetector`,和物体检测放在同一个 `useFrameOutput` 回调里。
-2. **拍照**:照片在用户让她看、介绍人物、或需要为头像裁脸时,用 `usePhotoOutput()` 的 `capturePhoto` 拍。裁脸的照片只在手机上用,不发给 Claude;认人本身不再拍照;用户要求的照片保留系统快门声。`saveToTemporaryFileAsync()` 得到路径,用完必须 `photo.dispose()`。静态人脸检测前必须先把照片转正(重新编码),否则检测不到脸。
+2. **拍照**:照片在用户让她看、介绍人物、或需要为头像裁脸时,用 `usePhotoOutput()` 的 `capturePhoto` 拍。裁脸的照片只在手机上用,不发给 Claude;认人本身不再拍照;用户要求的照片保留系统快门声。用户要求的照片和静音裁脸照片经同一个闸门(`captureGate.ts`):用户的照片在等或在拍时,还没开始的静音照片放弃;静音照片已在拍时,用户的照片等它拍完再拍。超时放弃后才到的临时照片文件会删掉。`saveToTemporaryFileAsync()` 得到路径,用完必须 `photo.dispose()`。静态人脸检测前必须先把照片转正(重新编码),否则检测不到脸。
 3. **权限**:`VisionCamera.requestCameraPermission()` 返回 boolean,已授权值是 `'authorized'`。
 
 ### 常见问题
