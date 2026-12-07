@@ -1,6 +1,7 @@
 /**
  * Memory extraction for people: which messages are new, the prompt, and the parsed reply.
  */
+import { EXTRACT_BEFORE_EXPIRY_MS, EXTRACT_BEFORE_WINDOW } from '../prompt/promptConfig';
 import type { ChatMessage } from '../../store/chatStore';
 import type { Episode, Fact, UserPreferences } from '../../types/memory';
 import type { MemoryOp } from './applyMemoryOps';
@@ -24,6 +25,12 @@ export function selectUnanalyzed(messages: ChatMessage[], cursor: AnalyzedCursor
   const index = messages.findIndex((m) => m.id === cursor.messageId);
   if (index >= 0) return messages.slice(index + 1);
   return messages.filter((m) => m.timestamp > cursor.timestamp);
+}
+
+/** True when unanalyzed messages are about to fall out of the chat window (by count or by age) */
+export function shouldExtractBeforeExpiry(unanalyzed: ChatMessage[], now: number): boolean {
+  if (unanalyzed.length === 0) return false;
+  return unanalyzed.length >= EXTRACT_BEFORE_WINDOW || now - unanalyzed[0].timestamp >= EXTRACT_BEFORE_EXPIRY_MS;
 }
 
 /**

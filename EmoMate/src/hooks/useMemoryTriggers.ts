@@ -3,10 +3,9 @@ import { AppState, AppStateStatus } from 'react-native';
 import { useMemoryStore } from '../store/memoryStore';
 import { useMemoryExtraction } from './useMemoryExtraction';
 import { ChatMessage } from '../store/chatStore';
-import { selectUnanalyzed } from '../capabilities/people';
+import { selectUnanalyzed, shouldExtractBeforeExpiry } from '../capabilities/people';
 import { debugLog } from '../utils/debug';
 
-const MESSAGE_COUNT_THRESHOLD = 20; // extract every 20 unanalyzed messages
 const SILENCE_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 
 interface UseMemoryTriggersProps {
@@ -29,12 +28,12 @@ export function useMemoryTriggers({ messages, enabled = true }: UseMemoryTrigger
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // run once on mount
 
-  // Message count trigger
+  // Before-expiry trigger: unanalyzed messages are about to leave the chat window
   useEffect(() => {
     if (!enabled) return;
-    const unanalyzed = selectUnanalyzed(messages, useMemoryStore.getState().analyzedCursor).length;
-    if (unanalyzed >= MESSAGE_COUNT_THRESHOLD) {
-      debugLog('useMemoryTriggers', 'Message count trigger fired', { count: unanalyzed });
+    const unanalyzed = selectUnanalyzed(messages, useMemoryStore.getState().analyzedCursor);
+    if (shouldExtractBeforeExpiry(unanalyzed, Date.now())) {
+      debugLog('useMemoryTriggers', 'Before-expiry trigger fired', { count: unanalyzed.length });
       void extractNew();
     }
   }, [messages, enabled, extractNew]);

@@ -9,3 +9,4 @@ export { buildLongTermBlock, formatRagSection } from './longTermBlock';
 export { buildShortTermBlock } from './shortTermBlock';
 export { buildFrameBlock } from './frameBlock';
 export type { FrameInput } from './frameBlock';
+export { selectChatWindow } from './chatWindow';

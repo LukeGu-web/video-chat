@@ -1,4 +1,4 @@
-import { buildPeopleExtractionPrompt, nextBatch, pendingObservationLines, parseExtractionResponse, selectUnanalyzed } from './extraction';
+import { buildPeopleExtractionPrompt, nextBatch, pendingObservationLines, parseExtractionResponse, selectUnanalyzed, shouldExtractBeforeExpiry } from './extraction';
 import { entry, person } from './testPeople';
 import type { ChatMessage } from '../../store/chatStore';
 import type { ObservationEntry } from '../vision/moments/observationLog';
@@ -199,5 +199,16 @@ describe('pendingObservationLines', () => {
     expect(after.lines.join('\n')).not.toContain('猫来了');
     expect(after.lines).toEqual(['10:06 人来了']);
     expect(pendingObservationLines([], 0, NOW)).toEqual({ lines: [], newest: 0 });
+  });
+});
+
+describe('shouldExtractBeforeExpiry', () => {
+  const NOW = 1_800_000_000_000;
+  const m = (minutesAgo: number): ChatMessage => ({ id: `u${minutesAgo}`, role: 'user', content: 'x', timestamp: NOW - minutesAgo * 60_000 });
+  it('extracts before a message leaves the window', () => {
+    expect(shouldExtractBeforeExpiry([m(25)], NOW)).toBe(true);
+    expect(shouldExtractBeforeExpiry([m(24)], NOW)).toBe(false);
+    expect(shouldExtractBeforeExpiry(Array.from({ length: 9 }, () => m(1)), NOW)).toBe(true);
+    expect(shouldExtractBeforeExpiry([], NOW)).toBe(false);
   });
 });
