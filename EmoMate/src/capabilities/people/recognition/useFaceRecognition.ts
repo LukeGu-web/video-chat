@@ -17,6 +17,7 @@ import type { EmotionType } from '../../../types/emotion';
 import { debugLog } from '../../../utils/debug';
 import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
 import type { CameraPosition } from '../../perception';
+import { captureGate } from '../../vision/moments/captureGate';
 import { withTimeout } from '../../vision/moments/withTimeout';
 import { ME_ID } from '../types';
 import { displayName, fieldText } from '../fields';
@@ -219,7 +220,9 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
    * One silent photo; the clear face in it most like `target` is kept (its temporary crop
    * file is returned, the caller owns it), the photo and the other crops are deleted.
    * No crop when the camera is off, the photo failed or timed out, or no face matched;
-   * tookPhoto is false when no photo was even tried (not ready, camera off).
+   * tookPhoto is false when no photo was even tried (not ready, camera off, or dropped by the
+   * capture gate because a photo the user asked for is pending).
+   * A photo that arrives after the timeout is deleted.
    * `ready` is checked right before the photo; `accept` must approve the chosen face.
    */
   const cropFromPhoto = useCallback(
@@ -238,7 +241,16 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
           debugLog('FaceRecognition', `crop for ${what}: camera off, no photo`);
           return { uri: null, tookPhoto: false };
         }
-        const photoUri = await withTimeout(capture({ silent: true }), CROP_CAPTURE_TIMEOUT_MS);
+        const gated = await captureGate.runSilent(() =>
+          withTimeout(capture({ silent: true }), CROP_CAPTURE_TIMEOUT_MS, (late) => {
+            if (late) void safeDeleteFile(late);
+          })
+        );
+        if (gated.dropped) {
+          debugLog('FaceRecognition', `crop for ${what}: a user photo goes first, no photo`);
+          return { uri: null, tookPhoto: false };
+        }
+        const photoUri = gated.value;
         if (!photoUri) {
           debugLog('FaceRecognition', `crop for ${what}: no photo`);
           return { uri: null, tookPhoto: true };

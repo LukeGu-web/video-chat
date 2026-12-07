@@ -7,6 +7,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useObservationStore } from '../../../store/observationStore';
+import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
+import { captureGate } from './captureGate';
 import { CAPTURE_TIMEOUT_MS } from './momentsConfig';
 import { savePhoto } from './photoStorage';
 import { freshCaptureTrigger } from './pickMoment';
@@ -38,13 +40,24 @@ export function useVisualMoments(params: UseVisualMomentsParams): UseVisualMomen
   const paramsRef = useRef(params);
   paramsRef.current = params;
 
-  /** Takes, resizes and stores a photo as an observation entry; null when it failed */
+  /**
+   * Takes, resizes and stores a photo as an observation entry; null when it failed.
+   * Goes through the capture gate: silent photos not yet started wait, one in progress is
+   * waited for first.
+   */
   const capturePhoto = useCallback(
     async (trigger: MomentTrigger): Promise<AttachedMoment | null> => {
-      const capture = paramsRef.current.captureNowRef.current;
-      if (!capture) return null;
+      if (!paramsRef.current.captureNowRef.current) return null;
       const momentId = `m${Date.now()}`;
-      const tempUri = await withTimeout(capture(), CAPTURE_TIMEOUT_MS);
+      const tempUri = await captureGate.runUser(async () => {
+        // Read again after any wait: the camera may have stopped meanwhile
+        const capture = paramsRef.current.captureNowRef.current;
+        if (!capture) return null;
+        // A photo that arrives after the timeout is not used: delete its temporary file
+        return withTimeout(capture(), CAPTURE_TIMEOUT_MS, (late) => {
+          if (late) void safeDeleteFile(late);
+        });
+      });
       if (!tempUri) return null;
       const saved = await withTimeout(savePhoto(tempUri, momentId), CAPTURE_TIMEOUT_MS);
       if (!saved) return null;

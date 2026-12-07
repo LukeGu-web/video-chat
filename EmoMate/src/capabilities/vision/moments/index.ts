@@ -6,6 +6,7 @@ export * from './observationLog';
 export * from './visionPrompt';
 export * from './photoStorage';
 export * from './withTimeout';
+export * from './captureGate';
 export * from './useVisualMoments';
 export * from './legacyCleanup';
 export * from './streamOutcome';
