@@ -13,7 +13,6 @@ import { useAIConversationFlow } from '../hooks/useAIConversationFlow'; // Step 
 import { useMemoryTriggers } from '../hooks/useMemoryTriggers';
 import { usePeopleStore } from '../store/peopleStore';
 import { namesNeedingPhoto } from '../capabilities/people';
-import { saveSelfAvatar } from '../capabilities/people/personPhotos';
 import { useFaceRecognition } from '../capabilities/people/recognition';
 import { useSpeechToText, useContinuousListening } from '../capabilities/listen';
 import { useTTS } from '../capabilities/speak';
@@ -112,7 +111,6 @@ const HomeScreen: React.FC = () => {
       const { people, photos } = usePeopleStore.getState();
       return namesNeedingPhoto(people, photos);
     },
-    saveSelfAvatar,
   });
 
   // Face recognition: who is on camera, fed into the next turn and a one-time greeting

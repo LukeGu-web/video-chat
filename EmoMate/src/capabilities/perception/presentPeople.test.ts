@@ -2,6 +2,7 @@ import type { Person } from '../people/types';
 import { initialEmotionStabilizer } from './emotionStabilizer';
 import {
   lookBlockedByTracks,
+  meAloneInTracks,
   mergePresentFaces,
   nameForFace,
   presentFacesFromTracks,
@@ -117,5 +118,14 @@ describe('mergePresentFaces', () => {
     expect(mergePresentFaces([{ faceLabel: 'f1', emotion: 'joy' }], null)).toEqual([
       { faceLabel: 'f1', emotion: 'joy' },
     ]);
+  });
+});
+
+describe('meAloneInTracks', () => {
+  it('is true only for exactly one tracked face that is the user', () => {
+    expect(meAloneInTracks([track({ isMe: true })])).toBe(true);
+    expect(meAloneInTracks([])).toBe(false);
+    expect(meAloneInTracks([track({ isMe: false })])).toBe(false);
+    expect(meAloneInTracks([track({ isMe: true }), track({ trackingId: 2, isMe: false })])).toBe(false);
   });
 });

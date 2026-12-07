@@ -12,15 +12,12 @@ import { savePhoto } from './photoStorage';
 import { freshCaptureTrigger } from './pickMoment';
 import type { MomentTrigger } from './types';
 import { withTimeout } from './withTimeout';
-import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
 
 export interface UseVisualMomentsParams {
   /** Filled by PerceptionCamera: takes a photo now and resolves to a temporary file path */
   captureNowRef: { current: ((options?: { silent?: boolean }) => Promise<string | null>) | null };
   /** Names and aliases of known people without a clear avatar ("小雨来了" then takes a photo) */
   getNamesNeedingPhoto?: () => string[];
-  /** Saves a temporary photo as an avatar of the main user; resolves true when kept */
-  saveSelfAvatar?: (tempUri: string) => Promise<boolean>;
 }
 
 export interface AttachedMoment {
@@ -33,8 +30,6 @@ export interface UseVisualMomentsReturn {
   takeForUtterance: (args: { text: string }) => Promise<AttachedMoment | null>;
   /** Photo for the look_at_camera tool, taken now as 'asked' */
   captureForLook: () => Promise<AttachedMoment | null>;
-  /** Takes a photo for the main user's avatar (not an observation, never sent to Claude); true when kept */
-  captureSelfAvatar: () => Promise<boolean>;
   /** Whether a photo can be taken now */
   getCameraReady: () => boolean;
 }
@@ -82,20 +77,7 @@ export function useVisualMoments(params: UseVisualMomentsParams): UseVisualMomen
 
   const captureForLook = useCallback(() => capturePhoto('asked'), [capturePhoto]);
 
-  const captureSelfAvatar = useCallback(async (): Promise<boolean> => {
-    const { captureNowRef, saveSelfAvatar } = paramsRef.current;
-    const capture = captureNowRef.current;
-    if (!capture || !saveSelfAvatar) return false;
-    const tempUri = await withTimeout(capture(), CAPTURE_TIMEOUT_MS);
-    if (!tempUri) return false;
-    try {
-      return await saveSelfAvatar(tempUri);
-    } finally {
-      void safeDeleteFile(tempUri);
-    }
-  }, []);
-
   const getCameraReady = useCallback(() => paramsRef.current.captureNowRef.current !== null, []);
 
-  return { takeForUtterance, captureForLook, captureSelfAvatar, getCameraReady };
+  return { takeForUtterance, captureForLook, getCameraReady };
 }

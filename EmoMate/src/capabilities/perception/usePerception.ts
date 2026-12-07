@@ -38,6 +38,7 @@ import { initialObjectState, objectsInView, onObjects, type ObjectState } from '
 import { DEBUG_OVERLAY_INTERVAL_MS, OBJECT_GONE_MS } from './perceptionConfig';
 import {
   lookBlockedByTracks,
+  meAloneInTracks,
   nameForFace,
   presentFacesFromTracks,
   trackableFaces,
@@ -86,6 +87,13 @@ export interface UsePerceptionReturn {
   presentFaces: () => PresentFace[];
   /** Facts of the current frame; null when the scene is not fresh */
   sceneFacts: () => SceneFacts | null;
+  /** Exactly one face in the current fresh frame and its track is the user; false when not fresh */
+  meAlone: () => boolean;
+  /**
+   * The user's averaged frame embedding (newest samples, else the average of the last check);
+   * null when the scene is not fresh or the user is not tracked
+   */
+  meEmbedding: () => Float32Array | null;
 }
 
 function nameOf(faceLabel: string): string {
@@ -106,6 +114,8 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
   // Bumped whenever the scene is forgotten (flip, inactive, gap); frame recognition starts over
   const epochRef = useRef(0);
   const frameRecRef = useRef<FrameRecState>(resetFrameRec(0));
+  // Average used at each track's last check (a check empties the samples); same epoch as frameRecRef
+  const lastAverageRef = useRef<{ epoch: number; byTrack: Record<number, Float32Array> }>({ epoch: 0, byTrack: {} });
   // Chat session the track labels belong to (null before the first check)
   const labelSessionRef = useRef<string | null>(null);
   // undefined = nothing sent yet
@@ -208,6 +218,9 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       const [trackingId] = dueTracks(frameRecRef.current, faces.length, now);
       if (trackingId === undefined) return [];
       const avg = averageSamples(frameRecRef.current.byTrack[trackingId]);
+      const epoch = frameRecRef.current.epoch;
+      const kept = lastAverageRef.current.epoch === epoch ? lastAverageRef.current.byTrack : {};
+      lastAverageRef.current = { epoch, byTrack: { ...kept, [trackingId]: avg } };
       const verdict = classifyFrame(avg, getGallery());
       const decided = decide(frameRecRef.current, trackingId, verdict, now);
       frameRecRef.current = decided.state;
@@ -313,8 +326,30 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
     };
   }, [isFresh]);
 
+  const meAlone = useCallback(() => isFresh() && meAloneInTracks(tracksRef.current.tracks), [isFresh]);
+
+  const meEmbedding = useCallback((): Float32Array | null => {
+    if (!isFresh()) return null;
+    const me = tracksRef.current.tracks.find((t) => t.isMe);
+    if (!me) return null;
+    const rec = frameRecRef.current.byTrack[me.trackingId];
+    if (rec && rec.samples.length > 0) return averageSamples(rec);
+    const last = lastAverageRef.current;
+    return last.epoch === frameRecRef.current.epoch ? (last.byTrack[me.trackingId] ?? null) : null;
+  }, [isFresh]);
+
   return useMemo(
-    () => ({ onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneFacts }),
-    [onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneFacts]
+    () => ({
+      onSnapshot,
+      onCameraPositionChange,
+      getPosition,
+      isFresh,
+      lookBlockedByPeople,
+      presentFaces,
+      sceneFacts,
+      meAlone,
+      meEmbedding,
+    }),
+    [onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneFacts, meAlone, meEmbedding]
   );
 }

@@ -3,14 +3,15 @@ import { recordSelfAvatarAttempt, shouldTrySelfAvatar } from './selfAvatar';
 const fresh = { day: '2026-12-03', attempts: 0, savedToday: false };
 
 describe('shouldTrySelfAvatar', () => {
-  const base = { position: 'front' as const, photoCount: 0, state: fresh, today: '2026-12-03' };
+  const today = '2026-12-03';
+  const base = { meAlone: true, photoCount: 0, state: fresh, today };
 
-  it('tries on the front camera when nothing was saved today', () => {
-    expect(shouldTrySelfAvatar(base)).toBe(true);
+  it('self avatar only when the confirmed user is alone in view', () => {
+    expect(shouldTrySelfAvatar({ meAlone: false, photoCount: 0, state: fresh, today })).toBe(false);
+    expect(shouldTrySelfAvatar({ meAlone: true, photoCount: 0, state: fresh, today })).toBe(true);
   });
 
-  it('does not try on the back camera, when full, after saving today, or after three attempts', () => {
-    expect(shouldTrySelfAvatar({ ...base, position: 'back' })).toBe(false);
+  it('does not try when full, after saving today, or after three attempts', () => {
     expect(shouldTrySelfAvatar({ ...base, photoCount: 5 })).toBe(false);
     expect(shouldTrySelfAvatar({ ...base, state: { ...fresh, savedToday: true } })).toBe(false);
     expect(shouldTrySelfAvatar({ ...base, state: { ...fresh, attempts: 3 } })).toBe(false);

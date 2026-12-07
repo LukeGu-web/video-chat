@@ -56,7 +56,6 @@ export interface AIConversationFlowConfig {
   visualMoments: {
     takeForUtterance: (args: { text: string }) => Promise<AttachedMoment | null>;
     captureForLook: () => Promise<AttachedMoment | null>;
-    captureSelfAvatar: () => Promise<boolean>;
     getCameraReady: () => boolean;
   };
 
@@ -71,10 +70,16 @@ export interface AIConversationFlowConfig {
   setLooking?: (value: boolean) => void;
 
   /** Face recognition: who is in this turn's photo and in view */
-  recognition?: Pick<UseFaceRecognitionReturn, 'recognizePhoto' | 'peopleLines' | 'recognizedInView' | 'recognizedPeopleInView' | 'afterReply'>;
+  recognition?: Pick<
+    UseFaceRecognitionReturn,
+    'recognizePhoto' | 'peopleLines' | 'recognizedInView' | 'recognizedPeopleInView' | 'afterReply' | 'captureSelfAvatar'
+  >;
 
   /** Live camera perception: the scene right now and who is in view */
-  perception: Pick<UsePerceptionReturn, 'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneFacts'>;
+  perception: Pick<
+    UsePerceptionReturn,
+    'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneFacts' | 'meAlone' | 'meEmbedding'
+  >;
 }
 
 export interface UseAIConversationFlowReturn {
@@ -234,9 +239,13 @@ export const useAIConversationFlow = (
           if (sendImage || lookStartedAt !== null) setLooking?.(false);
         }
 
-        // A turn without any photo may take an avatar of the main user (limited per day)
-        if (!moment && lookStartedAt === null) {
-          void maybeCaptureSelfAvatar(position, visualMoments.captureSelfAvatar);
+        // A turn without any photo may take an avatar of the main user when alone in view (limited per day);
+        // the crop is the face in the photo most like the user's frame embedding
+        if (!moment && lookStartedAt === null && recognition) {
+          void maybeCaptureSelfAvatar(perception.meAlone(), async () => {
+            const target = perception.meEmbedding();
+            return target ? recognition.captureSelfAvatar(target) : false;
+          });
         }
 
         if (!result) return;

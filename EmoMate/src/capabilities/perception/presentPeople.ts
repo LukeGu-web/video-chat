@@ -47,6 +47,11 @@ export function userEmotionFromTracks(tracks: Track[]): EmotionType | null {
   return tracks.find((t) => t.isMe)?.emotion.current ?? null;
 }
 
+/** Exactly one tracked face and it is the user */
+export function meAloneInTracks(tracks: Track[]): boolean {
+  return tracks.length === 1 && tracks[0].isMe;
+}
+
 /**
  * Whether the faces in view keep the camera private from look_at_camera. A lone face may be
  * the user at an awkward angle or not recognized yet; only a second face that is not the user

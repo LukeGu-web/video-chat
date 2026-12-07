@@ -130,17 +130,17 @@ export async function saveSelfAvatar(tempUri: string): Promise<boolean> {
 // v3: resets the attempt count used up while the avatar folder could not be created
 const SELF_AVATAR_KEY = 'self_avatar_state_v3';
 
-/** After a turn without any photo: maybe take an avatar of the main user (front camera, limited per day) */
+/** After a turn without any photo: maybe take an avatar of the main user (alone in view, limited per day) */
 export async function maybeCaptureSelfAvatar(
-  position: 'front' | 'back',
+  meAlone: boolean,
   capture: () => Promise<boolean>
 ): Promise<void> {
   const now = Date.now();
   const today = localDay(now);
   const state = loadKV<SelfAvatarState>(SELF_AVATAR_KEY, { day: today, attempts: 0, savedToday: false });
   const photoCount = usePeopleStore.getState().photos.filter((p) => p.personId === ME_ID).length;
-  if (!shouldTrySelfAvatar({ position, photoCount, state, today })) {
-    debugLog('selfAvatar', 'skipped', { position, photoCount, state, today });
+  if (!shouldTrySelfAvatar({ meAlone, photoCount, state, today })) {
+    debugLog('selfAvatar', 'skipped', { meAlone, photoCount, state, today });
     return;
   }
   const saved = await capture();
