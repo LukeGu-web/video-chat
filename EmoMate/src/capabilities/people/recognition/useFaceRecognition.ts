@@ -14,7 +14,7 @@ import { useObservationStore } from '../../../store/observationStore';
 import type { EmotionType } from '../../../types/emotion';
 import { debugLog } from '../../../utils/debug';
 import { safeDeleteFile } from '../../../utils/fileSystemHelpers';
-import type { CameraPosition, RecognizedFace } from '../../perception';
+import type { CameraPosition } from '../../perception';
 import { withTimeout } from '../../vision/moments/withTimeout';
 import { ME_ID } from '../types';
 import { displayName, fieldText } from '../fields';
@@ -89,6 +89,9 @@ export interface UseFaceRecognitionReturn {
   }) => Promise<{ overriddenPersonIds: string[] }>;
 }
 
+/** One face of a recognized photo: its session label (null for the user or no label) */
+type PhotoFace = { faceLabel: string | null; isMe: boolean };
+
 const GALLERY_SYNC_DEBOUNCE_MS = 1000;
 const GREETING_CHECK_MS = 1000;
 /** Longest wait for the camera to take a crop photo */
@@ -155,7 +158,7 @@ function autoSaveAvatars(labels: string[], cropForLabel: (label: string) => Prom
 export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRecognitionReturn {
   const paramsRef = useRef(params);
   paramsRef.current = params;
-  const runningRef = useRef<Promise<RecognizedFace[] | null> | null>(null);
+  const runningRef = useRef<Promise<PhotoFace[] | null> | null>(null);
   // Labels offered in the last prompt, so tags in the reply can be checked against them
   const offeredRef = useRef<{ labels: string[]; strangers: string[] }>({ labels: [], strangers: [] });
   const lastBusyAtRef = useRef(0);
@@ -258,11 +261,11 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     [cropFromPhoto]
   );
 
-  const recognize = useCallback((uri: string, position: CameraPosition): Promise<RecognizedFace[] | null> => {
+  const recognize = useCallback((uri: string, position: CameraPosition): Promise<PhotoFace[] | null> => {
     // One recognition at a time; a later photo waits for the running one
     const previous = runningRef.current;
     if (previous) return previous.then(() => recognize(uri, position));
-    const run = (async (): Promise<RecognizedFace[] | null> => {
+    const run = (async (): Promise<PhotoFace[] | null> => {
       const now = Date.now();
       debugLog('FaceDiag',`recognize start (${position}), gallery ${getGallery().length} faces`);
       // Someone appearing counts as activity: a long-idle session starts over
@@ -306,7 +309,6 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       return verdicts.map((v) => ({
         faceLabel: v.isMe ? null : (photoLabels[next++] ?? null),
         isMe: v.isMe,
-        center: faces[v.index].center,
       }));
     })()
       .catch((error) => {

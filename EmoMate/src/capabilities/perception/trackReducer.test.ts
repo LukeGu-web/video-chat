@@ -5,11 +5,8 @@ import {
   applyBinding,
   clearFaceLabels,
   initialTrackState,
-  matchFacesToTracks,
   onCameraFlipped,
   onFaces,
-  onRecognized,
-  RecognizedFace,
   TrackState,
 } from './trackReducer';
 
@@ -37,11 +34,6 @@ const sadScores = [0, 0.15, 0, 0, 0.05, 0.8, 0];
 /** Squinting / half-closed eyes: some sadness, mostly disgust (device data 2026-12-06) */
 const squintScores = [0.15, 0.5, 0, 0.05, 0.05, 0.25, 0];
 const joy = { emotionScores: joyScores, avgEyeOpen: 0.9 };
-
-/** Center of the box built by face(id, x) */
-function centerOf(x: number) {
-  return { x: x + 0.1, y: 0.45 };
-}
 
 /** Feed snapshots every `step` ms over [from, to], collecting events */
 function run(
@@ -212,33 +204,6 @@ describe('trackReducer', () => {
     expect(r.state.tracks[0].isMe).toBe(false);
   });
 
-  it('a recognized face flagged isMe makes the track me', () => {
-    const a = run(back, 0, 1000, () => [face(2, 0.4)]);
-    const r = onRecognized(
-      a.state,
-      [2],
-      [{ faceLabel: null, isMe: true, center: centerOf(0.4) }],
-      1000
-    );
-    expect(r.state.tracks[0].isMe).toBe(true);
-    expect(r.state.tracks[0].faceLabel).toBeNull();
-    expect(r.events).toEqual([]);
-  });
-
-  it('a photo result that is not sure about the user leaves the track alone', () => {
-    const a = run(back, 0, 1000, () => [face(2, 0.4)]);
-    const r = onRecognized(a.state, [2], [{ faceLabel: null, isMe: false, center: centerOf(0.4) }], 1000);
-    expect(r.state.tracks[0]).toMatchObject({ isMe: false, faceLabel: null });
-    expect(r.events).toEqual([]);
-  });
-
-  it('a failed photo recognition changes nothing', () => {
-    const a = run(back, 0, 1000, () => [face(2, 0.4)]);
-    const r = onRecognized(a.state, [2], null, 1000);
-    expect(r.state).toEqual(a.state);
-    expect(r.events).toEqual([]);
-  });
-
   it('rebinding the same face within PERSON_LEFT_CONFIRM_MS logs nothing', () => {
     let s = boundF1(1000).state;
     // f1 vanishes at 1100; track dropped after TRACK_LOST_MS
@@ -361,31 +326,6 @@ describe('trackReducer', () => {
     expect(later.state.tracks).toEqual([
       expect.objectContaining({ trackingId: 8, faceLabel: 'f1' }),
     ]);
-  });
-
-  it('matchFacesToTracks ignores faces farther than MATCH_MAX_DISTANCE', () => {
-    const tracks = [
-      { trackingId: 1, box: { x: 0.0, y: 0.3, width: 0.2, height: 0.3 } },
-      { trackingId: 2, box: { x: 0.6, y: 0.3, width: 0.2, height: 0.3 } },
-    ];
-    const near: RecognizedFace = { faceLabel: 'f1', isMe: false, center: { x: 0.75, y: 0.5 } };
-    const far: RecognizedFace = { faceLabel: 'f2', isMe: false, center: { x: 0.1, y: 0.95 } };
-    const m = matchFacesToTracks([near, far], tracks);
-    expect(m.get(2)).toBe(near);
-    expect(m.has(1)).toBe(false);
-    expect(m.size).toBe(1);
-  });
-
-  it('matchFacesToTracks pairs each face with one track, nearest first', () => {
-    const tracks = [
-      { trackingId: 1, box: { x: 0.3, y: 0.3, width: 0.2, height: 0.3 } },
-      { trackingId: 2, box: { x: 0.5, y: 0.3, width: 0.2, height: 0.3 } },
-    ];
-    const a: RecognizedFace = { faceLabel: 'f1', isMe: false, center: { x: 0.58, y: 0.45 } };
-    const b: RecognizedFace = { faceLabel: 'f2', isMe: false, center: { x: 0.45, y: 0.45 } };
-    const m = matchFacesToTracks([a, b], tracks);
-    expect(m.get(2)).toBe(a);
-    expect(m.get(1)).toBe(b);
   });
 
   it('half-closed eyes hovering around the gate never confirm weak sadness', () => {

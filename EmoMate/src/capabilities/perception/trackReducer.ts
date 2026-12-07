@@ -5,7 +5,7 @@ import {
   sampleEmotion,
 } from './emotionStabilizer';
 import type { Binding } from '../people/recognition/frameRecognition';
-import { MATCH_MAX_DISTANCE, PERSON_LEFT_CONFIRM_MS, TRACK_LOST_MS } from './perceptionConfig';
+import { PERSON_LEFT_CONFIRM_MS, TRACK_LOST_MS } from './perceptionConfig';
 import type {
   CameraPosition,
   FaceSample,
@@ -43,46 +43,6 @@ export const initialTrackState: TrackState = {
   tracks: [],
   departed: [],
 };
-
-/** One face returned by the recognizer, center in the same normalized space as track boxes */
-export interface RecognizedFace {
-  faceLabel: string | null;
-  isMe: boolean;
-  center: { x: number; y: number };
-}
-
-function boxCenter(box: NormBox): { x: number; y: number } {
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-/**
- * Greedy nearest-center matching: closest (face, track) pairs are bound first,
- * each face and track used at most once, pairs farther than MATCH_MAX_DISTANCE ignored.
- */
-export function matchFacesToTracks(
-  faces: RecognizedFace[],
-  tracks: Pick<Track, 'trackingId' | 'box'>[]
-): Map<number, RecognizedFace> {
-  const pairs: { face: number; track: number; dist: number }[] = [];
-  faces.forEach((f, fi) => {
-    tracks.forEach((t, ti) => {
-      const c = boxCenter(t.box);
-      const dist = Math.hypot(c.x - f.center.x, c.y - f.center.y);
-      if (dist <= MATCH_MAX_DISTANCE) pairs.push({ face: fi, track: ti, dist });
-    });
-  });
-  pairs.sort((a, b) => a.dist - b.dist);
-
-  const usedFaces = new Set<number>();
-  const result = new Map<number, RecognizedFace>();
-  for (const p of pairs) {
-    const trackingId = tracks[p.track].trackingId;
-    if (usedFaces.has(p.face) || result.has(trackingId)) continue;
-    usedFaces.add(p.face);
-    result.set(trackingId, faces[p.face]);
-  }
-  return result;
-}
 
 function newTrack(face: FaceSample, now: number): Track {
   return {
@@ -230,53 +190,6 @@ export function applyBinding(
 /** The chat session changed: labels of the old session mean nothing now (no events) */
 export function clearFaceLabels(s: TrackState): TrackState {
   return { ...s, tracks: s.tracks.map((t) => (t.faceLabel === null ? t : { ...t, faceLabel: null })), departed: [] };
-}
-
-/**
- * Apply the recognition result of a photo the user asked for to the given tracks,
- * matched by position. face.isMe is true only when the photo was sure it shows the user.
- * faces === null means the recognition failed: nothing changes.
- */
-export function onRecognized(
-  s: TrackState,
-  trackingIds: number[],
-  faces: RecognizedFace[] | null,
-  now: number
-): { state: TrackState; events: PerceptionEventDraft[] } {
-  if (faces === null) return { state: s, events: [] };
-  const ids = new Set(trackingIds);
-  let tracks = s.tracks;
-
-  const matches = matchFacesToTracks(
-    faces,
-    tracks.filter((t) => ids.has(t.trackingId))
-  );
-  const events: PerceptionEventDraft[] = [];
-  let departed = s.departed;
-
-  tracks = tracks.map((t) => {
-    const face = matches.get(t.trackingId);
-    if (!face) return t;
-    if (face.isMe) {
-      return t.faceLabel === null ? { ...t, isMe: true } : t;
-    }
-    if (face.faceLabel === null || t.isMe || t.faceLabel !== null) return t;
-
-    const label = face.faceLabel;
-    // Same person under a new tracking id while the old track is still kept: continuation
-    if (s.tracks.some((o) => o.trackingId !== t.trackingId && o.faceLabel === label)) {
-      return { ...t, faceLabel: label };
-    }
-    const prior = departed.find((d) => d.faceLabel === label);
-    if (prior) departed = departed.filter((d) => d !== prior);
-    // Back before person-left was confirmed: same visit, no event
-    if (!prior || prior.logged) {
-      events.push({ type: 'person-appeared', at: now, subjectKey: label, faceLabel: label });
-    }
-    return { ...t, faceLabel: label };
-  });
-
-  return { state: { ...s, tracks, departed }, events };
 }
 
 /** Camera switched: everyone in view is forgotten without person-left events. */

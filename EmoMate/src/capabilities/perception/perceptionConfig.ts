@@ -6,7 +6,6 @@ export const FRAME_TARGET = { width: 640, height: 480 };
 export const TRACK_STABLE_MS = 1000;
 export const TRACK_LOST_MS = 1500;
 export const PERSON_LEFT_CONFIRM_MS = 10_000;
-export const MATCH_MAX_DISTANCE = 0.25;
 
 /** Facial emotion is confirmed by a vote over the samples of the last EMOTION_WINDOW_MS */
 export const EMOTION_WINDOW_MS = 1000;
