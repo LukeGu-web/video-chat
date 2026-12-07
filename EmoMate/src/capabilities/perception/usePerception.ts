@@ -48,6 +48,7 @@ import {
 } from './presentPeople';
 import {
   applyBinding,
+  claimTrackAsMe,
   clearFaceLabels,
   initialTrackState,
   onCameraFlipped,
@@ -94,6 +95,16 @@ export interface UsePerceptionReturn {
    * null when the scene is not fresh or the user is not tracked
    */
   meEmbedding: () => Float32Array | null;
+  /** Every tracked face with how long it has been in view (first meeting); null when not fresh */
+  trackedFaces: () => {
+    position: CameraPosition;
+    faces: { label: string | null; isMe: boolean; sinceMs: number }[];
+  } | null;
+  /**
+   * First meeting: the track holding the session face `label` becomes the user (no person-left
+   * for the label); false when no track holds it
+   */
+  bindMe: (label: string) => boolean;
 }
 
 function nameOf(faceLabel: string): string {
@@ -338,6 +349,28 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
     return last.epoch === frameRecRef.current.epoch ? (last.byTrack[me.trackingId] ?? null) : null;
   }, [isFresh]);
 
+  const trackedFaces = useCallback(() => {
+    if (!isFresh()) return null;
+    const now = Date.now();
+    const { position, tracks } = tracksRef.current;
+    return {
+      position,
+      faces: tracks.map((t) => ({ label: t.faceLabel, isMe: t.isMe, sinceMs: now - t.firstSeenAt })),
+    };
+  }, [isFresh]);
+
+  const bindMe = useCallback(
+    (label: string): boolean => {
+      const r = claimTrackAsMe(tracksRef.current, label, Date.now());
+      if (r.trackingId === null) return false;
+      tracksRef.current = r.state;
+      debugLog(TAG, `first meeting: #${r.trackingId} (${label}) is the user`);
+      syncUserEmotion();
+      return true;
+    },
+    [syncUserEmotion]
+  );
+
   return useMemo(
     () => ({
       onSnapshot,
@@ -349,7 +382,21 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       sceneFacts,
       meAlone,
       meEmbedding,
+      trackedFaces,
+      bindMe,
     }),
-    [onSnapshot, onCameraPositionChange, getPosition, isFresh, lookBlockedByPeople, presentFaces, sceneFacts, meAlone, meEmbedding]
+    [
+      onSnapshot,
+      onCameraPositionChange,
+      getPosition,
+      isFresh,
+      lookBlockedByPeople,
+      presentFaces,
+      sceneFacts,
+      meAlone,
+      meEmbedding,
+      trackedFaces,
+      bindMe,
+    ]
   );
 }

@@ -28,3 +28,12 @@ export const PENDING_PHOTO_GRACE_MS = 5 * 60_000;
 
 /** One extraction reads at most this many of the newest observation lines */
 export const MAX_EXTRACTION_OBSERVATION_LINES = 50;
+
+/** First meeting: the stranger face must be in view this long before she asks */
+export const FIRST_MEET_STABLE_MS = 2000;
+/** First meeting: wait this long before asking again */
+export const FIRST_MEET_RETRY_MS = 3 * 60_000;
+/** First meeting: asked at most this many times per local day */
+export const FIRST_MEET_MAX_PER_DAY = 2;
+/** MMKV key (people KV) of FirstMeetState: { day, asked, lastAskedAt } */
+export const FIRST_MEET_KEY = 'first_meeting_v1';

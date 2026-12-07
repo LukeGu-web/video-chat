@@ -16,6 +16,7 @@ import {
   shouldAutoSave,
   attachCrop,
   autoSaveTarget,
+  removeFace,
   type RecognizedFace,
 } from './sessionFaces';
 
@@ -322,5 +323,24 @@ describe('attachCrop', () => {
     const r = attachCrop(withCrop, 's1', 'f1', 'file:///new.jpg');
     expect(r.kept).toBe(false);
     expect(r.state.faces[0].cropUri).toBe('file:///old.jpg');
+  });
+});
+
+describe('removeFace', () => {
+  it('drops the face and every mark of its label', () => {
+    let s = mergeRecognition(newSession('s1'), 's1', [face({ kind: 'stranger', personId: null }), face({ personId: 'p2', index: 1, deg: 90 })], 0);
+    s = markGreeted(markSeen(s, ['f1']), 'f1');
+    s = recordAutoSave(s, 'f1', 'p1', 'ph1');
+    const r = removeFace(s, 'f1');
+    expect(r.faces.map((f) => f.label)).toEqual(['f2']);
+    expect(r.mentioned).not.toContain('f1');
+    expect(r.greeted).not.toContain('f1');
+    expect(r.autoPhotoByLabel).toEqual({});
+    expect(r.nextLabel).toBe(s.nextLabel);
+  });
+
+  it('an unknown label changes nothing', () => {
+    const s = mergeRecognition(newSession('s1'), 's1', [face()], 0);
+    expect(removeFace(s, 'f9')).toBe(s);
   });
 });

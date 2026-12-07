@@ -225,6 +225,22 @@ export function pickGreeting(
   );
 }
 
+/**
+ * Drops a session face and every mark of its label (first meeting: the stranger turned out to
+ * be the main user, who is never a session face). The label is not reused.
+ */
+export function removeFace(state: SessionState, label: string): SessionState {
+  if (!state.faces.some((f) => f.label === label)) return state;
+  const { [label]: _dropped, ...autoPhotoByLabel } = state.autoPhotoByLabel;
+  return {
+    ...state,
+    faces: state.faces.filter((f) => f.label !== label),
+    mentioned: state.mentioned.filter((l) => l !== label),
+    greeted: state.greeted.filter((l) => l !== label),
+    autoPhotoByLabel,
+  };
+}
+
 export function markGreeted(state: SessionState, label: string): SessionState {
   return markSeen({ ...state, greeted: [...state.greeted, label] }, [label]);
 }

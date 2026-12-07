@@ -11,6 +11,8 @@ export function buildTurnFrame(args: {
   presentLines?: string;
   photo: FrameInput['photo'];
   lookOffered: boolean;
+  /** First meeting in progress: the face she asked about */
+  firstMeeting?: FrameInput['firstMeeting'];
 }): FrameInput {
   const { scene, photo } = args;
   // A photo taken this turn is a picture even when the live scene is stale (user decision)
@@ -23,5 +25,6 @@ export function buildTurnFrame(args: {
     objects: scene?.objects ?? [],
     photo,
     lookOffered: args.lookOffered,
+    ...(args.firstMeeting ? { firstMeeting: args.firstMeeting } : {}),
   };
 }

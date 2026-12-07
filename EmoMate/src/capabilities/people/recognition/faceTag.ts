@@ -1,7 +1,10 @@
 /**
  * `X.face=fN` in the <profile> tag: the user said who the face fN in the prompt is
  * (confirming, correcting or introducing). Resolves which person gets which face.
+ * `me.face=fN` (the main user) counts only for the face of the first-meeting block, so
+ * someone else saying "this is me" cannot make themselves the main user.
  */
+import { ME_ID } from '../types';
 
 export interface FaceAssignment {
   personId: string;
@@ -15,12 +18,14 @@ const NEW_PERSON = /^new\d*$/;
  * @param createdIds temp ids from this reply (new, new2) -> real person ids
  * @param knownLabels face labels that were in this turn's prompt
  * @param strangerLabels the prompt's labels of unknown faces
+ * @param firstMeetLabel the face of this turn's first-meeting block (null without one)
  */
 export function resolveFaceTags(
   entries: string[],
   createdIds: Record<string, string>,
   knownLabels: string[],
-  strangerLabels: string[]
+  strangerLabels: string[],
+  firstMeetLabel: string | null
 ): FaceAssignment[] {
   const out: FaceAssignment[] = [];
   const withFace = new Set<string>();
@@ -37,6 +42,8 @@ export function resolveFaceTags(
     const [, id, kind, value] = match;
     if (kind === 'face') {
       withFace.add(id);
+      // The main user's face is accepted only from the first-meeting block
+      if (resolveId(id) === ME_ID && value !== firstMeetLabel) continue;
       add(resolveId(id), value);
     } else if (NEW_PERSON.test(id)) {
       photoMarked.push(id);

@@ -187,6 +187,23 @@ export function applyBinding(
   return { state: { ...s, tracks, departed }, events };
 }
 
+/**
+ * First meeting: the user confirmed the stranger `label` is the main user. Its track is bound
+ * as the user; the label is not a person who left (it is dropped from the session faces), so no
+ * person-left follows. trackingId is null when no track holds the label.
+ */
+export function claimTrackAsMe(
+  s: TrackState,
+  label: string,
+  now: number
+): { state: TrackState; trackingId: number | null } {
+  const t = s.tracks.find((x) => x.faceLabel === label);
+  if (!t) return { state: s, trackingId: null };
+  const r = applyBinding(s, t.trackingId, { kind: 'me' }, null, now);
+  const departed = r.state.departed.filter((d) => d.faceLabel !== label);
+  return { state: { ...r.state, departed }, trackingId: t.trackingId };
+}
+
 /** The chat session changed: labels of the old session mean nothing now (no events) */
 export function clearFaceLabels(s: TrackState): TrackState {
   return { ...s, tracks: s.tracks.map((t) => (t.faceLabel === null ? t : { ...t, faceLabel: null })), departed: [] };

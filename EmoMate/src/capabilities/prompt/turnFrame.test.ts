@@ -27,4 +27,9 @@ describe('buildTurnFrame', () => {
     expect(f.camera).toBe('back');
     expect(buildFrameBlock(f, 'neutral', 'x')).toContain('不要念参数');
   });
+  it('passes the first-meeting face through', () => {
+    const f = buildTurnFrame({ scene, position: 'front', photo: null, lookOffered: false, firstMeeting: { label: 'f1', name: null } });
+    expect(f.firstMeeting).toEqual({ label: 'f1', name: null });
+    expect(buildTurnFrame({ scene, position: 'front', photo: null, lookOffered: false }).firstMeeting).toBeUndefined();
+  });
 });

@@ -18,7 +18,7 @@ import { useSpeechToText, useContinuousListening } from '../capabilities/listen'
 import { useTTS } from '../capabilities/speak';
 import { subscribeKeyRejected } from '../capabilities/apiKeys';
 import { useVisualMoments } from '../capabilities/vision/moments';
-import { usePerception } from '../capabilities/perception';
+import { usePerception, type UsePerceptionReturn } from '../capabilities/perception';
 import { PERSONALITY_PROMPTS } from '../constants';
 import {
   Header,
@@ -118,11 +118,15 @@ const HomeScreen: React.FC = () => {
   busyRef.current = isAILoading || isGenerating || isSpeaking;
   // Perception is created after recognition (it depends on it): the ref is filled below
   const presentLabelsRef = useRef<() => string[]>(() => []);
+  const trackedFacesRef = useRef<UsePerceptionReturn['trackedFaces']>(() => null);
+  const bindMeRef = useRef<UsePerceptionReturn['bindMe']>(() => false);
   const faceRecognition = useFaceRecognition({
     captureNowRef,
     isBusy: () => busyRef.current,
     sayProactively,
     getPresentLabels: () => presentLabelsRef.current(),
+    getTrackedFaces: () => trackedFacesRef.current(),
+    bindMe: (label) => bindMeRef.current(label),
   });
   // Perception: faces, objects and events from the live camera; the user's face drives the avatar
   const setFacialEmotion = useEmotionStore((state) => state.setFacialEmotion);
@@ -132,6 +136,8 @@ const HomeScreen: React.FC = () => {
     isActive: isFocused,
   });
   presentLabelsRef.current = () => perception.presentFaces().map((f) => f.faceLabel);
+  trackedFacesRef.current = perception.trackedFaces;
+  bindMeRef.current = perception.bindMe;
 
   // Debug button state
   const [isRecognizing, setIsRecognizing] = useState(false);

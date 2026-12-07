@@ -72,7 +72,13 @@ export interface AIConversationFlowConfig {
   /** Face recognition: who is in this turn's photo and in view */
   recognition?: Pick<
     UseFaceRecognitionReturn,
-    'recognizePhoto' | 'peopleLines' | 'recognizedInView' | 'recognizedPeopleInView' | 'afterReply' | 'captureSelfAvatar'
+    | 'recognizePhoto'
+    | 'peopleLines'
+    | 'recognizedInView'
+    | 'recognizedPeopleInView'
+    | 'afterReply'
+    | 'captureSelfAvatar'
+    | 'firstMeetingForPrompt'
   >;
 
   /** Live camera perception: the scene right now and who is in view */
@@ -170,6 +176,8 @@ export const useAIConversationFlow = (
           ? buildFollowUpPrompt(listAskable(usePeopleStore.getState().people, followUpState, endedAt))
           : undefined;
 
+        // First meeting in progress: only with a fresh scene (the face is in view right now)
+        const firstMeeting = recognition?.firstMeetingForPrompt(sceneFresh) ?? null;
         // Current frame: facts from the phone right now; no fresh scene and no photo = no picture
         const frame = buildTurnFrame({
           scene: perception.sceneFacts(),
@@ -177,6 +185,7 @@ export const useAIConversationFlow = (
           presentLines: peopleParts?.presentLines,
           photo: sendImage ? 'sent' : moment ? 'kept-on-phone' : null,
           lookOffered,
+          firstMeeting: firstMeeting ?? undefined,
         });
         // Short-term memory: people seen earlier, recent changes, follow-up questions
         const { entries, session } = useObservationStore.getState();

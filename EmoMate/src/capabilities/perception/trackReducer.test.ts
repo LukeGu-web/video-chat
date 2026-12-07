@@ -3,6 +3,7 @@ import { userEmotionFromTracks } from './presentPeople';
 import type { FaceSample, PerceptionEventDraft } from './types';
 import {
   applyBinding,
+  claimTrackAsMe,
   clearFaceLabels,
   initialTrackState,
   onCameraFlipped,
@@ -345,5 +346,23 @@ describe('trackReducer', () => {
     const frown = [0.01, 0.05, 0.01, 0.01, 0.01, 0.91, 0];
     const r = run(meBound(), 0, 1000, () => [face(1, 0.4, { emotionScores: frown, avgEyeOpen: 0.02 })], 200);
     expect(r.events).toEqual([expect.objectContaining({ type: 'emotion-changed', emotion: 'sadness', subjectKey: 'me' })]);
+  });
+});
+
+describe('claimTrackAsMe (first meeting)', () => {
+  it('the stranger becomes the user without a person-left for the old label', () => {
+    const s = boundF1(1000).state;
+    const r = claimTrackAsMe(s, 'f1', 2000);
+    expect(r.trackingId).toBe(2);
+    expect(r.state.tracks[0]).toMatchObject({ isMe: true, faceLabel: null });
+    const later = run(r.state, 2100, 2000 + PERSON_LEFT_CONFIRM_MS + 500, () => [face(2, 0.4)]);
+    expect(later.events.filter((e) => e.type === 'person-left')).toEqual([]);
+  });
+
+  it('a label no track holds changes nothing', () => {
+    const s = boundF1(1000).state;
+    const r = claimTrackAsMe(s, 'f9', 2000);
+    expect(r.trackingId).toBeNull();
+    expect(r.state).toBe(s);
   });
 });
