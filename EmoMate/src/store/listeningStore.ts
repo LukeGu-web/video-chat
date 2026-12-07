@@ -13,6 +13,7 @@ interface ListeningStoreState {
 interface ListeningStoreActions {
   setMicMuted: (muted: boolean) => void;
   toggleMicMuted: () => void;
+  resetAll: () => void;
 }
 
 export const useListeningStore = create<ListeningStoreState & ListeningStoreActions>()((set, get) => ({
@@ -25,5 +26,11 @@ export const useListeningStore = create<ListeningStoreState & ListeningStoreActi
 
   toggleMicMuted: () => {
     get().setMicMuted(!get().isMicMuted);
+  },
+
+  /** Account reset: wipe the persisted flag and go back to the default */
+  resetAll: () => {
+    storage.clearAll();
+    set({ isMicMuted: false });
   },
 }));

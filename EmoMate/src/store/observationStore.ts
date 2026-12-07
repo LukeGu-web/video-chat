@@ -75,6 +75,8 @@ export interface ObservationStore {
   markMentioned: (labels: string[]) => void;
   deleteEntry: (id: string) => void;
   deleteAll: () => void;
+  /** Account reset: drops the persisted log (photo files are removed separately) */
+  resetAll: () => void;
   pruneExpired: (now: number) => void;
 }
 
@@ -89,6 +91,11 @@ export const useObservationStore = create<ObservationStore>()((set, get) => {
   return {
     entries: loadEntries(),
     session: newSession(Date.now()),
+
+    resetAll: () => {
+      storage.clearAll();
+      set({ entries: [], session: newSession(Date.now()) });
+    },
 
     touch: (now) => set({ session: touchSession(get().session, now) }),
 

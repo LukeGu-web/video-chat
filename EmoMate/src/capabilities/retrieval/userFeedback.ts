@@ -324,3 +324,8 @@ export function shouldRequestFeedback(retrievalTriggered: boolean): boolean {
 export function getFeedbackPrompt(): string {
   return '这个回答对你有帮助吗？（有用/无用）';
 }
+
+/** Account reset: drops the stored feedback history and stats */
+export function clearFeedbackStorage(): void {
+  feedbackStorage.clearAll();
+}

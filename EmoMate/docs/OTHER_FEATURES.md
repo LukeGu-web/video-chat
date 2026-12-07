@@ -80,6 +80,8 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 
 **停止监听的情形**:静音、App 进后台、首页失焦。静音开关在设置菜单里,状态持久化在 `listeningStore`,静音时首页左上显示 🔇。
 
+**重置账户**:设置菜单里的“重置账户”(所有模式可见)确认后调用 `capabilities/account` 的 `resetAllData()`,清空全部 MMKV、SQLite、Documents 下的头像/观察照片/TTS 缓存和内存状态,回到欢迎页;钥匙串里的 API key 保留。
+
 **停止按钮**:兰兰说话时首页出现"停止"浮层,调用 `stopSpeaking()`。
 
 **debug 模式**(`SHOW_TEST_COMPONENTS=true`):保留原来的两个按钮和按住说话,不启用自动续听。

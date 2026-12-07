@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, Pressable, Switch } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, Pressable, Switch, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
 import { useListeningStore } from '../store/listeningStore';
+import { resetAllData } from '../capabilities/account';
 
 interface MenuOption {
   id: string;
@@ -19,6 +20,27 @@ const Header: React.FC = () => {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const isMicMuted = useListeningStore((state) => state.isMicMuted);
   const toggleMicMuted = useListeningStore((state) => state.toggleMicMuted);
+
+  const confirmReset = () => {
+    setIsModalVisible(false);
+    Alert.alert(
+      '重置账户',
+      '会清空所有聊天记录、记忆、人物和头像、观察记录，回到第一次使用的状态。API key 会保留。此操作无法撤销。',
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '重置',
+          style: 'destructive',
+          onPress: () => {
+            void resetAllData().then(() => {
+              // No production-safe JS reload without a native dependency: leave the screens that hold old data
+              navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
+            });
+          },
+        },
+      ]
+    );
+  };
 
   const menuOptions: MenuOption[] = [
     {
@@ -56,6 +78,12 @@ const Header: React.FC = () => {
         setIsModalVisible(false);
         navigation.navigate('ApiKeys', { mode: 'edit' });
       },
+    },
+    {
+      id: 'resetAccount',
+      label: '重置账户',
+      icon: '🗑️',
+      onPress: confirmReset,
     },
     {
       id: 'micMute',

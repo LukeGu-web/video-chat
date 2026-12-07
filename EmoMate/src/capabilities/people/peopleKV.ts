@@ -17,3 +17,8 @@ export function loadKV<T>(key: string, fallback: T): T {
 export function saveKV<T>(key: string, value: T): void {
   storage.set(key, JSON.stringify(value));
 }
+
+/** Account reset: drops every persisted counter and flag of this store */
+export function clearKV(): void {
+  storage.clearAll();
+}

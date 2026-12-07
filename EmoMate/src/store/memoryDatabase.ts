@@ -141,6 +141,25 @@ export function getActiveFacts(importanceFilter?: FactImportance, limit?: number
   }));
 }
 
+/** Account reset: empties every table (memory, people, photos, face embeddings) but keeps the schema */
+export function clearAllTables(): void {
+  const database = getDatabase();
+  const tables = ['episodes', 'facts', 'people', 'person_notes', 'person_photos', 'face_embeddings'];
+  for (const table of tables) {
+    try {
+      database.execSync(`DELETE FROM ${table};`);
+    } catch (error) {
+      // The people tables only exist after their first use
+      debugWarn('memoryDatabase', `Could not clear ${table}`, error);
+    }
+  }
+  try {
+    database.execSync('DELETE FROM sqlite_sequence;');
+  } catch {
+    // No autoincrement counters yet
+  }
+}
+
 export function closeDatabase(): void {
   if (db) {
     db.closeSync();

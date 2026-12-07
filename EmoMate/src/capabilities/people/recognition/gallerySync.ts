@@ -22,6 +22,12 @@ const noFace = new Set<string>();
 let running: Promise<void> | null = null;
 let again = false;
 
+/** Account reset: forget the in-memory gallery and the no-face memo */
+export function resetGalleryCache(): void {
+  cache = null;
+  noFace.clear();
+}
+
 /** Current gallery (from memory once loaded) */
 export function getGallery(): GalleryFace[] {
   if (!cache) cache = loadFaceEmbeddings(EMBEDDING_MODEL_VERSION);

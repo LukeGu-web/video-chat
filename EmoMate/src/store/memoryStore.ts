@@ -60,6 +60,7 @@ interface MemoryState {
 
 interface MemoryActions {
   loadFromStorage: () => void;
+  resetAll: () => void;
   updateProfile: (updates: Partial<UserProfile>) => void;
   updatePreferences: (updates: Partial<UserPreferences>) => void;
   setPendingExtraction: (pending: boolean) => void;
@@ -80,6 +81,20 @@ export const useMemoryStore = create<MemoryStore>()(
     lastExtractionTimestamp: null,
     processedMessageCount: 0,
     analyzedObservationsAt: 0,
+
+    /** Account reset: wipe the persisted profile, preferences and extraction cursors */
+    resetAll: () => {
+      storage.clearAll();
+      set((state) => {
+        state.profile = { ...DEFAULT_PROFILE, tags: [] };
+        state.preferences = { ...DEFAULT_PREFERENCES, sensitiveTopics: [] };
+        state.pendingExtraction = false;
+        state.analyzedCursor = null;
+        state.lastExtractionTimestamp = null;
+        state.processedMessageCount = 0;
+        state.analyzedObservationsAt = 0;
+      });
+    },
 
     loadFromStorage: () => {
       const profile = loadJSON(STORAGE_KEYS.PROFILE, DEFAULT_PROFILE);
