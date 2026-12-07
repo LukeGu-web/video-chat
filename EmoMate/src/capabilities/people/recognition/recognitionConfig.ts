@@ -11,6 +11,12 @@ export const RECOGNIZE_MAYBE = 0.3;
 export const RECOGNIZE_MARGIN = 0.1;
 /** An unknown face this close to an earlier unknown face is the same stranger */
 export const STRANGER_MATCH = 0.42;
+/**
+ * A new avatar of the main user (self avatar) needs at least this score against their avatars,
+ * on top of being surely them: with only the main user in the gallery there is no runner-up,
+ * so the margin protects nothing. Binding thresholds are not affected.
+ */
+export const SELF_AVATAR_MIN_SCORE = 0.5;
 /** A face this close to an existing avatar adds nothing as a new avatar */
 export const AUTO_AVATAR_MAX_SIMILARITY = 0.85;
 /** How long a turn with a photo waits for recognition before it is sent */

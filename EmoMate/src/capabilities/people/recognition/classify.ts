@@ -3,7 +3,7 @@
  */
 import { ME_ID } from '../types';
 import { isSure, type GalleryFace } from './gallery';
-import { RECOGNIZE_MAYBE } from './recognitionConfig';
+import { RECOGNIZE_MAYBE, SELF_AVATAR_MIN_SCORE } from './recognitionConfig';
 import { cosine } from './vectors';
 
 export interface PersonScore {
@@ -51,14 +51,16 @@ export function isSureMe(embedding: Float32Array, gallery: GalleryFace[]): boole
 }
 
 /**
- * A face picked for a new avatar of the main user may be saved: surely the main user while
- * the gallery has avatars of them; with none, any picked face (it already matched the
- * confirmed user track's frame embedding, and a track is the user with no avatar only after
- * the owner confirmed it at the first meeting)
+ * A face picked for a new avatar of the main user may be saved: while the gallery has avatars
+ * of them, surely the main user and scoring at least SELF_AVATAR_MIN_SCORE (a single-person
+ * gallery has no runner-up, so the margin alone protects nothing); with none, any picked face
+ * (it already matched the confirmed user track's frame embedding, and a track is the user with
+ * no avatar only after the owner confirmed it at the first meeting)
  */
 export function acceptSelfAvatarFace(embedding: Float32Array, gallery: GalleryFace[]): boolean {
   if (!gallery.some((g) => g.personId === ME_ID)) return true;
-  return isSureMe(embedding, gallery);
+  const verdict = classifyScores(scorePeople(embedding, gallery));
+  return verdict.kind === 'sure' && verdict.personId === ME_ID && verdict.score >= SELF_AVATAR_MIN_SCORE;
 }
 
 /**

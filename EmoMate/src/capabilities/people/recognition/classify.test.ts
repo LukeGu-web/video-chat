@@ -1,6 +1,7 @@
 import { ME_ID } from '../types';
 import { acceptSelfAvatarFace, assignFaces, classifyScores, isSureMe, scorePeople } from './classify';
 import type { GalleryFace } from './gallery';
+import { SELF_AVATAR_MIN_SCORE } from './recognitionConfig';
 
 /** Unit vector at an angle: cosine of two of them is cos(difference) */
 const unit = (deg: number) => new Float32Array([Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)]);
@@ -106,6 +107,14 @@ describe('acceptSelfAvatarFace', () => {
   it('with avatars of the main user: only a face surely the main user', () => {
     expect(acceptSelfAvatarFace(unit(0), [g(ME_ID, 5), g('p1', 80)])).toBe(true);
     expect(acceptSelfAvatarFace(unit(0), [g('p1', 5), g(ME_ID, 80)])).toBe(false);
+  });
+  it('with avatars of the main user: a sure match below SELF_AVATAR_MIN_SCORE is not saved (single-person gallery)', () => {
+    // Only the main user in the gallery: no runner-up, so the margin protects nothing
+    const at = (score: number) => unit((Math.acos(score) * 180) / Math.PI);
+    expect(acceptSelfAvatarFace(at(0.45), [g(ME_ID, 0)])).toBe(false);
+    expect(acceptSelfAvatarFace(at(SELF_AVATAR_MIN_SCORE - 0.01), [g(ME_ID, 0)])).toBe(false);
+    expect(acceptSelfAvatarFace(at(SELF_AVATAR_MIN_SCORE + 0.01), [g(ME_ID, 0)])).toBe(true);
+    expect(isSureMe(at(0.45), [g(ME_ID, 0)])).toBe(true); // binding rules unchanged
   });
   it('without any avatar of the main user (owner confirmed at first meeting): the picked face is accepted', () => {
     expect(acceptSelfAvatarFace(unit(0), [])).toBe(true);
