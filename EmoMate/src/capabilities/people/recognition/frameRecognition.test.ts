@@ -184,3 +184,24 @@ it('top-1 jumping between p2 and p3 resets the pending count (no rebind)', () =>
   expect(r.state.byTrack[7].decided).toEqual({ kind: 'person', personId: 'p1' });
   expect(r.state.byTrack[7].pending).toEqual({ binding: { kind: 'person', personId: 'p3' }, count: 1 });
 });
+
+describe('meTaken (another kept track is already the user)', () => {
+  it('a sure-me verdict draws no conclusion for this track', () => {
+    let s = resetFrameRec(1);
+    for (let i = 0; i < 3; i++) s = addSamples(s, [face(2)], [2]);
+    const r = decide(s, 2, sure(me), 1000, { meTaken: true });
+    expect(r.changed).toBeNull();
+    expect(r.state.byTrack[2].decided).toBeNull();
+  });
+  it('does not rebind a friend to the user', () => {
+    let r = decide(decided(2, { kind: 'person', personId: 'p1' }, 0), 2, sure(me), 30_000, { meTaken: true });
+    r = decide(r.state, 2, sure(me), 60_000, { meTaken: true });
+    expect(r.changed).toBeNull();
+    expect(r.state.byTrack[2].decided).toEqual({ kind: 'person', personId: 'p1' });
+  });
+  it('other verdicts still bind', () => {
+    let s = resetFrameRec(1);
+    for (let i = 0; i < 3; i++) s = addSamples(s, [face(2)], [2]);
+    expect(decide(s, 2, sure('p1'), 1000, { meTaken: true }).changed).toEqual({ kind: 'person', personId: 'p1' });
+  });
+});

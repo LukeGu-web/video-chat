@@ -108,12 +108,18 @@ export interface DecideOptions {
    * user draw no conclusion for it
    */
   protectMe?: boolean;
+  /**
+   * Another track still kept is already the user: at most one track is the user, so a verdict
+   * of the user for this track draws no conclusion (like a maybe)
+   */
+  meTaken?: boolean;
 }
 
 /** The binding a verdict means for a track, after the options; null draws no conclusion */
 function effectiveBinding(t: TrackRecognition, verdict: Verdict, opts: DecideOptions): Binding | null {
   const binding = bindingOf(verdict);
   if (!binding) return null;
+  if (opts.meTaken && binding.kind === 'me') return null;
   if (opts.protectMe && t.decided?.kind === 'me' && binding.kind !== 'me') return null;
   return binding;
 }

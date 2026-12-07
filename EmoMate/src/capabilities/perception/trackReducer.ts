@@ -18,7 +18,7 @@ export interface Track {
   box: NormBox;
   firstSeenAt: number;
   lastSeenAt: number;
-  /** Set only by recognition (frame recognition, or a photo sure to show the user) */
+  /** Set only by frame recognition or the first meeting; at most one track is the user */
   isMe: boolean;
   /** session face label from sessionFaces ('f1'…), null until recognized */
   faceLabel: string | null;
@@ -157,10 +157,16 @@ function takeLabel(
   return prior ? departed.filter((d) => d !== prior) : departed;
 }
 
+/** A track other than `trackingId` that is still kept is already the user */
+export function meTakenByOther(s: TrackState, trackingId: number): boolean {
+  return s.tracks.some((t) => t.isMe && t.trackingId !== trackingId);
+}
+
 /**
  * Frame recognition bound (or rebound) a track. The user: isMe, no label. Anyone else:
  * not the user, with the session label (null when the session gave none). A label the
  * track drops departs (person-left after PERSON_LEFT_CONFIRM_MS); a new one appears.
+ * At most one track is the user: binding a second one as the user changes nothing.
  */
 export function applyBinding(
   s: TrackState,
@@ -172,6 +178,7 @@ export function applyBinding(
   const t = s.tracks.find((x) => x.trackingId === trackingId);
   if (!t) return { state: s, events: [] };
   const isMe = binding.kind === 'me';
+  if (isMe && meTakenByOther(s, trackingId)) return { state: s, events: [] };
   const label = isMe ? null : faceLabel;
   if (t.isMe === isMe && t.faceLabel === label) return { state: s, events: [] };
 
@@ -190,7 +197,8 @@ export function applyBinding(
 /**
  * First meeting: the user confirmed the stranger `label` is the main user. Its track is bound
  * as the user; the label is not a person who left (it is dropped from the session faces), so no
- * person-left follows. trackingId is null when no track holds the label.
+ * person-left follows. trackingId is null when no track holds the label, or another track
+ * is already the user.
  */
 export function claimTrackAsMe(
   s: TrackState,
@@ -198,7 +206,7 @@ export function claimTrackAsMe(
   now: number
 ): { state: TrackState; trackingId: number | null } {
   const t = s.tracks.find((x) => x.faceLabel === label);
-  if (!t) return { state: s, trackingId: null };
+  if (!t || meTakenByOther(s, t.trackingId)) return { state: s, trackingId: null };
   const r = applyBinding(s, t.trackingId, { kind: 'me' }, null, now);
   const departed = r.state.departed.filter((d) => d.faceLabel !== label);
   return { state: { ...r.state, departed }, trackingId: t.trackingId };

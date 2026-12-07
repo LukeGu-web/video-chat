@@ -53,6 +53,7 @@ import {
   claimTrackAsMe,
   clearFaceLabels,
   initialTrackState,
+  meTakenByOther,
   onCameraFlipped,
   onFaces,
   type TrackState,
@@ -238,7 +239,11 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       const verdict = classifyFrame(avg, gallery);
       // No avatar of the main user yet: a track confirmed as the user at the first meeting
       // keeps that binding (the self avatar retries during this visit)
-      const decided = decide(frameRecRef.current, trackingId, verdict, now, { protectMe: !galleryHasMe(gallery) });
+      // At most one track is the user: with another one already bound, a user verdict is a maybe
+      const decided = decide(frameRecRef.current, trackingId, verdict, now, {
+        protectMe: !galleryHasMe(gallery),
+        meTaken: meTakenByOther(tracksRef.current, trackingId),
+      });
       frameRecRef.current = decided.state;
       const binding: Binding | null = decided.changed;
       if (!binding) return [];

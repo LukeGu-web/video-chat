@@ -6,6 +6,7 @@ import {
   claimTrackAsMe,
   clearFaceLabels,
   initialTrackState,
+  meTakenByOther,
   onCameraFlipped,
   onFaces,
   TrackState,
@@ -346,6 +347,41 @@ describe('trackReducer', () => {
     const frown = [0.01, 0.05, 0.01, 0.01, 0.01, 0.91, 0];
     const r = run(meBound(), 0, 1000, () => [face(1, 0.4, { emotionScores: frown, avgEyeOpen: 0.02 })], 200);
     expect(r.events).toEqual([expect.objectContaining({ type: 'emotion-changed', emotion: 'sadness', subjectKey: 'me' })]);
+  });
+});
+
+describe('at most one track is the user', () => {
+  /** Front camera: tracks 1 and 2 in view, track 1 bound as the user */
+  function twoFacesMeFirst(): TrackState {
+    const s = run(front(), 0, 1000, () => [face(1, 0.1), face(2, 0.6)]).state;
+    return applyBinding(s, 1, { kind: 'me' }, null, 1000).state;
+  }
+
+  it('two faces, track 1 bound me, track 2 sure-me verdict: track 2 is not the user', () => {
+    const s = twoFacesMeFirst();
+    const r = applyBinding(s, 2, { kind: 'me' }, null, 2000);
+    expect(r.state.tracks.map((t) => [t.trackingId, t.isMe])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    expect(r.state).toBe(s);
+    expect(meTakenByOther(s, 2)).toBe(true);
+    expect(meTakenByOther(s, 1)).toBe(false);
+  });
+
+  it('once the user track is dropped, another track may become the user', () => {
+    const s = run(twoFacesMeFirst(), 1100, 1100 + TRACK_LOST_MS + 100, () => [face(2, 0.6)]).state;
+    expect(meTakenByOther(s, 2)).toBe(false);
+    expect(applyBinding(s, 2, { kind: 'me' }, null, 3000).state.tracks[0]).toMatchObject({ trackingId: 2, isMe: true });
+  });
+
+  it('first meeting cannot claim a second user track', () => {
+    let s = run(front(), 0, 1000, () => [face(1, 0.1), face(2, 0.6)]).state;
+    s = applyBinding(s, 1, { kind: 'me' }, null, 1000).state;
+    s = applyBinding(s, 2, { kind: 'stranger' }, 'f1', 1000).state;
+    const r = claimTrackAsMe(s, 'f1', 2000);
+    expect(r.trackingId).toBeNull();
+    expect(r.state).toBe(s);
   });
 });
 
