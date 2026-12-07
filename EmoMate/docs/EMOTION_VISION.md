@@ -57,7 +57,7 @@
 
 ## 二、感知模块(capabilities/perception/)
 
-设计和真机试验结果见 `docs/superpowers/specs/2026-12-05-perception-fusion-design.md`。摄像头一直开着,手机在本地持续"看":人脸、表情、认人、画面里的东西都在手机上算,不发给 Claude。Claude 只在用户让她看(见第三节)时才收到照片;跟踪器遇到新面孔时会自己静音拍认人照片,但那些照片只在手机上用于本地认人,不发给 Claude。
+设计和真机试验结果见 `docs/superpowers/specs/2026-12-05-perception-fusion-design.md`。摄像头一直开着,手机在本地持续"看":人脸、表情、认人、画面里的东西都在手机上算,不发给 Claude。Claude 只在用户让她看(见第三节)时才收到照片;认人直接在相机帧上做,不再静音拍照;只有需要裁脸(存头像)时才拍照,不发给 Claude。
 
 ### 帧输出
 
@@ -73,11 +73,11 @@
 
 状态变化都在无副作用的纯函数里,方便测试(`perceptionConfig.ts` 放全部常量):
 
-- **人(`trackReducer.ts`)**:按 MLKit 跟踪编号跟踪每张脸。脸稳定 1 秒后由跟踪器**请求**认人(不是靠脸数变化触发),最多试 2 次、两次至少隔 2 秒;认出后得到会话里的脸编号(f1、f2…),前置画面里只有一张脸时它就是用户("我")。转头会让跟踪编号变化,同一个人换编号不记离开/出现;脸消失超过 10 秒(`PERSON_LEFT_CONFIRM_MS`)才记一次"离开"。每张脸有自己的表情去抖。
+- **人(`trackReducer.ts`)**:按 MLKit 跟踪编号跟踪每张脸。认人在帧上进行(`usePerceptionFrames.ts` 对每张脸出特征,`frameRecognition.ts` 按跟踪编号累积、判定、复核、改绑,见 `docs/MEMORY_SYSTEM.md`"认人");认出后得到会话里的脸编号(f1、f2…),只有被认成主用户的跟踪才是"我",前置单张脸不再默认是用户。转头会让跟踪编号变化,同一个人换编号不记离开/出现;脸消失超过 10 秒(`PERSON_LEFT_CONFIRM_MS`)才记一次"离开"。每张脸有自己的表情去抖。
 - **物体(`objectReducer.ts`)**:4 秒窗口里被检测到 2 次以上才算"出现",连续 10 秒没检测到才算"不见了"(去抖,避免误检刷屏)。
 - **事件**:`person-appeared`、`person-left`、`emotion-changed`、`object-appeared`、`object-gone`、`camera-flipped`。
 
-认人本身没变:MobileFaceNet 照片流程(取一张认人照片、转正、按脸裁剪、向量匹配头像库)见 `docs/MEMORY_SYSTEM.md`"认人"一节,只是触发时机现在由跟踪器决定。
+认人用 MobileFaceNet 在帧上直接算(转正、侧脸门限、多帧平均),细节见 `docs/MEMORY_SYSTEM.md`"认人"一节;`frameRecDebug.ts` 在调试模式下输出 `[FrameRec]` 日志。
 
 ### 被动事件
 
@@ -102,8 +102,8 @@
 | 文件 | 职责 |
 |------|------|
 | `capabilities/perception/usePerceptionFrames.ts` | 帧输出:人脸跟踪 + 物体检测 |
-| `capabilities/perception/usePerception.ts` | 把帧交给 reducer、请求认人、派发事件和用户情绪 |
-| `capabilities/perception/trackReducer.ts` | 人的纯 reducer(跟踪、认人请求、出现/离开、每人表情) |
+| `capabilities/perception/usePerception.ts` | 把帧交给 reducer、接收帧上认人结果、派发事件和用户情绪 |
+| `capabilities/perception/trackReducer.ts` | 人的纯 reducer(跟踪、认人绑定、出现/离开、每人表情) |
 | `capabilities/perception/objectReducer.ts` | 物体的纯 reducer(去抖出现/不见) |
 | `capabilities/perception/emotionStabilizer.ts` | 表情去抖 |
 | `capabilities/perception/frameMath.ts` | 帧坐标转换、检测结果解析 |
@@ -127,7 +127,7 @@
 ### 实现注意点
 
 1. **不手写 Frame Processor**:人脸检测用 face-detector 的 `useFaceDetector`,和物体检测放在同一个 `useFrameOutput` 回调里。
-2. **拍照**:照片在用户让她看、介绍人物时,或跟踪器发现新面孔做认人时,用 `usePhotoOutput()` 的 `capturePhoto` 拍。跟踪器自动拍的认人照片静音(`enableShutterSound: false`,经 `captureNowRef({ silent: true })`),只在手机上用于本地认人、用完即删,不发给 Claude;用户要求的照片保留系统快门声。`saveToTemporaryFileAsync()` 得到路径,用完必须 `photo.dispose()`。静态人脸检测前必须先把照片转正(重新编码),否则检测不到脸。
+2. **拍照**:照片在用户让她看、介绍人物、或需要为头像裁脸时,用 `usePhotoOutput()` 的 `capturePhoto` 拍。裁脸的照片只在手机上用,不发给 Claude;认人本身不再拍照;用户要求的照片保留系统快门声。`saveToTemporaryFileAsync()` 得到路径,用完必须 `photo.dispose()`。静态人脸检测前必须先把照片转正(重新编码),否则检测不到脸。
 3. **权限**:`VisionCamera.requestCameraPermission()` 返回 boolean,已授权值是 `'authorized'`。
 
 ### 常见问题
@@ -151,7 +151,7 @@
 | 你让我看 (`keyword`) | 用户问"这是什么""我手里拿的是啥""你看得到吗"等(`objectPhrases.ts`:固定短语 + 句式匹配),前后置摄像头都可以 |
 | 她想看看 (`asked`) | 她判断回答需要看画面,自己调用 `look_at_camera` 工具(见下文) |
 | 介绍人物 (`introduce`) | 用户介绍一个人时拍的照片,**只用来存头像**,不发给 Claude |
-| 自动认人(跟踪器) | 镜头里出现新面孔时,跟踪器自己拍一张认人照片:**静音,只在手机上用于本地认人,用完即删,不发给 Claude**,也不进观察记录。不属于"用户让她看"的照片 |
+| 裁脸(存头像) | 需要存头像的脸(主用户自动补拍、初次见面)在帧上裁不出清楚的脸时才拍一张,**只在手机上用,不发给 Claude**,不进观察记录。认人本身不拍照 |
 
 `flip`、`occlusion`、`back-camera-utterance` 三种触发已移除(翻转摄像头现在只记一条 `camera-flipped` 事件);这些值只留在类型里,为了读旧版本存下的记录。后台的"一句话观察"也已移除。
 
