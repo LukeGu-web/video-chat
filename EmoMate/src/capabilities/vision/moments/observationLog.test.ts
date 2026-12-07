@@ -193,17 +193,27 @@ describe('formatObservationsForPrompt by level and age', () => {
 });
 
 describe('selectExpired', () => {
-  it('expires events after 30 minutes and photos after 7 days', () => {
+  it('expires analyzed events after 30 minutes; photos keep 7 days', () => {
     const now = 31 * 60_000;
-    const out = selectExpired([evt('person-left', { id: 'a', createdAt: 0 }), photo('b', { createdAt: 0 })], now).map(
-      (e) => e.id
-    );
+    const out = selectExpired(
+      [evt('person-left', { id: 'a', createdAt: 0 }), photo('b', { createdAt: 0 })],
+      now,
+      now
+    ).map((e) => e.id);
     expect(out).toEqual(['a']);
+  });
+  it('keeps an old event that memory extraction has not read yet', () => {
+    const now = 31 * 60_000;
+    expect(selectExpired([evt('person-left', { id: 'a', createdAt: 0 })], now, 0)).toEqual([]);
+  });
+  it('keeps a recent analyzed event', () => {
+    const now = 10 * 60_000;
+    expect(selectExpired([evt('person-left', { id: 'a', createdAt: 0 })], now, now)).toEqual([]);
   });
   it('expires photos older than 7 days', () => {
     const now = 10 * DAY;
     const fresh = photo('fresh', { createdAt: now - 7 * DAY });
     const old = photo('old', { createdAt: now - 7 * DAY - 1 });
-    expect(selectExpired([fresh, old], now).map((e) => e.id)).toEqual(['old']);
+    expect(selectExpired([fresh, old], now, 0).map((e) => e.id)).toEqual(['old']);
   });
 });

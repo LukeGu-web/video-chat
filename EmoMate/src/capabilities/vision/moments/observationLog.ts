@@ -147,7 +147,12 @@ export function formatObservationsForPrompt(entries: ObservationEntry[], session
     .join('\n');
 }
 
-/** Events expire after the short-term span, photos after the retention period */
-export function selectExpired(entries: ObservationEntry[], now: number): ObservationEntry[] {
-  return entries.filter((e) => now - e.createdAt > (e.kind === 'event' ? SHORT_TERM_MS : RETENTION_MS));
+/**
+ * Events expire after the short-term span, but only once memory extraction has
+ * read them (createdAt < analyzedAt); photos expire after the retention period
+ */
+export function selectExpired(entries: ObservationEntry[], now: number, analyzedAt: number): ObservationEntry[] {
+  return entries.filter((e) =>
+    e.kind === 'event' ? now - e.createdAt > SHORT_TERM_MS && e.createdAt < analyzedAt : now - e.createdAt > RETENTION_MS
+  );
 }

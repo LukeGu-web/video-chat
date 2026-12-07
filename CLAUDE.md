@@ -148,7 +148,7 @@ video-chat/
 
 - **One frame output**: MLKit face tracking (~5 Hz) + face emotion model on one face per face pass + on-device EfficientDet-Lite0 object detection (every 2 s)
 - **Pure reducers**: people (tracking ids, recognition requested by the tracker, appear/leave, per-person emotion) and objects (debounced appear/gone)
-- **Passive events**: person appeared/left, emotion changed, object appeared/gone, camera flipped; logged silently in the observation log, shown on the "观察记录" timeline (deletable; passive events expire after 30 minutes, photos kept 7 days), injected into each turn's prompt (`# 当前画面` + short-term `## 最近的变化`, last 30 minutes, max 10 by level) and into memory extraction (piggyback, cursor `analyzedObservationsAt`)
+- **Passive events**: person appeared/left, emotion changed, object appeared/gone, camera flipped; logged silently in the observation log, shown on the "观察记录" timeline (deletable; passive events deleted 30 minutes after they were extracted into memory, photos kept 7 days), injected into each turn's prompt (`# 当前画面` + short-term `## 最近的变化`, last 30 minutes, max 10 by level) and into memory extraction (piggyback, cursor `analyzedObservationsAt`)
 - **Debug mode** (`SHOW_TEST_COMPONENTS=true`): overlay with face/object boxes, tap the camera window to enlarge; normal mode draws nothing
 - **Key files**: `usePerceptionFrames.ts`, `usePerception.ts`, `trackReducer.ts`, `objectReducer.ts`; the frame block is `capabilities/prompt/frameBlock.ts`
 

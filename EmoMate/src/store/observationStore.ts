@@ -168,7 +168,7 @@ export const useObservationStore = create<ObservationStore>()((set, get) => {
     },
 
     pruneExpired: (now) => {
-      const expired = selectExpired(get().entries, now);
+      const expired = selectExpired(get().entries, now, useMemoryStore.getState().analyzedObservationsAt);
       if (expired.length === 0) return;
       expired.forEach((e) => deletePhoto(e.photoUri));
       const ids = new Set(expired.map((e) => e.id));
@@ -180,7 +180,7 @@ export const useObservationStore = create<ObservationStore>()((set, get) => {
 // Drop photos older than the retention period whenever the app starts
 useObservationStore.getState().pruneExpired(Date.now());
 
-// Passive events expire after 30 minutes: check once a minute
+// Passive events expire 30 minutes after extraction read them: check once a minute
 const pruneTimer = setInterval(() => useObservationStore.getState().pruneExpired(Date.now()), 60_000);
 // Do not keep a Node process (tests) alive for this timer
 (pruneTimer as { unref?: () => void }).unref?.();
