@@ -7,7 +7,6 @@ import { immer } from 'zustand/middleware/immer';
 import {
   ME_ID,
   applyMemoryOps,
-  canDeletePhoto,
   mergePeople,
   migrateProfile,
   type AppliedChanges,
@@ -30,6 +29,7 @@ import {
   movePersonData,
   savePerson,
 } from '../capabilities/people/peopleDatabase';
+import { canDeletePhoto } from '../capabilities/people/mainAvatars';
 import { deletePersonDir, deletePhotoFiles, movePhotoFiles } from '../capabilities/people/personFiles';
 import { useMemoryStore } from './memoryStore';
 import { debugWarn } from '../utils/debug';

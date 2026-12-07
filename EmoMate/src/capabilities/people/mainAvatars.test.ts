@@ -8,7 +8,11 @@ jest.mock('./peopleKV', () => ({
 }));
 
 let mockGallery: { photoId: string; faceIndex: number; personId: string | null; embedding: Float32Array }[] = [];
-jest.mock('./recognition/gallerySync', () => ({ getGallery: () => mockGallery }));
+let mockNoFace = new Set<string>();
+jest.mock('./recognition/gallerySync', () => ({
+  getGallery: () => mockGallery,
+  hasNoFace: (id: string) => mockNoFace.has(id),
+}));
 
 let mockPhotos: PersonPhoto[] = [];
 jest.mock('../../store/peopleStore', () => ({
@@ -43,6 +47,7 @@ beforeEach(() => {
   mockKV.clear();
   mockGallery = [];
   mockPhotos = [];
+  mockNoFace = new Set();
 });
 
 describe('canDeletePhoto', () => {
@@ -68,6 +73,19 @@ describe('findOutlierAvatars', () => {
 });
 
 describe('runMainAvatarCheckOnce', () => {
+  it('completes when a photo is known to have no face, checking the embedded ones', () => {
+    mockPhotos = [photo('a', ME_ID), photo('b', ME_ID), photo('c', ME_ID), photo('d', ME_ID)];
+    mockNoFace = new Set(['d']);
+    mockGallery = [face('a', [1, 0]), face('b', [0.95, 0.1]), face('c', [0, 1])];
+    expect(runMainAvatarCheckOnce()).toEqual({ flagged: ['c'] });
+    expect(mockKV.get(MAIN_AVATAR_CHECK_KEY)).toEqual({ done: true, flagged: ['c'] });
+  });
+  it('does not complete when every photo is face-less', () => {
+    mockPhotos = [photo('a', ME_ID)];
+    mockNoFace = new Set(['a']);
+    runMainAvatarCheckOnce();
+    expect(mockKV.has(MAIN_AVATAR_CHECK_KEY)).toBe(false);
+  });
   it('does not mark the check done while the gallery is empty or incomplete', () => {
     mockPhotos = [photo('a', ME_ID), photo('b', ME_ID), photo('c', ME_ID)];
     expect(runMainAvatarCheckOnce()).toEqual({ flagged: [] });

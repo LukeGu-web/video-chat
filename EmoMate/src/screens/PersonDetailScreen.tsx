@@ -18,6 +18,7 @@ import {
   runMainAvatarCheckOnce,
   type FieldKey,
 } from '../capabilities/people';
+import { syncGallery } from '../capabilities/people/recognition/gallerySync';
 import { addAlbumPhoto } from '../capabilities/people/albumPicker';
 import FieldRow from '../components/people/FieldRow';
 import PhotoStrip from '../components/people/PhotoStrip';
@@ -48,7 +49,16 @@ const PersonDetailScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // Main user: flag old avatars that look unlike the rest (runs once the face data exists)
   useEffect(() => {
-    if (personId === ME_ID) setFlagged(runMainAvatarCheckOnce().flagged);
+    if (personId !== ME_ID) return;
+    let active = true;
+    setFlagged(runMainAvatarCheckOnce().flagged);
+    // Embeddings may still be missing: check again once the sync has caught up
+    void syncGallery().then(() => {
+      if (active) setFlagged(runMainAvatarCheckOnce().flagged);
+    });
+    return () => {
+      active = false;
+    };
   }, [personId, allPhotos]);
 
   const addFromAlbum = useCallback(async () => {

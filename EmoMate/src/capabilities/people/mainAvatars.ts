@@ -4,7 +4,7 @@
  */
 import { usePeopleStore } from '../../store/peopleStore';
 import { loadKV, saveKV } from './peopleKV';
-import { getGallery } from './recognition/gallerySync';
+import { getGallery, hasNoFace } from './recognition/gallerySync';
 import { cosine, l2normalize } from './recognition/vectors';
 import { ME_ID, type PersonPhoto } from './types';
 
@@ -35,7 +35,7 @@ interface CheckState {
 
 /**
  * Runs the check once, then returns the stored result (minus deleted photos). While the
- * main user's embeddings are missing for any avatar the check is not marked done, so it
+ * an avatar is neither embedded nor known to be face-less the check is not marked done, so it
  * runs again once the gallery sync has caught up.
  */
 export function runMainAvatarCheckOnce(): { flagged: string[] } {
@@ -48,7 +48,8 @@ export function runMainAvatarCheckOnce(): { flagged: string[] } {
   const mePhotoIds = photos.filter((p) => p.personId === ME_ID).map((p) => p.id);
   const faces = getGallery().filter((f) => f.personId === ME_ID);
   const embedded = new Set(faces.map((f) => f.photoId));
-  if (mePhotoIds.length === 0 || mePhotoIds.some((id) => !embedded.has(id))) return { flagged: [] };
+  // Ready: embedded, or known to have no face; wait for the rest, and for at least one face
+  if (embedded.size === 0 || mePhotoIds.some((id) => !embedded.has(id) && !hasNoFace(id))) return { flagged: [] };
   const flagged = findOutlierAvatars(faces);
   saveKV<CheckState>(MAIN_AVATAR_CHECK_KEY, { done: true, flagged });
   return { flagged };

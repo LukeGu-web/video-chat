@@ -28,6 +28,11 @@ export function getGallery(): GalleryFace[] {
   return cache;
 }
 
+/** True when the last sync found no face in this photo (so it will never have an embedding) */
+export function hasNoFace(photoId: string): boolean {
+  return noFace.has(photoId);
+}
+
 async function syncOnce(): Promise<void> {
   const photos = usePeopleStore.getState().photos;
   const plan = syncPlan(photos, loadFaceEmbeddingKeys(), EMBEDDING_MODEL_VERSION);
