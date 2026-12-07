@@ -70,3 +70,32 @@ describe('buildCacheableAPIRequestConfig', () => {
     expect(cfg.contextMessages.some((m) => 'cache_control' in m)).toBe(false);
   });
 });
+
+describe('cache invariant', () => {
+  beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(NOW));
+  afterEach(() => jest.restoreAllMocks());
+
+  it('the fixed block does not change with turn, text emotion or conversation type', () => {
+    const history = [msg('u1', 'user', '你好', 0)];
+    const a = buildCacheableAPIRequestConfig(history, { apiKey: 'k', backgroundStory: 'B' }, 'simple', 'P', 'M', {
+      textEmotion: 'happy',
+    });
+    const b = buildCacheableAPIRequestConfig(
+      history,
+      {
+        apiKey: 'k',
+        backgroundStory: 'B',
+        turn: {
+          frame: { camera: 'front', presentLines: '- [f1] X', unrecognizedOthers: 1, faceEmotion: 'joy', objects: ['书'], photo: 'sent', lookOffered: true },
+          shortTerm: '# 短期记忆\nS',
+        },
+      },
+      'storytelling',
+      'P',
+      'M',
+      { rag: 'R', textEmotion: 'sad' }
+    );
+    expect(b.systemMessage[0].text).toBe(a.systemMessage[0].text);
+    expect(b.systemMessage[1].text).toBe(a.systemMessage[1].text);
+  });
+});

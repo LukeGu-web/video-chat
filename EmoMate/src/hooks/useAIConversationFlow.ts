@@ -44,7 +44,7 @@ import {
   type UseFaceRecognitionReturn,
 } from '../capabilities/people/recognition';
 import { mergePresentFaces, type UsePerceptionReturn } from '../capabilities/perception';
-import { buildShortTermBlock, type FrameInput } from '../capabilities/prompt';
+import { buildShortTermBlock, buildTurnFrame } from '../capabilities/prompt';
 
 const FOLLOW_UP_KEY = 'follow_up_state';
 
@@ -165,17 +165,14 @@ export const useAIConversationFlow = (
           ? buildFollowUpPrompt(listAskable(usePeopleStore.getState().people, followUpState, endedAt))
           : undefined;
 
-        // Current frame: facts from the phone right now (no fresh scene = no picture)
-        const scene = perception.sceneFacts();
-        const frame: FrameInput = {
-          camera: scene?.camera ?? null,
+        // Current frame: facts from the phone right now; no fresh scene and no photo = no picture
+        const frame = buildTurnFrame({
+          scene: perception.sceneFacts(),
+          position,
           presentLines: peopleParts?.presentLines,
-          unrecognizedOthers: scene?.unrecognizedOthers ?? 0,
-          faceEmotion: scene?.faceEmotion ?? null,
-          objects: scene?.objects ?? [],
           photo: sendImage ? 'sent' : moment ? 'kept-on-phone' : null,
           lookOffered,
-        };
+        });
         // Short-term memory: people seen earlier, recent changes, follow-up questions
         const { entries, session } = useObservationStore.getState();
         const shortTerm = buildShortTermBlock({

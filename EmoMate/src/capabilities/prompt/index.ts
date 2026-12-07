@@ -12,3 +12,4 @@ export type { FrameInput } from './frameBlock';
 export { selectChatWindow } from './chatWindow';
 export { buildSystemBlocks } from './assemble';
 export type { CacheableSystemBlock } from './assemble';
+export { buildTurnFrame } from './turnFrame';
