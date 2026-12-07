@@ -30,3 +30,14 @@ export const FRAME_MIN_FACE_WIDTH = 0.12;
 export const FRAME_SURE = 0.42;
 export const FRAME_MAYBE = 0.3;
 export const FRAME_MARGIN = 0.1;
+
+/** Frame recognition: samples needed before the first verdict of a track */
+export const FRAME_FIRST_SAMPLES = 3;
+/** Frame recognition: newest samples kept per track and averaged */
+export const FRAME_AVG_SAMPLES = 5;
+/** Frame recognition: recheck interval with several faces in view */
+export const FRAME_RECHECK_MS = 30_000;
+/** Frame recognition: recheck interval with a single face in view */
+export const FRAME_RECHECK_SINGLE_MS = 60_000;
+/** Frame recognition: consecutive agreeing rechecks needed to change a binding */
+export const FRAME_REBIND_CONFIRMATIONS = 2;
