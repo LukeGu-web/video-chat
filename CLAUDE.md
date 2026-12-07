@@ -283,11 +283,11 @@ Zustand stores are organized by domain:
 
 ### Prompt Caching Strategy
 
-`buildAIContext.ts` uses `cache_control: { type: 'ephemeral' }` on stable system prompt blocks (personality, emotional context) to reduce Claude API costs.
+`buildAIContext.ts` (via `capabilities/prompt/assemble.ts`) sets `cache_control: { type: 'ephemeral' }` at two points: the end of block 1 (fixed: personality, abilities, background story, reply format) and the end of block 2 (long-term memory). RAG, short-term memory and the current frame are not cached; neither is the chat history.
 
 ### Memory Injection
 
-`buildMemoryContext()` assembles a memory block from MMKV (profile + preferences) and SQLite (recent episodes + high-importance facts). This block is system prompt block 2 (long-term memory) with a cache point at its end; it changes only when the profile or memory changes. Short-term memory and the current frame are non-cached blocks.
+`buildMemoryContext()` assembles a memory block from MMKV (profile + preferences) and SQLite (recent episodes + high-importance facts). This block is system prompt block 2 (long-term memory) with a cache point at its end; it changes only when the profile or memory changes. The RAG section that follows it, short-term memory (block 3) and the current frame (block 4) are non-cached.
 
 ## Project Documentation
 
