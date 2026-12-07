@@ -34,14 +34,17 @@ export function resetFrameRec(epoch: number): FrameRecState {
   return { epoch, byTrack: {} };
 }
 
-/** Sort an embedding against the gallery with the frame thresholds */
-/** First meeting: the track is decided as `binding` (the owner confirmed it), no pending rebind */
-export function setDecided(s: FrameRecState, trackingId: number, binding: Binding): FrameRecState {
+/**
+ * First meeting: the track is decided as `binding` (the owner confirmed it), no pending rebind;
+ * stamped as checked now, so the next recheck waits a full interval
+ */
+export function setDecided(s: FrameRecState, trackingId: number, binding: Binding, now: number): FrameRecState {
   const t = s.byTrack[trackingId];
   if (!t) return s;
-  return { ...s, byTrack: { ...s.byTrack, [trackingId]: { ...t, decided: binding, pending: null } } };
+  return { ...s, byTrack: { ...s.byTrack, [trackingId]: { ...t, decided: binding, decidedAt: now, pending: null } } };
 }
 
+/** Sort an embedding against the gallery with the frame thresholds */
 export function classifyFrame(embedding: Float32Array, gallery: GalleryFace[]): Verdict {
   const [first, second] = scorePeople(embedding, gallery);
   if (!first || first.score < FRAME_MAYBE) return { kind: 'stranger', personId: null, score: first?.score ?? 0 };
@@ -98,22 +101,40 @@ export function dueTracks(s: FrameRecState, faceCount: number, now: number): num
   return due.length ? [due[0].id] : [];
 }
 
+export interface DecideOptions {
+  /**
+   * The gallery has no avatar of the main user yet: a track decided as the user (confirmed by
+   * the owner at the first meeting) cannot be judged against it, so verdicts other than the
+   * user draw no conclusion for it
+   */
+  protectMe?: boolean;
+}
+
+/** The binding a verdict means for a track, after the options; null draws no conclusion */
+function effectiveBinding(t: TrackRecognition, verdict: Verdict, opts: DecideOptions): Binding | null {
+  const binding = bindingOf(verdict);
+  if (!binding) return null;
+  if (opts.protectMe && t.decided?.kind === 'me' && binding.kind !== 'me') return null;
+  return binding;
+}
+
 /** Apply a verdict to a track; changed is the new binding when the track is bound or rebound */
 export function decide(
   s: FrameRecState,
   trackingId: number,
   verdict: Verdict,
-  now: number
+  now: number,
+  opts: DecideOptions = {}
 ): { state: FrameRecState; changed: Binding | null } {
   const t = s.byTrack[trackingId];
   if (!t) return { state: s, changed: null };
-  const binding = bindingOf(verdict);
+  const binding = effectiveBinding(t, verdict, opts);
   let decided = t.decided;
   let pending = t.pending;
   let changed: Binding | null = null;
 
   if (!binding) {
-    // A maybe breaks any run of agreeing rechecks
+    // A maybe (or a verdict ignored by the options) breaks any run of agreeing rechecks
     pending = null;
   } else if (!decided) {
     decided = binding;

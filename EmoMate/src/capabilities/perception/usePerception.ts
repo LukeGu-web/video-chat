@@ -30,6 +30,7 @@ import {
   type Binding,
   type FrameRecState,
 } from '../people/recognition/frameRecognition';
+import { galleryHasMe } from '../people/recognition/classify';
 import { getGallery } from '../people/recognition/gallerySync';
 import { currentSessionState } from '../people/recognition/recognitionStore';
 import type { UseFaceRecognitionReturn } from '../people/recognition/useFaceRecognition';
@@ -233,8 +234,11 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       const epoch = frameRecRef.current.epoch;
       const kept = lastAverageRef.current.epoch === epoch ? lastAverageRef.current.byTrack : {};
       lastAverageRef.current = { epoch, byTrack: { ...kept, [trackingId]: avg } };
-      const verdict = classifyFrame(avg, getGallery());
-      const decided = decide(frameRecRef.current, trackingId, verdict, now);
+      const gallery = getGallery();
+      const verdict = classifyFrame(avg, gallery);
+      // No avatar of the main user yet: a track confirmed as the user at the first meeting
+      // keeps that binding (the self avatar retries during this visit)
+      const decided = decide(frameRecRef.current, trackingId, verdict, now, { protectMe: !galleryHasMe(gallery) });
       frameRecRef.current = decided.state;
       const binding: Binding | null = decided.changed;
       if (!binding) return [];
@@ -362,11 +366,12 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
 
   const bindMe = useCallback(
     (label: string): boolean => {
-      const r = claimTrackAsMe(tracksRef.current, label, Date.now());
+      const now = Date.now();
+      const r = claimTrackAsMe(tracksRef.current, label, now);
       if (r.trackingId === null) return false;
       tracksRef.current = r.state;
       // Frame recognition agrees, so a later recheck neither needs confirmations nor rebinds away
-      frameRecRef.current = setDecided(frameRecRef.current, r.trackingId, { kind: 'me' });
+      frameRecRef.current = setDecided(frameRecRef.current, r.trackingId, { kind: 'me' }, now);
       debugLog(TAG, `first meeting: #${r.trackingId} (${label}) is the user`);
       syncUserEmotion();
       return true;

@@ -138,12 +138,49 @@ describe('setDecided (first meeting)', () => {
   it('the track is decided as the user, pending cleared; rechecks saying me change nothing', () => {
     let s = decided(1, { kind: 'stranger' }, 0);
     s.byTrack[1] = { ...s.byTrack[1], pending: { binding: { kind: 'stranger' }, count: 1 } };
-    s = setDecided(s, 1, { kind: 'me' });
+    s = setDecided(s, 1, { kind: 'me' }, 500);
     expect(s.byTrack[1]).toMatchObject({ decided: { kind: 'me' }, pending: null });
     expect(decide(s, 1, sure(me), 1000).changed).toBeNull();
   });
   it('an unknown track changes nothing', () => {
     const s = resetFrameRec(1);
-    expect(setDecided(s, 9, { kind: 'me' })).toBe(s);
+    expect(setDecided(s, 9, { kind: 'me' }, 0)).toBe(s);
   });
+  it('stamps the check time, so the next recheck waits a full interval', () => {
+    const s = setDecided(decided(1, { kind: 'stranger' }, 0), 1, { kind: 'me' }, 100_000);
+    expect(s.byTrack[1].decidedAt).toBe(100_000);
+    expect(dueTracks(s, 1, 100_000 + 59_999)).toEqual([]);
+    expect(dueTracks(s, 1, 160_000)).toEqual([1]);
+  });
+});
+
+describe('protectMe (no avatar of the main user yet)', () => {
+  it('a track decided as the user is not rebound by stranger or person verdicts', () => {
+    let r = decide(decided(1, { kind: 'me' }, 0), 1, stranger(), 60_000, { protectMe: true });
+    r = decide(r.state, 1, stranger(), 120_000, { protectMe: true });
+    r = decide(r.state, 1, sure('p1'), 180_000, { protectMe: true });
+    r = decide(r.state, 1, sure('p1'), 240_000, { protectMe: true });
+    expect(r.changed).toBeNull();
+    expect(r.state.byTrack[1]).toMatchObject({ decided: { kind: 'me' }, pending: null, decidedAt: 240_000 });
+  });
+  it('without protection two stranger rechecks rebind the user', () => {
+    let r = decide(decided(1, { kind: 'me' }, 0), 1, stranger(), 60_000);
+    r = decide(r.state, 1, stranger(), 120_000);
+    expect(r.changed).toEqual({ kind: 'stranger' });
+  });
+  it('protection only concerns tracks decided as the user', () => {
+    let r = decide(decided(2, { kind: 'person', personId: 'p1' }, 0), 2, stranger(), 30_000, { protectMe: true });
+    r = decide(r.state, 2, stranger(), 60_000, { protectMe: true });
+    expect(r.changed).toEqual({ kind: 'stranger' });
+  });
+});
+
+it('top-1 jumping between p2 and p3 resets the pending count (no rebind)', () => {
+  let r = decide(decided(7, { kind: 'person', personId: 'p1' }, 0), 7, sure('p2'), 30_000);
+  r = decide(r.state, 7, sure('p3'), 60_000);
+  r = decide(r.state, 7, sure('p2'), 90_000);
+  r = decide(r.state, 7, sure('p3'), 120_000);
+  expect(r.changed).toBeNull();
+  expect(r.state.byTrack[7].decided).toEqual({ kind: 'person', personId: 'p1' });
+  expect(r.state.byTrack[7].pending).toEqual({ binding: { kind: 'person', personId: 'p3' }, count: 1 });
 });

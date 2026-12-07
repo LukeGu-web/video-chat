@@ -16,7 +16,13 @@ import { deletePhotoRow, insertPhoto } from './peopleDatabase';
 import { deletePhotoFiles, personDir } from './personFiles';
 import { ME_ID, type PersonPhoto } from './types';
 import { loadKV, saveKV } from './peopleKV';
-import { localDay, recordSelfAvatarAttempt, shouldTrySelfAvatar, type SelfAvatarState } from './selfAvatar';
+import {
+  localDay,
+  recordSelfAvatarAttempt,
+  shouldTrySelfAvatar,
+  type SelfAvatarOutcome,
+  type SelfAvatarState,
+} from './selfAvatar';
 
 /** Extra margin around a face crop, as a share of the face size */
 const CROP_PADDING = 0.25;
@@ -130,10 +136,13 @@ export async function saveSelfAvatar(tempUri: string): Promise<boolean> {
 // v3: resets the attempt count used up while the avatar folder could not be created
 const SELF_AVATAR_KEY = 'self_avatar_state_v3';
 
-/** After a turn without any photo: maybe take an avatar of the main user (alone in view, limited per day) */
+/**
+ * After a turn without any photo: maybe take an avatar of the main user (alone in view, limited
+ * per day). A try that took no photo is not counted.
+ */
 export async function maybeCaptureSelfAvatar(
   meAlone: boolean,
-  capture: () => Promise<boolean>
+  capture: () => Promise<SelfAvatarOutcome>
 ): Promise<void> {
   const now = Date.now();
   const today = localDay(now);
@@ -143,8 +152,8 @@ export async function maybeCaptureSelfAvatar(
     debugLog('selfAvatar', 'skipped', { meAlone, photoCount, state, today });
     return;
   }
-  const saved = await capture();
-  const next = recordSelfAvatarAttempt(state, today, saved);
-  saveKV(SELF_AVATAR_KEY, next);
-  debugLog('selfAvatar', 'attempt', { saved, ...next });
+  const outcome = await capture();
+  const next = recordSelfAvatarAttempt(state, today, outcome);
+  if (next !== state) saveKV(SELF_AVATAR_KEY, next);
+  debugLog('selfAvatar', 'attempt', { outcome, ...next });
 }

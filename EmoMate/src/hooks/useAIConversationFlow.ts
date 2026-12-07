@@ -254,7 +254,7 @@ export const useAIConversationFlow = (
         if (!moment && lookStartedAt === null && recognition) {
           void maybeCaptureSelfAvatar(perception.meAlone(), async () => {
             const target = perception.meEmbedding();
-            return target ? recognition.captureSelfAvatar(target, perception.meAlone) : false;
+            return target ? recognition.captureSelfAvatar(target, perception.meAlone) : 'no-photo';
           });
         }
 

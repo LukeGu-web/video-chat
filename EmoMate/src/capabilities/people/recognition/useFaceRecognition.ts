@@ -31,7 +31,7 @@ import {
 } from '../firstMeeting';
 import { FIRST_MEET_KEY, FIRST_MEET_RETRY_MS } from '../peopleConfig';
 import { loadKV, saveKV } from '../peopleKV';
-import { localDay } from '../selfAvatar';
+import { localDay, type SelfAvatarOutcome } from '../selfAvatar';
 import { GREET_SILENCE_MS } from './recognitionConfig';
 import { mentionedPeopleIn } from '../mentions';
 import { savePersonPhoto, saveSelfAvatar } from '../personPhotos';
@@ -88,9 +88,10 @@ export interface UseFaceRecognitionReturn {
   /**
    * Takes one silent photo and saves the face in it most like `target` (the user's frame
    * embedding) as the user's avatar, if that face is surely the user; false otherwise.
-   * `stillAlone` is checked right before the photo (the user must still be alone in view)
+   * `stillAlone` is checked right before the photo (the user must still be alone in view).
+   * 'no-photo' when no photo was taken (not counted as an attempt)
    */
-  captureSelfAvatar: (target: Float32Array, stillAlone: () => boolean) => Promise<boolean>;
+  captureSelfAvatar: (target: Float32Array, stillAlone: () => boolean) => Promise<SelfAvatarOutcome>;
   /**
    * Recognizes the faces in a photo, waiting at most `waitMs`; resolves to the labels of
    * the faces other than the user, or null when recognition did not finish
@@ -118,6 +119,9 @@ export interface UseFaceRecognitionReturn {
     texts: string[];
   }) => Promise<{ overriddenPersonIds: string[] }>;
 }
+
+/** A crop from a silent photo: its temporary file (null when none) and whether a photo was taken */
+type CropResult = { uri: string | null; tookPhoto: boolean };
 
 /** One face of a recognized photo: its session label (null for the user or no label) */
 type PhotoFace = { faceLabel: string | null; isMe: boolean };
@@ -214,7 +218,8 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   /**
    * One silent photo; the clear face in it most like `target` is kept (its temporary crop
    * file is returned, the caller owns it), the photo and the other crops are deleted.
-   * Null when the camera is off, the photo failed or timed out, or no face matched.
+   * No crop when the camera is off, the photo failed or timed out, or no face matched;
+   * tookPhoto is false when no photo was even tried (not ready, camera off).
    * `ready` is checked right before the photo; `accept` must approve the chosen face.
    */
   const cropFromPhoto = useCallback(
@@ -222,17 +227,21 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       target: Float32Array,
       what: string,
       opts: { ready?: () => boolean; accept?: (embedding: Float32Array) => boolean } = {}
-    ): Promise<string | null> => {
-      const run = cropChainRef.current.then(async (): Promise<string | null> => {
+    ): Promise<CropResult> => {
+      const run = cropChainRef.current.then(async (): Promise<CropResult> => {
         if (opts.ready && !opts.ready()) {
           debugLog('FaceRecognition', `crop for ${what}: no longer ready, no photo`);
-          return null;
+          return { uri: null, tookPhoto: false };
         }
         const capture = paramsRef.current.captureNowRef.current;
-        const photoUri = capture ? await withTimeout(capture({ silent: true }), CROP_CAPTURE_TIMEOUT_MS) : null;
+        if (!capture) {
+          debugLog('FaceRecognition', `crop for ${what}: camera off, no photo`);
+          return { uri: null, tookPhoto: false };
+        }
+        const photoUri = await withTimeout(capture({ silent: true }), CROP_CAPTURE_TIMEOUT_MS);
         if (!photoUri) {
           debugLog('FaceRecognition', `crop for ${what}: no photo`);
-          return null;
+          return { uri: null, tookPhoto: true };
         }
         try {
           const faces = await embedFacesInPhoto(photoUri);
@@ -247,10 +256,10 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
           faces.forEach((f) => {
             if (f.cropUri !== chosen) void safeDeleteFile(f.cropUri);
           });
-          return chosen;
+          return { uri: chosen, tookPhoto: true };
         } catch (error) {
           console.warn('[FaceRecognition] Crop photo failed', error);
-          return null;
+          return { uri: null, tookPhoto: true };
         } finally {
           void safeDeleteFile(photoUri);
         }
@@ -271,7 +280,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       const face = faces.find((f) => f.label === label);
       if (!face) return null;
       if (face.cropUri) return face.cropUri;
-      const cropUri = await cropFromPhoto(face.embedding, label);
+      const { uri: cropUri } = await cropFromPhoto(face.embedding, label);
       if (!cropUri) return null;
       // Labels restart in a new session: the crop belongs only to the session it was taken for
       let kept = false;
@@ -290,16 +299,16 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   );
 
   const captureSelfAvatar = useCallback(
-    async (target: Float32Array, stillAlone: () => boolean): Promise<boolean> => {
+    async (target: Float32Array, stillAlone: () => boolean): Promise<SelfAvatarOutcome> => {
       // A face surely recognized as the user (or, with no avatar of the user yet, the face most
       // like the owner confirmed at the first meeting) becomes the user's avatar
-      const cropUri = await cropFromPhoto(target, 'me', {
+      const { uri: cropUri, tookPhoto } = await cropFromPhoto(target, 'me', {
         ready: stillAlone,
         accept: (embedding) => acceptSelfAvatarFace(embedding, getGallery()),
       });
-      if (!cropUri) return false;
+      if (!cropUri) return tookPhoto ? 'not-saved' : 'no-photo';
       try {
-        return await saveSelfAvatar(cropUri);
+        return (await saveSelfAvatar(cropUri)) ? 'saved' : 'not-saved';
       } finally {
         void safeDeleteFile(cropUri);
       }

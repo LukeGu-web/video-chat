@@ -26,9 +26,15 @@ describe('shouldTrySelfAvatar', () => {
 
 describe('recordSelfAvatarAttempt', () => {
   it('counts attempts and resets on a new day', () => {
-    const once = recordSelfAvatarAttempt(fresh, '2026-12-03', false);
+    const once = recordSelfAvatarAttempt(fresh, '2026-12-03', 'not-saved');
     expect(once).toEqual({ day: '2026-12-03', attempts: 1, savedToday: false });
-    expect(recordSelfAvatarAttempt(once, '2026-12-03', true)).toEqual({ day: '2026-12-03', attempts: 2, savedToday: true });
-    expect(recordSelfAvatarAttempt(once, '2026-12-04', false)).toEqual({ day: '2026-12-04', attempts: 1, savedToday: false });
+    expect(recordSelfAvatarAttempt(once, '2026-12-03', 'saved')).toEqual({ day: '2026-12-03', attempts: 2, savedToday: true });
+    expect(recordSelfAvatarAttempt(once, '2026-12-04', 'not-saved')).toEqual({ day: '2026-12-04', attempts: 1, savedToday: false });
+  });
+
+  it('no photo taken (no target, no longer alone, camera off, user photo first): nothing counted', () => {
+    const once = recordSelfAvatarAttempt(fresh, '2026-12-03', 'not-saved');
+    expect(recordSelfAvatarAttempt(once, '2026-12-03', 'no-photo')).toBe(once);
+    expect(recordSelfAvatarAttempt(fresh, '2026-12-03', 'no-photo')).toBe(fresh);
   });
 });
