@@ -165,6 +165,37 @@ export function shouldAutoSave(
   return personPhotos.every((p) => !p.embedding || cosine(face.embedding, p.embedding) < AUTO_AVATAR_MAX_SIMILARITY);
 }
 
+/**
+ * The face an automatic avatar was started for, if it is still the same sure person of the
+ * same chat session (a photo takes a while; a correction or a new session may come meanwhile)
+ */
+export function autoSaveTarget(
+  state: SessionState,
+  label: string,
+  expected: { sessionId: string; personId: string }
+): SessionFace | null {
+  if (state.sessionId !== expected.sessionId) return null;
+  const face = state.faces.find((f) => f.label === label);
+  if (!face || face.kind !== 'sure' || face.personId !== expected.personId) return null;
+  return face;
+}
+
+/**
+ * Gives a face crop taken for `label` to that face, only in the session it was taken for
+ * (labels restart in a new session) and only when the face has no crop yet
+ */
+export function attachCrop(
+  state: SessionState,
+  sessionId: string,
+  label: string,
+  cropUri: string
+): { state: SessionState; kept: boolean } {
+  if (state.sessionId !== sessionId) return { state, kept: false };
+  const face = state.faces.find((f) => f.label === label);
+  if (!face || face.cropUri) return { state, kept: false };
+  return { state: { ...state, faces: state.faces.map((f) => (f === face ? { ...f, cropUri } : f)) }, kept: true };
+}
+
 export function recordAutoSave(state: SessionState, label: string, personId: string, photoId: string): SessionState {
   return {
     ...state,

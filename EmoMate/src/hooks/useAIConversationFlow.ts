@@ -240,11 +240,11 @@ export const useAIConversationFlow = (
         }
 
         // A turn without any photo may take an avatar of the main user when alone in view (limited per day);
-        // the crop is the face in the photo most like the user's frame embedding
+        // the crop is the face in the photo most like the user's frame embedding, and it must be surely the user
         if (!moment && lookStartedAt === null && recognition) {
           void maybeCaptureSelfAvatar(perception.meAlone(), async () => {
             const target = perception.meEmbedding();
-            return target ? recognition.captureSelfAvatar(target) : false;
+            return target ? recognition.captureSelfAvatar(target, perception.meAlone) : false;
           });
         }
 

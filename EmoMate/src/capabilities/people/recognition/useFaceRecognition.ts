@@ -20,7 +20,7 @@ import { ME_ID } from '../types';
 import { displayName, fieldText } from '../fields';
 import { mentionedPeopleIn } from '../mentions';
 import { savePersonPhoto, saveSelfAvatar } from '../personPhotos';
-import { assignFaces, type Verdict } from './classify';
+import { assignFaces, isSureMe, type Verdict } from './classify';
 import { embedFacesInPhoto, warmUpEmbedder } from './faceEmbedder';
 import { resolveFaceTags } from './faceTag';
 import { getGallery, syncGallery } from './gallerySync';
@@ -38,6 +38,8 @@ import {
   facesInView,
   recordAutoSave,
   refreshMentioned,
+  attachCrop,
+  autoSaveTarget,
   touchInView,
   shouldAutoSave,
   type RecognizedFace as VerdictFace,
@@ -62,9 +64,10 @@ export interface UseFaceRecognitionReturn {
   recognizeFrame: (verdict: Verdict, embedding: Float32Array) => string | null;
   /**
    * Takes one silent photo and saves the face in it most like `target` (the user's frame
-   * embedding) as the user's avatar; false when no photo or no matching clear face
+   * embedding) as the user's avatar, if that face is surely the user; false otherwise.
+   * `stillAlone` is checked right before the photo (the user must still be alone in view)
    */
-  captureSelfAvatar: (target: Float32Array) => Promise<boolean>;
+  captureSelfAvatar: (target: Float32Array, stillAlone: () => boolean) => Promise<boolean>;
   /**
    * Recognizes the faces in a photo, waiting at most `waitMs`; resolves to the labels of
    * the faces other than the user, or null when recognition did not finish
@@ -99,31 +102,54 @@ function describePerson(personId: string): { name: string; text: string } {
   return { name, text: relation ? `${name}(${relation})` : name };
 }
 
+/** Avatars of a person with the gallery embedding of each (for the near-copy check) */
+function avatarsOf(personId: string): { singleFace: boolean; embedding?: Float32Array }[] {
+  const gallery = getGallery();
+  return usePeopleStore
+    .getState()
+    .photos.filter((p) => p.personId === personId)
+    .map((p) => ({
+      singleFace: p.singleFace,
+      embedding: gallery.find((g) => g.photoId === p.id && g.personId === personId)?.embedding,
+    }));
+}
+
+async function autoSaveAvatarsNow(labels: string[], cropForLabel: (label: string) => Promise<string | null>): Promise<void> {
+  for (const label of labels) {
+    const before = currentSessionState();
+    const face = before.faces.find((f) => f.label === label);
+    if (!face?.personId) continue;
+    const personId = face.personId;
+    if (!shouldAutoSave(face, before, avatarsOf(personId))) continue;
+    const cropUri = await cropForLabel(label);
+    if (!cropUri) continue;
+    // The photo took a while: still the same person of the same session, and still worth saving
+    const after = currentSessionState();
+    const still = autoSaveTarget(after, label, { sessionId: before.sessionId, personId });
+    if (!still || !shouldAutoSave(still, after, avatarsOf(personId))) {
+      debugLog('FaceRecognition', `auto avatar for ${label} dropped (changed while taking the photo)`);
+      continue;
+    }
+    const saved = await savePersonPhoto(personId, cropUri, null, { requireSingleFace: true, source: 'auto' });
+    if (saved) {
+      updateSessionState((s) => recordAutoSave(s, label, personId, saved.id));
+      debugLog('FaceRecognition', `auto avatar for ${personId} (${label})`);
+    }
+  }
+}
+
+// Automatic avatars run one batch at a time (frame verdicts and turn photos may overlap)
+let autoSaveChain: Promise<void> = Promise.resolve();
+
 /**
  * Saves recognized faces as new avatars when they add something (sure, not full, not a near
  * copy). A face without a crop gets one from a photo; when that fails nothing is recorded,
  * so the next time the person is recognized it tries again.
  */
-async function autoSaveAvatars(labels: string[], cropForLabel: (label: string) => Promise<string | null>): Promise<void> {
-  const gallery = getGallery();
-  for (const label of labels) {
-    const state = currentSessionState();
-    const face = state.faces.find((f) => f.label === label);
-    if (!face?.personId) continue;
-    const photos = usePeopleStore.getState().photos.filter((p) => p.personId === face.personId);
-    const personPhotos = photos.map((p) => ({
-      singleFace: p.singleFace,
-      embedding: gallery.find((g) => g.photoId === p.id && g.personId === face.personId)?.embedding,
-    }));
-    if (!shouldAutoSave(face, state, personPhotos)) continue;
-    const cropUri = await cropForLabel(label);
-    if (!cropUri) continue;
-    const saved = await savePersonPhoto(face.personId, cropUri, null, { requireSingleFace: true, source: 'auto' });
-    if (saved) {
-      updateSessionState((s) => recordAutoSave(s, label, face.personId!, saved.id));
-      debugLog('FaceRecognition', `auto avatar for ${face.personId} (${label})`);
-    }
-  }
+function autoSaveAvatars(labels: string[], cropForLabel: (label: string) => Promise<string | null>): Promise<void> {
+  const run = autoSaveChain.then(() => autoSaveAvatarsNow(labels, cropForLabel));
+  autoSaveChain = run.catch((error) => console.warn('[FaceRecognition] Auto avatar failed', error));
+  return autoSaveChain;
 }
 
 export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRecognitionReturn {
@@ -141,33 +167,51 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
    * One silent photo; the clear face in it most like `target` is kept (its temporary crop
    * file is returned, the caller owns it), the photo and the other crops are deleted.
    * Null when the camera is off, the photo failed or timed out, or no face matched.
+   * `ready` is checked right before the photo; `accept` must approve the chosen face.
    */
-  const cropFromPhoto = useCallback((target: Float32Array, what: string): Promise<string | null> => {
-    const run = cropChainRef.current.then(async (): Promise<string | null> => {
-      const capture = paramsRef.current.captureNowRef.current;
-      const photoUri = capture ? await withTimeout(capture({ silent: true }), CROP_CAPTURE_TIMEOUT_MS) : null;
-      if (!photoUri) {
-        debugLog('FaceRecognition', `crop for ${what}: no photo`);
-        return null;
-      }
-      try {
-        const faces = await embedFacesInPhoto(photoUri);
-        const chosen = pickCropFor(target, faces);
-        faces.forEach((f) => {
-          if (f.cropUri !== chosen) void safeDeleteFile(f.cropUri);
-        });
-        if (!chosen) debugLog('FaceRecognition', `crop for ${what}: no matching face among ${faces.length}`);
-        return chosen;
-      } catch (error) {
-        console.warn('[FaceRecognition] Crop photo failed', error);
-        return null;
-      } finally {
-        void safeDeleteFile(photoUri);
-      }
-    });
-    cropChainRef.current = run.catch(() => null);
-    return run;
-  }, []);
+  const cropFromPhoto = useCallback(
+    (
+      target: Float32Array,
+      what: string,
+      opts: { ready?: () => boolean; accept?: (embedding: Float32Array) => boolean } = {}
+    ): Promise<string | null> => {
+      const run = cropChainRef.current.then(async (): Promise<string | null> => {
+        if (opts.ready && !opts.ready()) {
+          debugLog('FaceRecognition', `crop for ${what}: no longer ready, no photo`);
+          return null;
+        }
+        const capture = paramsRef.current.captureNowRef.current;
+        const photoUri = capture ? await withTimeout(capture({ silent: true }), CROP_CAPTURE_TIMEOUT_MS) : null;
+        if (!photoUri) {
+          debugLog('FaceRecognition', `crop for ${what}: no photo`);
+          return null;
+        }
+        try {
+          const faces = await embedFacesInPhoto(photoUri);
+          let chosen = pickCropFor(target, faces);
+          const chosenFace = faces.find((f) => f.cropUri === chosen);
+          if (chosenFace && opts.accept && !opts.accept(chosenFace.embedding)) {
+            debugLog('FaceRecognition', `crop for ${what}: matching face not accepted`);
+            chosen = null;
+          } else if (!chosen) {
+            debugLog('FaceRecognition', `crop for ${what}: no matching face among ${faces.length}`);
+          }
+          faces.forEach((f) => {
+            if (f.cropUri !== chosen) void safeDeleteFile(f.cropUri);
+          });
+          return chosen;
+        } catch (error) {
+          console.warn('[FaceRecognition] Crop photo failed', error);
+          return null;
+        } finally {
+          void safeDeleteFile(photoUri);
+        }
+      });
+      cropChainRef.current = run.catch(() => null);
+      return run;
+    },
+    []
+  );
 
   /**
    * A face crop for a session face: the one an earlier photo gave it, or one from a new
@@ -175,34 +219,35 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
    */
   const cropForLabel = useCallback(
     async (label: string): Promise<string | null> => {
-      const face = currentSessionState().faces.find((f) => f.label === label);
+      const { sessionId, faces } = currentSessionState();
+      const face = faces.find((f) => f.label === label);
       if (!face) return null;
       if (face.cropUri) return face.cropUri;
       const cropUri = await cropFromPhoto(face.embedding, label);
       if (!cropUri) return null;
-      // The face may have left the session meanwhile (new session): the crop is not kept then
+      // Labels restart in a new session: the crop belongs only to the session it was taken for
       let kept = false;
-      updateSessionState((s) => ({
-        ...s,
-        faces: s.faces.map((f) => {
-          if (f.label !== label || f.cropUri) return f;
-          kept = true;
-          return { ...f, cropUri };
-        }),
-      }));
-      if (!kept) {
-        const current = currentSessionState().faces.find((f) => f.label === label)?.cropUri;
-        void safeDeleteFile(cropUri);
-        return current ?? null;
-      }
-      return cropUri;
+      updateSessionState((s) => {
+        const r = attachCrop(s, sessionId, label, cropUri);
+        kept = r.kept;
+        return r.state;
+      });
+      if (kept) return cropUri;
+      void safeDeleteFile(cropUri);
+      const now = currentSessionState();
+      // Same session, but a turn photo gave the face a crop meanwhile: use that one
+      return now.sessionId === sessionId ? (now.faces.find((f) => f.label === label)?.cropUri ?? null) : null;
     },
     [cropFromPhoto]
   );
 
   const captureSelfAvatar = useCallback(
-    async (target: Float32Array): Promise<boolean> => {
-      const cropUri = await cropFromPhoto(target, 'me');
+    async (target: Float32Array, stillAlone: () => boolean): Promise<boolean> => {
+      // Only a face surely recognized as the user becomes the user's avatar
+      const cropUri = await cropFromPhoto(target, 'me', {
+        ready: stillAlone,
+        accept: (embedding) => isSureMe(embedding, getGallery()),
+      });
       if (!cropUri) return false;
       try {
         return await saveSelfAvatar(cropUri);
@@ -250,7 +295,8 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       const sureLabels = state.faces
         .filter((f) => f.kind === 'sure' && recognized.some((r) => !r.isMe && r.personId === f.personId))
         .map((f) => f.label);
-      await autoSaveAvatars(sureLabels, cropForLabel);
+      // Not awaited: an automatic avatar may wait for a crop photo, the turn must not
+      void autoSaveAvatars(sureLabels, cropForLabel);
       // The user's own crop is not needed
       recognized.forEach((r) => {
         if (r.isMe && r.cropUri) void safeDeleteFile(r.cropUri);

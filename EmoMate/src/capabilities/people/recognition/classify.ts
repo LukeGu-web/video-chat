@@ -44,6 +44,12 @@ export function classifyScores(scores: PersonScore[]): Verdict {
   return { kind, personId: first.personId, score: first.score };
 }
 
+/** The face is surely the main user (photo thresholds) */
+export function isSureMe(embedding: Float32Array, gallery: GalleryFace[]): boolean {
+  const verdict = classifyScores(scorePeople(embedding, gallery));
+  return verdict.kind === 'sure' && verdict.personId === ME_ID;
+}
+
 /**
  * Verdicts for the clear faces of one photo. A face is the user only when it is surely
  * recognized as the user; nobody is assumed to be the user.

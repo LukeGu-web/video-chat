@@ -14,6 +14,8 @@ import {
   refreshMentioned,
   touchInView,
   shouldAutoSave,
+  attachCrop,
+  autoSaveTarget,
   type RecognizedFace,
 } from './sessionFaces';
 
@@ -282,5 +284,43 @@ describe('short-term people', () => {
     const [f] = facesInView(talked, 45 * 60_000);
     expect(f.lastInViewAt).toBe(0);
     expect(f.refreshedAt).toBe(20 * 60_000);
+  });
+});
+
+describe('autoSaveTarget', () => {
+  const s = mergeRecognition(newSession('s1'), 's1', [face()], 100);
+
+  it('gives the face while it is still the same sure person of the same session', () => {
+    expect(autoSaveTarget(s, 'f1', { sessionId: 's1', personId: 'p1' })?.label).toBe('f1');
+  });
+
+  it('gives null after the session changed, the face was reassigned or became unsure', () => {
+    expect(autoSaveTarget({ ...s, sessionId: 's2' }, 'f1', { sessionId: 's1', personId: 'p1' })).toBeNull();
+    const reassigned = { ...s, faces: s.faces.map((f) => ({ ...f, personId: 'p2' })) };
+    expect(autoSaveTarget(reassigned, 'f1', { sessionId: 's1', personId: 'p1' })).toBeNull();
+    const unsure = { ...s, faces: s.faces.map((f) => ({ ...f, kind: 'maybe' as const })) };
+    expect(autoSaveTarget(unsure, 'f1', { sessionId: 's1', personId: 'p1' })).toBeNull();
+    expect(autoSaveTarget(s, 'f9', { sessionId: 's1', personId: 'p1' })).toBeNull();
+  });
+});
+
+describe('attachCrop', () => {
+  const { cropUri: _crop, ...verdict } = face();
+  const s = mergeRecognition(newSession('s1'), 's1', [verdict], 100);
+
+  it('attaches the crop to the face of the same session that has none', () => {
+    const r = attachCrop(s, 's1', 'f1', 'file:///new.jpg');
+    expect(r.kept).toBe(true);
+    expect(r.state.faces[0].cropUri).toBe('file:///new.jpg');
+  });
+
+  it('does not attach in another session (labels restart) or over an existing crop', () => {
+    const other = attachCrop({ ...s, sessionId: 's2' }, 's1', 'f1', 'file:///new.jpg');
+    expect(other.kept).toBe(false);
+    expect(other.state.faces[0].cropUri).toBeUndefined();
+    const withCrop = { ...s, faces: s.faces.map((f) => ({ ...f, cropUri: 'file:///old.jpg' })) };
+    const r = attachCrop(withCrop, 's1', 'f1', 'file:///new.jpg');
+    expect(r.kept).toBe(false);
+    expect(r.state.faces[0].cropUri).toBe('file:///old.jpg');
   });
 });
