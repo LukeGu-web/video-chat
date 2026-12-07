@@ -12,7 +12,7 @@ const base: FrameInput = {
 describe('buildFrameBlock', () => {
   it('without a picture says so and keeps text emotion and length', () => {
     const t = buildFrameBlock({ ...base, camera: null }, 'happy', '1-2句话');
-    expect(t).toContain('现在看不到画面。');
+    expect(t).toContain('现在看不到画面:手机摄像头现在没有画面(可能没开相机权限,或者摄像头出了问题)。问到画面、穿着、手里的东西时,不要说"我看看",直接告诉用户你现在看不到摄像头画面,请他检查一下摄像头。');
     expect(t).not.toContain('画面里的人');
     expect(t).toContain('话里听起来开心');
     expect(t).toContain('这次回答:1-2句话。');

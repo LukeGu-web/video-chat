@@ -41,7 +41,9 @@ export function buildFrameBlock(frame: FrameInput, textEmotion: string, replyLen
     '这是手机现在在本地看到的,是事实;和聊天记录、长期记忆、短期记忆不一致时,以这里为准。',
   ];
   if (frame.camera === null) {
-    lines.push('现在看不到画面。');
+    lines.push(
+      '现在看不到画面:手机摄像头现在没有画面(可能没开相机权限,或者摄像头出了问题)。问到画面、穿着、手里的东西时,不要说"我看看",直接告诉用户你现在看不到摄像头画面,请他检查一下摄像头。'
+    );
   } else {
     lines.push(`用户用的是${frame.camera === 'front' ? '前置' : '后置'}摄像头。`);
     if (frame.presentLines) lines.push(`画面里的人(用户本人不在其中):\n${frame.presentLines}`);

@@ -31,7 +31,7 @@ describe('buildCacheableAPIRequestConfig', () => {
     expect(blocks.filter((b) => b.cache_control).length).toBe(2);
     const frame = blocks[blocks.length - 1].text;
     expect(frame.startsWith('# 当前画面')).toBe(true);
-    expect(frame).toContain('现在看不到画面。');
+    expect(frame).toContain('现在看不到画面:手机摄像头现在没有画面(可能没开相机权限,或者摄像头出了问题)。问到画面、穿着、手里的东西时,不要说"我看看",直接告诉用户你现在看不到摄像头画面,请他检查一下摄像头。');
     expect(frame).toContain('话里听起来难过');
     expect(frame).toContain('这次回答:1-2句话。');
   });
