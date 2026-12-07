@@ -34,9 +34,9 @@ interface CheckState {
 }
 
 /**
- * Runs the check once, then returns the stored result (minus deleted photos). While the
- * an avatar is neither embedded nor known to be face-less the check is not marked done, so it
- * runs again once the gallery sync has caught up.
+ * Runs the check once, then returns the stored result (minus deleted photos). While an
+ * avatar of the main user is neither embedded nor known to be face-less the check is not marked
+ * done, so it runs again once the gallery sync has caught up.
  */
 export function runMainAvatarCheckOnce(): { flagged: string[] } {
   const photos = usePeopleStore.getState().photos;

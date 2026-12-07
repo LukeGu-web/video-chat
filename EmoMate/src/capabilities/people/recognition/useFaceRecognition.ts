@@ -24,13 +24,14 @@ import { displayName, fieldText } from '../fields';
 import {
   firstMeetingLine,
   holdSilenceTopics,
+  firstMeetingOver,
   initialFirstMeetState,
   recordFirstMeetingAsked,
   shouldStartFirstMeeting,
   withoutFirstMeetFace,
   type FirstMeetState,
 } from '../firstMeeting';
-import { FIRST_MEET_KEY, FIRST_MEET_RETRY_MS } from '../peopleConfig';
+import { FIRST_MEET_KEY } from '../peopleConfig';
 import { loadKV, saveKV } from '../peopleKV';
 import { localDay, type SelfAvatarOutcome } from '../selfAvatar';
 import { GREET_SILENCE_MS } from './recognitionConfig';
@@ -212,7 +213,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   // Crop photos run one at a time
   const cropChainRef = useRef<Promise<unknown>>(Promise.resolve());
   // First meeting in progress: the face she asked about
-  const firstMeetRef = useRef<{ label: string; name: string | null; askedAt: number } | null>(null);
+  const firstMeetRef = useRef<{ label: string; name: string | null; askedAt: number; lastInViewAt: number } | null>(null);
   // The first-meeting face offered in the last prompt
   const offeredFirstMeetRef = useRef<string | null>(null);
 
@@ -547,7 +548,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
 
   /**
    * Clears a first meeting that is over (retry time passed, the main user has an avatar, the
-   * face left view) and starts one when every condition holds. True while a first meeting is
+   * face out of view for a grace period) and starts one when every condition holds. True while a first meeting is
    * in progress: the greeting must not speak then (first meeting comes first).
    */
   const checkFirstMeeting = useCallback((now: number, busy: boolean, lastActivityAt: number): boolean => {
@@ -556,7 +557,8 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     const meet = firstMeetRef.current;
     if (meet) {
       const inView = tracked?.faces.some((f) => f.label === meet.label) ?? false;
-      if (now - meet.askedAt >= FIRST_MEET_RETRY_MS || mePhotoCount > 0 || !inView) {
+      if (inView) meet.lastInViewAt = now;
+      if (firstMeetingOver({ now, askedAt: meet.askedAt, mePhotoCount, inView, lastInViewAt: meet.lastInViewAt })) {
         debugLog('FaceRecognition', `first meeting with ${meet.label} over`);
         firstMeetRef.current = null;
         holdSilenceTopics(null);
@@ -583,7 +585,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     if (!label) return false;
     saveKV(FIRST_MEET_KEY, recordFirstMeetingAsked(state, today, now));
     const name = mainUserName();
-    firstMeetRef.current = { label, name, askedAt: now };
+    firstMeetRef.current = { label, name, askedAt: now, lastInViewAt: now };
     holdSilenceTopics(firstMeetRef.current);
     const text = firstMeetingLine(name);
     debugLog('FaceRecognition', `first meeting with ${label}: ${text}`);

@@ -7,9 +7,16 @@ import {
   initialFirstMeetState,
   recordFirstMeetingAsked,
   shouldStartFirstMeeting,
+  firstMeetingOver,
   type FirstMeetState,
 } from './firstMeeting';
-import { FIRST_MEET_KEY, FIRST_MEET_MAX_PER_DAY, FIRST_MEET_RETRY_MS, FIRST_MEET_STABLE_MS } from './peopleConfig';
+import {
+  FIRST_MEET_GONE_GRACE_MS,
+  FIRST_MEET_KEY,
+  FIRST_MEET_MAX_PER_DAY,
+  FIRST_MEET_RETRY_MS,
+  FIRST_MEET_STABLE_MS,
+} from './peopleConfig';
 import { resolveFaceTags } from './recognition/faceTag';
 import { ME_ID } from './types';
 import { buildFrameBlock, type FrameInput } from '../prompt/frameBlock';
@@ -147,5 +154,21 @@ describe('silence topics wait for the first meeting', () => {
     expect(silenceTopicsHeld(1000 + FIRST_MEET_RETRY_MS)).toBe(false);
     holdSilenceTopics(null);
     expect(silenceTopicsHeld(2000)).toBe(false);
+  });
+});
+
+describe('firstMeetingOver', () => {
+  const base = { askedAt: 0, lastInViewAt: 0, mePhotoCount: 0 };
+  it('goes on while the face is in view or gone for less than the grace period', () => {
+    expect(firstMeetingOver({ ...base, now: 1000, inView: true })).toBe(false);
+    // Leaning in: the tracking id changed and the new track has no label yet
+    expect(firstMeetingOver({ ...base, lastInViewAt: 1000, now: 1000 + FIRST_MEET_GONE_GRACE_MS - 1, inView: false })).toBe(false);
+  });
+  it('is over once the face has been gone for the grace period', () => {
+    expect(firstMeetingOver({ ...base, lastInViewAt: 1000, now: 1000 + FIRST_MEET_GONE_GRACE_MS, inView: false })).toBe(true);
+  });
+  it('is over after the retry time or once the main user has an avatar', () => {
+    expect(firstMeetingOver({ ...base, now: FIRST_MEET_RETRY_MS, lastInViewAt: FIRST_MEET_RETRY_MS, inView: true })).toBe(true);
+    expect(firstMeetingOver({ ...base, mePhotoCount: 1, now: 10, inView: true })).toBe(true);
   });
 });

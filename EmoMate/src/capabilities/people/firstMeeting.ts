@@ -4,7 +4,12 @@
  * Pure rules; the timer and the bookkeeping live in useFaceRecognition.
  */
 import type { CameraPosition } from '../perception/types';
-import { FIRST_MEET_MAX_PER_DAY, FIRST_MEET_RETRY_MS, FIRST_MEET_STABLE_MS } from './peopleConfig';
+import {
+  FIRST_MEET_GONE_GRACE_MS,
+  FIRST_MEET_MAX_PER_DAY,
+  FIRST_MEET_RETRY_MS,
+  FIRST_MEET_STABLE_MS,
+} from './peopleConfig';
 
 export type FirstMeetState = { day: string; asked: number; lastAskedAt: number };
 
@@ -44,6 +49,22 @@ export function shouldStartFirstMeeting(args: {
 export function recordFirstMeetingAsked(state: FirstMeetState, today: string, now: number): FirstMeetState {
   const asked = state.day === today ? state.asked : 0;
   return { day: today, asked: asked + 1, lastAskedAt: now };
+}
+
+/**
+ * A first meeting in progress is over: the retry time passed, the main user has an avatar, or
+ * the face has been out of view for FIRST_MEET_GONE_GRACE_MS (`lastInViewAt` is when its label
+ * was last held by a track)
+ */
+export function firstMeetingOver(args: {
+  now: number;
+  askedAt: number;
+  mePhotoCount: number;
+  inView: boolean;
+  lastInViewAt: number;
+}): boolean {
+  if (args.now - args.askedAt >= FIRST_MEET_RETRY_MS || args.mePhotoCount > 0) return true;
+  return !args.inView && args.now - args.lastInViewAt >= FIRST_MEET_GONE_GRACE_MS;
 }
 
 /** What she says to start the first meeting */

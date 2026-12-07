@@ -33,6 +33,11 @@ export const MAX_EXTRACTION_OBSERVATION_LINES = 50;
 export const FIRST_MEET_STABLE_MS = 2000;
 /** First meeting: wait this long before asking again */
 export const FIRST_MEET_RETRY_MS = 3 * 60_000;
+/**
+ * First meeting: the asked-about face must be out of view this long before the first meeting
+ * ends (leaning in can change the tracking id, and the new track has no label for a moment)
+ */
+export const FIRST_MEET_GONE_GRACE_MS = 5000;
 /** First meeting: asked at most this many times per local day */
 export const FIRST_MEET_MAX_PER_DAY = 2;
 /** MMKV key (people KV) of FirstMeetState: { day, asked, lastAskedAt } */
