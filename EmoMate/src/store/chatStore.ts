@@ -37,6 +37,8 @@ export interface ChatMessage {
   conversationType?: 'simple' | 'normal' | 'detailed' | 'storytelling'; // Conversation type (optional, for debugging)
   /** Visual moment photo that went with this message (people memory links it to a person) */
   momentId?: string;
+  /** Assistant reply produced in a turn that carried a picture (photo sent or look result); RAG skips it */
+  sawPicture?: true;
 }
 
 interface ChatState {

@@ -5,6 +5,7 @@
  */
 
 import { useChatStore, ChatMessage } from '../../store/chatStore';
+import { filterRetrievable } from './retrievalFilter';
 import { QueryAnalysis } from './queryAnalyzer';
 import {
   calculateRelevanceScore,
@@ -82,7 +83,8 @@ async function searchConversations(
   analysis: QueryAnalysis
 ): Promise<RetrievalResult['conversations']> {
   const store = useChatStore.getState();
-  const messages = store.chatHistory;
+  // The current window is already in the chat history; old picture descriptions are stale
+  const messages = filterRetrievable(store.chatHistory, Date.now());
 
   const results: RetrievalResult['conversations'] = [];
 

@@ -596,6 +596,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           isVoiceMessage: config?.isVoiceMessage,
           // A photo taken by the look tool belongs to this reply
           ...(lookedMomentId ? { momentId: lookedMomentId } : {}),
+          // RAG must not bring back what she said about a picture
+          ...(enhancedConfig?.image || lookedMomentId ? { sawPicture: true as const } : {}),
         };
 
         // Save to persistent storage

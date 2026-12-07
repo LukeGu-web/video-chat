@@ -176,6 +176,8 @@ iOS App 进入后台时只有约 30 秒执行时间，异步 API 调用会被系
 
 ### 集成方式
 
+RAG 只检索当前聊天窗口(最近 30 分钟)之前的消息(窗口里的已在聊天历史里,包括当前问题),并跳过她描述过画面的回复(`ChatMessage.sawPicture`;旧消息按前一条用户消息有 `momentId`、内容含"画面"或以"我看看"开头判断),见 `retrievalFilter.ts`。
+
 RAG 在 `useChatAI.ts` 中集成：每条用户消息发送前，先执行 RAG 检索，将结果拼入系统提示，再发起 Claude API 调用。未触发检索时（`isRetrievalTriggered: false`），直接跳过，不增加延迟。
 
 ### 相关文件
