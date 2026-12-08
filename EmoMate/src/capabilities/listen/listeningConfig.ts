@@ -9,8 +9,17 @@ export const SHORT_REPLY_WINDOW_MS = 8000;
 /** Pause after the AI stops speaking, to let the speaker tail die out before listening again. */
 export const COOLDOWN_MS = 500;
 
-/** Restart delays after consecutive empty/rejected sessions; the last value is the cap. */
+/** Restart delays after consecutive failed sessions (too short or ended by an error); the last value is the cap. */
 export const BACKOFF_STEPS_MS: readonly number[] = [500, 1000, 2000, 4000, 8000, 10000];
+
+/**
+ * A session that ran at least this long and ended without an error is healthy
+ * (the user was just quiet), so it restarts after QUICK_RESTART_MS instead of backing off.
+ */
+export const MIN_HEALTHY_SESSION_MS = 1000;
+
+/** Restart delay after a healthy session that produced nothing usable. */
+export const QUICK_RESTART_MS = 300;
 
 /**
  * Own end-of-speech detection: once the recognizer's transcript stops changing for this long,
