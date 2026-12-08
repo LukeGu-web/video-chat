@@ -7,6 +7,7 @@ import {
   type ListeningEvent,
   type ListeningPhase,
   type ListeningState,
+  type ReduceResult,
   type TimerId,
 } from './listeningMachine';
 import type { SpeechSession } from './useSpeechToText';
@@ -26,6 +27,21 @@ export interface UseContinuousListeningParams {
   stopListening: () => void;
   clearTranscript: () => void;
   startConversation: (text: string) => Promise<void>;
+}
+
+/** Why and how long a backoff waits, for the Listening log; empty for other phases */
+function backoffDetail(result: ReduceResult, event: ListeningEvent): string {
+  if (result.state.phase !== 'backoff') return '';
+  const restart = result.effects.find(
+    (e) => e.type === 'scheduleTimer' && e.timer === 'restart'
+  );
+  const wait = restart && restart.type === 'scheduleTimer' ? restart.delayMs : '?';
+  const kind = result.state.emptyStreak === 0 ? 'quick' : `fail#${result.state.emptyStreak}`;
+  const session =
+    event.type === 'SESSION_ENDED'
+      ? ` dur=${event.durationMs} err=${event.errorCode ?? '-'}`
+      : '';
+  return ` wait=${wait}ms ${kind}${session}`;
 }
 
 /**
@@ -105,7 +121,10 @@ export function useContinuousListening(
         // Timestamps make it possible to see where a slow reply loses its time
         debugLog(
           'Listening',
-          `${stateRef.current.phase} -> ${result.state.phase} (${event.type}) @${Date.now()}`
+          `${stateRef.current.phase} -> ${result.state.phase} (${event.type})${backoffDetail(
+            result,
+            event
+          )} @${Date.now()}`
         );
       }
       stateRef.current = result.state;
@@ -143,6 +162,8 @@ export function useContinuousListening(
       type: 'SESSION_ENDED',
       transcript: lastSession.transcript,
       fatalError: lastSession.fatalError,
+      durationMs: lastSession.durationMs,
+      errorCode: lastSession.errorCode,
       now: Date.now(),
     });
     // Only the session id identifies a new session

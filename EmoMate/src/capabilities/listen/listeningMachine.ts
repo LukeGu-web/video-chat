@@ -8,16 +8,19 @@
  *   off         - not listening (muted, backgrounded, unfocused, fatal error)
  *   listening   - a speech-recognition session is (or should be) running
  *   backoff     - last session produced nothing useful; waiting before restarting
+ *                 (short after a healthy end, growing after failed sessions)
  *   processing  - a valid utterance was sent; the AI turn has not produced sound yet
  *   speaking    - the AI is loading / generating / speaking
  *   cooldown    - AI just finished; short pause so the speaker tail is not picked up
  */
 
 import { filterUtterance } from './speechFilter';
+import { isHealthyEmptySession } from './speechErrors';
 import {
   BACKOFF_STEPS_MS,
   COOLDOWN_MS,
   END_OF_SPEECH_SILENCE_MS,
+  QUICK_RESTART_MS,
   TURN_TIMEOUT_MS,
 } from './listeningConfig';
 
@@ -48,7 +51,16 @@ export interface ListeningState {
 export type ListeningEvent =
   | { type: 'GATES_CHANGED'; open: boolean }
   | { type: 'TRANSCRIPT_UPDATED'; transcript: string }
-  | { type: 'SESSION_ENDED'; transcript: string; fatalError: boolean; now: number }
+  | {
+      type: 'SESSION_ENDED';
+      transcript: string;
+      fatalError: boolean;
+      /** From the recognizer's start event to its end; 0 if it never started */
+      durationMs: number;
+      /** Non-fatal error reported during the session, if any */
+      errorCode: string | null;
+      now: number;
+    }
   | { type: 'BUSY_CHANGED'; busy: boolean; now: number }
   | { type: 'CONVERSATION_RETURNED'; now: number }
   | { type: 'TIMER_FIRED'; timer: TimerId; now: number };
@@ -151,6 +163,17 @@ export function listeningReducer(
           ],
         };
       }
+      if (isHealthyEmptySession(event.durationMs, event.errorCode)) {
+        // The user was just quiet: listen again right away so the next words are not missed
+        return {
+          state: { ...state, phase: 'backoff', emptyStreak: 0 },
+          effects: [
+            { type: 'clearTimers' },
+            { type: 'scheduleTimer', timer: 'restart', delayMs: QUICK_RESTART_MS },
+          ],
+        };
+      }
+      // Failed session: back off so a broken mic or recognizer cannot spin in a restart loop
       const delayMs =
         BACKOFF_STEPS_MS[Math.min(state.emptyStreak, BACKOFF_STEPS_MS.length - 1)];
       return {

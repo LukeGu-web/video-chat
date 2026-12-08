@@ -30,9 +30,24 @@ const open: ListeningEvent = { type: 'GATES_CHANGED', open: true };
 const close: ListeningEvent = { type: 'GATES_CHANGED', open: false };
 const ended = (
   transcript: string,
-  now = 0,
-  fatalError = false
-): ListeningEvent => ({ type: 'SESSION_ENDED', transcript, fatalError, now });
+  opts: {
+    now?: number;
+    fatalError?: boolean;
+    durationMs?: number;
+    errorCode?: string | null;
+  } = {}
+): ListeningEvent => ({
+  type: 'SESSION_ENDED',
+  transcript,
+  fatalError: opts.fatalError ?? false,
+  // Default: a healthy session that ran for a while
+  durationMs: opts.durationMs ?? 5000,
+  errorCode: opts.errorCode ?? null,
+  now: opts.now ?? 0,
+});
+/** A session that failed: too short (never really started) or ended by an error */
+const failed = (errorCode: string | null = null, durationMs = 0): ListeningEvent =>
+  ended('', { durationMs, errorCode });
 const busy = (value: boolean, now = 0): ListeningEvent => ({
   type: 'BUSY_CHANGED',
   busy: value,
@@ -76,17 +91,17 @@ describe('listeningReducer', () => {
     expect(has(effects, 'stopStt')).toBe(true);
   });
 
-  it('backs off after an empty session', () => {
-    const { state, effects } = run([open, ended('')]);
+  it('backs off after a failed session', () => {
+    const { state, effects } = run([open, failed()]);
     expect(state.phase).toBe('backoff');
     expect(restartDelay(effects)).toBe(500);
   });
 
-  it('grows the restart delay up to the cap and resets after a valid utterance', () => {
+  it('grows the restart delay over failed sessions up to the cap and resets after a valid utterance', () => {
     let state = run([open]).state;
     const delays: (number | undefined)[] = [];
     for (let i = 0; i < 7; i++) {
-      const out = run([ended('')], state);
+      const out = run([failed()], state);
       delays.push(restartDelay(out.effects));
       state = run([timer('restart')], out.state).state;
     }
@@ -96,9 +111,56 @@ describe('listeningReducer', () => {
     expect(state.emptyStreak).toBe(0);
   });
 
+  it('restarts quickly after a healthy empty session', () => {
+    const { state, effects } = run([open, ended('')]);
+    expect(state.phase).toBe('backoff');
+    expect(restartDelay(effects)).toBe(300);
+    expect(state.emptyStreak).toBe(0);
+
+    const restarted = run([timer('restart')], state);
+    expect(restarted.state.phase).toBe('listening');
+    expect(has(restarted.effects, 'startStt')).toBe(true);
+  });
+
+  it('restarts quickly after a long session whose text was filtered out', () => {
+    // Outside the short-reply window, a lone filler is rejected
+    const { state, effects } = run([open, ended('嗯', { now: 60000 })]);
+    expect(state.phase).toBe('backoff');
+    expect(restartDelay(effects)).toBe(300);
+  });
+
+  it('keeps 300ms for many healthy empty sessions in a row', () => {
+    let state = run([open]).state;
+    const delays: (number | undefined)[] = [];
+    for (let i = 0; i < 7; i++) {
+      const out = run([ended('')], state);
+      delays.push(restartDelay(out.effects));
+      state = run([timer('restart')], out.state).state;
+    }
+    expect(delays).toEqual([300, 300, 300, 300, 300, 300, 300]);
+  });
+
+  it('backs off on a long session that ended with audio-capture', () => {
+    const { state, effects } = run([open, ended('', { errorCode: 'audio-capture' })]);
+    expect(state.phase).toBe('backoff');
+    expect(restartDelay(effects)).toBe(500);
+    expect(state.emptyStreak).toBe(1);
+  });
+
+  it('resets the failure streak after a healthy empty session', () => {
+    let state = run([open]).state;
+    const delays: (number | undefined)[] = [];
+    for (const event of [failed(), failed(), ended(''), failed()]) {
+      const out = run([event], state);
+      delays.push(restartDelay(out.effects));
+      state = run([timer('restart')], out.state).state;
+    }
+    expect(delays).toEqual([500, 1000, 300, 500]);
+  });
+
   // Review Focus 3: a fatal error must not turn into a restart loop
   it('stops on a fatal error and does not restart until the gates change', () => {
-    const { state, effects } = run([open, ended('', 0, true)]);
+    const { state, effects } = run([open, ended('', { fatalError: true })]);
     expect(state.phase).toBe('off');
     expect(state.fatal).toBe(true);
     expect(has(effects, 'startStt')).toBe(false);
@@ -110,7 +172,7 @@ describe('listeningReducer', () => {
   });
 
   it('completes a full turn: processing -> speaking -> cooldown -> listening', () => {
-    const base = run([open, ended('这是什么', 100)]).state;
+    const base = run([open, ended('这是什么', { now: 100 })]).state;
     expect(base.phase).toBe('processing');
 
     const speaking = run([busy(true, 200)], base).state;
@@ -170,7 +232,7 @@ describe('listeningReducer', () => {
   it('accepts a short reply right after a turn and rejects it later', () => {
     const turnEnded = run([
       open,
-      ended('这是什么', 0),
+      ended('这是什么', { now: 0 }),
       busy(true, 100),
       returned(200),
       busy(false, 1000),
@@ -178,10 +240,10 @@ describe('listeningReducer', () => {
     ]).state;
     expect(turnEnded.phase).toBe('listening');
 
-    const soon = run([ended('好', 5000)], turnEnded);
+    const soon = run([ended('好', { now: 5000 })], turnEnded);
     expect(soon.state.phase).toBe('processing');
 
-    const late = run([ended('好', 20000)], turnEnded);
+    const late = run([ended('好', { now: 20000 })], turnEnded);
     expect(late.state.phase).toBe('backoff');
   });
 
@@ -254,7 +316,7 @@ describe('listeningReducer', () => {
   });
 
   it('sends only the text of the utterance', () => {
-    const out = run([open, transcriptUpdated('你'), ended('你好吗', 900)]);
+    const out = run([open, transcriptUpdated('你'), ended('你好吗', { now: 900 })]);
     expect(out.effects.find((e) => e.type === 'sendUtterance')).toEqual({ type: 'sendUtterance', text: '你好吗' });
   });
 });
