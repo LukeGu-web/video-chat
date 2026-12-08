@@ -20,6 +20,10 @@ export interface SpeechSession {
   id: number;
   transcript: string;
   fatalError: boolean;
+  /** From the recognizer's `start` event to its `end` event; 0 if it never started */
+  durationMs: number;
+  /** Non-fatal error code reported during the session (e.g. 'no-speech'), or null */
+  errorCode: string | null;
 }
 
 export interface UseSpeechToTextReturn {
@@ -44,6 +48,8 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
   const sessionTranscriptRef = useRef('');
   const sessionFatalRef = useRef(false);
   const sessionCounterRef = useRef(0);
+  const sessionStartedAtRef = useRef<number | null>(null);
+  const sessionErrorRef = useRef<string | null>(null);
 
   // Check if speech recognition is supported
   useEffect(() => {
@@ -86,6 +92,7 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
   useSpeechRecognitionEvent('start', () => {
     sessionTranscriptRef.current = '';
     sessionFatalRef.current = false;
+    sessionStartedAtRef.current = Date.now();
     setIsListening(true);
     setError(null);
   });
@@ -93,11 +100,17 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
   useSpeechRecognitionEvent('end', async () => {
     setIsListening(false);
     sessionCounterRef.current += 1;
+    const startedAt = sessionStartedAtRef.current;
     setLastSession({
       id: sessionCounterRef.current,
       transcript: sessionTranscriptRef.current,
       fatalError: sessionFatalRef.current,
+      durationMs: startedAt === null ? 0 : Date.now() - startedAt,
+      errorCode: sessionErrorRef.current,
     });
+    // Per-session values must not leak into the next session
+    sessionStartedAtRef.current = null;
+    sessionErrorRef.current = null;
   });
 
   useSpeechRecognitionEvent('result', (event) => {
@@ -114,6 +127,8 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
   useSpeechRecognitionEvent('error', (event) => {
     if (isFatalSpeechError(event.error)) {
       sessionFatalRef.current = true;
+    } else {
+      sessionErrorRef.current = event.error;
     }
     setError(`Speech recognition error: ${event.error}`);
     setIsListening(false);
@@ -126,10 +141,15 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
       id: sessionCounterRef.current,
       transcript: '',
       fatalError: true,
+      durationMs: 0,
+      errorCode: null,
     });
   };
 
   const startListening = async () => {
+    // Reset here, not in the `start` handler: an `error` can arrive before `start`
+    sessionStartedAtRef.current = null;
+    sessionErrorRef.current = null;
     if (!isSupported) {
       setError('Speech recognition not supported');
       publishFailedSession();
