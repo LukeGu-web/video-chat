@@ -8,7 +8,7 @@ jest.mock('../../store/listeningStore', () => ({ useListeningStore: { getState: 
 jest.mock('../../store/backgroundStore', () => ({ useBackgroundStore: { getState: () => ({ reset: mockFns.background }) } }));
 jest.mock('../../store/userStore', () => ({ useUserStore: { getState: () => ({ reset: mockFns.user }) } }));
 jest.mock('../../store/emotionStore', () => ({ useEmotionStore: { getState: () => ({ reset: mockFns.emotion }) } }));
-jest.mock('../../store/monitorStore', () => ({ useMonitorStore: { getState: () => ({ reset: mockFns.monitor }) } }));
+jest.mock('../../store/debugPanelStore', () => ({ useDebugPanelStore: { getState: () => ({ reset: mockFns.debugPanel }) } }));
 jest.mock('../../store/useAIStatus', () => ({ useAIStatus: { getState: () => ({ reset: mockFns.aiStatus }) } }));
 jest.mock('../../store/perceptionDebugStore', () => ({ usePerceptionDebugStore: { getState: () => ({ set: mockFns.debug }) } }));
 jest.mock('../../store/peopleStore', () => ({ usePeopleStore: { getState: () => ({ load: mockFns.peopleLoad }) } }));
@@ -28,7 +28,7 @@ jest.mock('../apiKeys', () => ({
 }));
 
 const mockFns: Record<string, jest.Mock> = {};
-for (const n of ['chat', 'memory', 'observation', 'listening', 'background', 'user', 'emotion', 'monitor', 'aiStatus', 'debug', 'peopleLoad', 'sqlite', 'kv', 'feedback', 'legacy', 'gallery', 'recognition', 'audioCache', 'files', 'askedName']) {
+for (const n of ['chat', 'memory', 'observation', 'listening', 'background', 'user', 'emotion', 'debugPanel', 'aiStatus', 'debug', 'peopleLoad', 'sqlite', 'kv', 'feedback', 'legacy', 'gallery', 'recognition', 'audioCache', 'files', 'askedName']) {
   mockFns[n] = track(n);
 }
 

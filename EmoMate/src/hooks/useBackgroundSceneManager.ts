@@ -1,6 +1,5 @@
 import { useEffect, useRef, useMemo } from 'react';
 import { useBackgroundStore } from '../store/backgroundStore';
-import { useMonitorStore } from '../store/monitorStore';
 import { getBackgroundImageSource, shouldRefreshBackground } from '../utils/backgroundStory';
 import { debugLog, debugError } from '../utils/debug';
 
@@ -17,10 +16,6 @@ export const useBackgroundSceneManager = () => {
     initialize: initializeBackground,
     refresh: refreshBackground,
   } = useBackgroundStore();
-
-  const updateBackgroundScene = useMonitorStore(
-    (state) => state.updateBackgroundScene
-  );
 
   // 1. Initialize background context on mount
   useEffect(() => {
@@ -52,23 +47,7 @@ export const useBackgroundSceneManager = () => {
     return () => clearInterval(checkInterval);
   }, []); // Empty deps - interval only created once on mount
 
-  // 3. Sync background scene to monitor context
-  useEffect(() => {
-    if (backgroundContext) {
-      updateBackgroundScene({
-        sceneId: backgroundContext.scene.id,
-        dayType: backgroundContext.scene.dayType,
-        timePeriod: backgroundContext.scene.timePeriod,
-        location: backgroundContext.scene.location,
-        weather: backgroundContext.weather,
-        storyPreview: backgroundContext.story.substring(0, 60),
-      });
-    } else {
-      updateBackgroundScene(null);
-    }
-  }, [backgroundContext, updateBackgroundScene]);
-
-  // 4. Compute background image source (memoized)
+  // 3. Compute background image source (memoized)
   const backgroundSource = useMemo(() => {
     return backgroundContext
       ? getBackgroundImageSource(backgroundContext.imagePath)

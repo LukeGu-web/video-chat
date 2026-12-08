@@ -12,6 +12,6 @@ export {
   useConversationState,
   ConversationState,
 } from './ConversationStateIndicator';
-export { default as FunctionMonitor } from './FunctionMonitor';
+export { TestPanel } from './TestPanel';
 export { StopSpeakingOverlay } from './StopSpeakingOverlay';
 export { MicMutedIndicator } from './MicMutedIndicator';

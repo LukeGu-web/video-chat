@@ -24,9 +24,9 @@ import {
   Toast,
   CurrentSpeechBubble,
   EmotionAwareCharacter,
-  FunctionMonitor,
   StopSpeakingOverlay,
   MicMutedIndicator,
+  TestPanel,
 } from '../components';
 import { PerceptionCamera } from '../components/vision';
 import { isDebugMode } from '../utils/debug';
@@ -254,8 +254,8 @@ const HomeScreen: React.FC = () => {
           isActive={isFocused} // Stop processing when screen loses focus
         />
 
-        {/* Function Monitor - Unified Debug Panel */}
-        <FunctionMonitor />
+        {/* Debug mode: test panel for on-device testing */}
+        {debug && <TestPanel listeningPhase={listeningPhase} />}
       </SafeAreaView>
     </ImageBackground>
   );

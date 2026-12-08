@@ -2,7 +2,6 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { View } from 'react-native';
 import CharacterWebView, { AvatarBridge } from './CharacterWebView';
 import { debugLog } from '../utils/debug';
-import { useMonitorStore } from '../store/monitorStore';
 import { motionCoordinator } from '../capabilities/motion';
 
 interface CharacterAvatarProps {
@@ -22,12 +21,6 @@ const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
 }) => {
   const webViewRef = useRef<WebViewRef>(null);
   const [isModelReady, setIsModelReady] = useState(false);
-
-  const updateAvatarStatus = useMonitorStore((state) => state.updateAvatarStatus);
-
-  useEffect(() => {
-    updateAvatarStatus({ currentMotion: 'Idle', isModelReady, isPlaying: false, shouldLoop: false });
-  }, [isModelReady, updateAvatarStatus]);
 
   const handleModelReady = useCallback(() => {
     debugLog('CharacterAvatar', 'Model ready');
