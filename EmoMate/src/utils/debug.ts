@@ -1,120 +1,60 @@
-import React from 'react';
 import Constants from 'expo-constants';
 
 /**
- * Debug utilities for EmoMate application
- * Controls debug mode behavior throughout the app
+ * Debug utilities for EmoMate.
+ *
+ * Debug mode is on when the app was started with SHOW_TEST_COMPONENTS=true.
+ * DEBUG_TAGS (comma separated) limits debugLog / debugWarn to the listed tags;
+ * without it every tag is printed except the noisy ones in DEFAULT_MUTED_TAGS.
+ * debugError ignores the tag filter so failures are never hidden.
  */
 
-/**
- * Check if debug mode is enabled
- * Debug mode is enabled when:
- * - SHOW_TEST_COMPONENTS environment variable is set to 'true'
- */
+/** Tags that are silent unless DEBUG_TAGS lists them */
+export const DEFAULT_MUTED_TAGS = ['FrameRec'];
+
 export const isDebugMode = (): boolean => {
   const showTestComponents = Constants.expoConfig?.extra?.showTestComponents;
   return showTestComponents === true;
 };
 
-/**
- * Debug logging utility
- * Only logs when debug mode is enabled
- */
-export const debugLog = (component: string, message: string, data?: any) => {
-  if (!isDebugMode()) return;
-
-  const timestamp = new Date().toISOString();
-  const logMessage = `[${timestamp}] [${component}] ${message}`;
-
-  if (data) {
-    console.log(logMessage, data);
-  } else {
-    console.log(logMessage);
-  }
-};
-
-/**
- * Debug error logging utility
- * Only logs when debug mode is enabled
- */
-export const debugError = (component: string, message: string, error?: any) => {
-  if (!isDebugMode()) return;
-
-  const timestamp = new Date().toISOString();
-  const logMessage = `[${timestamp}] [${component}] ERROR: ${message}`;
-
-  if (error) {
-    console.error(logMessage, error);
-  } else {
-    console.error(logMessage);
-  }
-};
-
-/**
- * Debug warning logging utility
- * Only logs when debug mode is enabled
- */
-export const debugWarn = (component: string, message: string, data?: any) => {
-  if (!isDebugMode()) return;
-
-  const timestamp = new Date().toISOString();
-  const logMessage = `[${timestamp}] [${component}] WARNING: ${message}`;
-
-  if (data) {
-    console.warn(logMessage, data);
-  } else {
-    console.warn(logMessage);
-  }
-};
-
-/**
- * Performance timing utility for debug mode
- */
-export class DebugTimer {
-  private startTime: number;
-  private component: string;
-  private label: string;
-
-  constructor(component: string, label: string) {
-    this.component = component;
-    this.label = label;
-    this.startTime = Date.now();
-
-    if (isDebugMode()) {
-      debugLog(this.component, `Timer started: ${this.label}`);
-    }
-  }
-
-  end(): number {
-    const duration = Date.now() - this.startTime;
-
-    if (isDebugMode()) {
-      debugLog(this.component, `Timer ended: ${this.label} (${duration}ms)`);
-    }
-
-    return duration;
-  }
+/** Parses DEBUG_TAGS; null means "no filter". Takes unknown: the value comes from the Expo manifest */
+export function parseDebugTags(raw: unknown): string[] | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  const tags = raw
+    .split(',')
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0);
+  return tags.length > 0 ? tags : null;
 }
 
-/**
- * Debug-only component wrapper
- * Only renders children when debug mode is enabled
- */
-export const DebugOnly: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
-  if (!isDebugMode()) return null;
-  return children;
+export function shouldLogTag(tag: string, tags: string[] | null): boolean {
+  if (tags === null) return !DEFAULT_MUTED_TAGS.includes(tag);
+  return tags.includes(tag);
+}
+
+const configuredTags = parseDebugTags(Constants.expoConfig?.extra?.debugTags);
+
+function format(component: string, message: string): string {
+  return `[${new Date().toISOString()}] [${component}] ${message}`;
+}
+
+/** Logs only in debug mode, and only for tags that pass the DEBUG_TAGS filter */
+export const debugLog = (component: string, message: string, data?: any) => {
+  if (!isDebugMode() || !shouldLogTag(component, configuredTags)) return;
+  if (data) console.log(format(component, message), data);
+  else console.log(format(component, message));
 };
 
-/**
- * Get current debug configuration
- */
-export const getDebugConfig = () => {
-  return {
-    isDebugMode: isDebugMode(),
-    showTestComponents: Constants.expoConfig?.extra?.showTestComponents,
-    isDev: __DEV__,
-    environment: __DEV__ ? 'development' : 'production',
-  };
+/** Logs an error in debug mode (not affected by DEBUG_TAGS) */
+export const debugError = (component: string, message: string, error?: any) => {
+  if (!isDebugMode()) return;
+  if (error) console.error(format(component, `ERROR: ${message}`), error);
+  else console.error(format(component, `ERROR: ${message}`));
+};
+
+/** Logs a warning in debug mode, filtered by DEBUG_TAGS like debugLog */
+export const debugWarn = (component: string, message: string, data?: any) => {
+  if (!isDebugMode() || !shouldLogTag(component, configuredTags)) return;
+  if (data) console.warn(format(component, `WARNING: ${message}`), data);
+  else console.warn(format(component, `WARNING: ${message}`));
 };

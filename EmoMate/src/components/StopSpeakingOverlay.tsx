@@ -8,7 +8,6 @@ interface StopSpeakingOverlayProps {
 
 /**
  * Small "stop" chip shown only while the character is speaking.
- * Replaces the stop mode of VoiceControl in normal (non-debug) mode.
  */
 export const StopSpeakingOverlay: React.FC<StopSpeakingOverlayProps> = ({
   visible,

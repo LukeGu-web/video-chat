@@ -6,9 +6,7 @@ import {
   debugLog,
   debugError,
   debugWarn,
-  DebugTimer,
 } from '../utils/debug';
-import { useMonitorStore } from '../store/monitorStore';
 import { VRMCommand } from '../types/vrm';
 
 interface CharacterWebViewProps {
@@ -62,26 +60,6 @@ const CharacterWebView = React.forwardRef<any, CharacterWebViewProps>(
       error: null,
       loadAttempts: 0,
     });
-
-    // Monitor store for debug panel
-    const updateWebViewStatus = useMonitorStore((state) => state.updateWebViewStatus);
-
-    // Sync state to monitor store
-    useEffect(() => {
-      updateWebViewStatus({
-        isWebViewReady: state.isWebViewReady,
-        isModelReady: state.isModelReady,
-        isLoading: state.isLoading,
-        error: state.error,
-        pendingMessagesCount: pendingMessages.current.length,
-      });
-    }, [
-      state.isWebViewReady,
-      state.isModelReady,
-      state.isLoading,
-      state.error,
-      updateWebViewStatus,
-    ]);
 
     // Clear timeout on unmount
     useEffect(() => {

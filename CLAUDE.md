@@ -39,7 +39,7 @@ video-chat/
 │   │   │   ├── vision/         # PerceptionCamera + debug PerceptionOverlay
 │   │   │   ├── observations/   # Observation timeline card
 │   │   │   ├── CharacterWebView.tsx # WebView wrapper for character
-│   │   │   └── FunctionMonitor.tsx # Debug function monitor
+│   │   │   └── TestPanel.tsx       # Debug test panel
 │   │   ├── hooks/
 │   │   │   ├── ai/             # AI-specific hooks
 │   │   │   │   ├── buildAIContext.ts       # Unified API config with prompt caching
@@ -62,7 +62,7 @@ video-chat/
 │   │   │   ├── observationStore.ts       # Visual moment observations (MMKV)
 │   │   │   ├── backgroundStore.ts        # Background scene state
 │   │   │   ├── emotionStore.ts           # Emotion state
-│   │   │   ├── monitorStore.ts           # Function monitor state
+│   │   │   ├── debugPanelStore.ts        # Test panel: last turn info (debug only)
 │   │   │   └── userStore.ts              # User preferences
 │   │   ├── types/
 │   │   │   ├── memory.ts           # Memory system types
@@ -150,7 +150,7 @@ video-chat/
 - **Pure reducers**: people (tracking ids, frame-recognition bindings, appear/leave, per-person emotion) and objects (debounced appear/gone)
 - **Face recognition on frames**: MobileFaceNet embeddings on roll-aligned face crops per track (skipped for |yaw| > 30° or tiny faces), several frames averaged, rechecked every 30 s (60 s with one face), rebinding needs 2 agreeing rechecks. The main user is only the face recognized as them (no "lone face is the user" guess, no silent photos for recognition; silent crop photos give way to photos the user asks for); the main user keeps at least one avatar; with none, a first meeting takes a silent photo of the one stranger face on the front camera as the first avatar and binds that track as the user (`me.face=` in replies is always ignored), and she asks the main user's name inside a reply once per chat session. Key files: `people/recognition/frameRecognition.ts`, `people/firstMeeting.ts`, `people/mainAvatars.ts`
 - **Passive events**: person appeared/left, emotion changed, object appeared/gone, camera flipped; logged silently in the observation log, shown on the "观察记录" timeline (deletable; passive events deleted 30 minutes after they were extracted into memory, photos kept 7 days), injected into each turn's prompt (`# 当前画面` + short-term `## 最近的变化`, last 30 minutes, max 10 by level) and into memory extraction (piggyback, cursor `analyzedObservationsAt`)
-- **Debug mode** (`SHOW_TEST_COMPONENTS=true`): overlay with face/object boxes, tap the camera window to enlarge; normal mode draws nothing
+- **Debug mode** (`SHOW_TEST_COMPONENTS=true`): overlay with face/object boxes, tap the camera window to enlarge, plus the test panel; normal mode draws nothing
 - **Key files**: `usePerceptionFrames.ts`, `usePerception.ts`, `trackReducer.ts`, `objectReducer.ts`; the frame block is `capabilities/prompt/frameBlock.ts`
 
 #### Visual Moments (capabilities/vision/moments/)
@@ -171,7 +171,7 @@ video-chat/
 #### Continuous Listening (capabilities/listen/)
 
 - Normal mode: hands-free, half-duplex listening with a meaningful-speech filter; mic mute switch in settings
-- Debug mode (`SHOW_TEST_COMPONENTS=true`): original manual voice and object-recognition buttons
+- Debug mode (`SHOW_TEST_COMPONENTS=true`): same continuous listening; adds the test panel (listening phase, faces/objects, last turn, VRMA buttons)
 - **Key files**: `listeningMachine.ts`, `speechFilter.ts`, `useContinuousListening.ts`
 
 #### Proactive Conversation System
@@ -254,8 +254,10 @@ npx tsc --noEmit
 ### Debug Mode
 
 ```bash
-# EmoMate - shows debug overlays
-SHOW_TEST_COMPONENTS=true npm start
+# EmoMate - same behavior, plus test panel, camera overlay and debug logs
+npm run debug                                  # SHOW_TEST_COMPONENTS=true npm start
+DEBUG_TAGS=FaceDiag,VisionTiming npm run debug # only these log tags (FrameRec is off unless listed)
+npm run debug:timing                           # debug mode, only VisionTiming logs
 ```
 
 ## Network Configuration
@@ -280,7 +282,7 @@ Zustand stores are organized by domain:
 - `observationStore` — visual moment observations
 - `emotionStore` — current emotion state
 - `backgroundStore` — dynamic background state
-- `monitorStore` — debug function monitor
+- `debugPanelStore` — test panel's last-turn info (debug only)
 
 ### Prompt Caching Strategy
 

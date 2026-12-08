@@ -9,7 +9,7 @@ import { useListeningStore } from '../../store/listeningStore';
 import { useBackgroundStore } from '../../store/backgroundStore';
 import { useUserStore } from '../../store/userStore';
 import { useEmotionStore } from '../../store/emotionStore';
-import { useMonitorStore } from '../../store/monitorStore';
+import { useDebugPanelStore } from '../../store/debugPanelStore';
 import { useAIStatus } from '../../store/useAIStatus';
 import { usePerceptionDebugStore } from '../../store/perceptionDebugStore';
 import { usePeopleStore } from '../../store/peopleStore';
@@ -46,7 +46,7 @@ export async function resetAllData(): Promise<void> {
     ['background store', () => useBackgroundStore.getState().reset()],
     ['user store', () => useUserStore.getState().reset()],
     ['emotion store', () => useEmotionStore.getState().reset()],
-    ['monitor store', () => useMonitorStore.getState().reset()],
+    ['debug panel', () => useDebugPanelStore.getState().reset()],
     ['ai status', () => useAIStatus.getState().reset()],
     ['perception debug', () => usePerceptionDebugStore.getState().set(null)],
     // Recognition: gallery cache and session faces

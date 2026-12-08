@@ -24,7 +24,14 @@ export function boxToPixels(box: NormBox, position: CameraPosition, viewWidth: n
 }
 
 export function faceBoxLabel(track: DebugTrack): string {
-  const who = track.isMe ? '我' : track.name && track.name !== STRANGER_NAME ? track.name : '陌生人';
+  // null = not recognized yet (still collecting frames), not a stranger verdict
+  const who = track.isMe
+    ? '我'
+    : track.name === null
+      ? '未认出'
+      : track.name !== STRANGER_NAME
+        ? track.name
+        : '陌生人';
   return `${who} · ${EMOTION_ZH[track.emotion]} · #${track.trackingId}`;
 }
 

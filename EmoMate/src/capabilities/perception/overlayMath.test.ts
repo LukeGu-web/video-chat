@@ -23,11 +23,11 @@ describe('boxToPixels', () => {
 });
 
 describe('labels', () => {
-  it('labels the user, a named person and a stranger', () => {
+  it('labels the user, a named person, a stranger and an unrecognized face', () => {
     expect(faceBoxLabel(track({ isMe: true }))).toBe('我 · 开心 · #7');
     expect(faceBoxLabel(track({ name: '小明' }))).toBe('小明 · 开心 · #7');
     expect(faceBoxLabel(track({ name: '一个陌生人' }))).toBe('陌生人 · 开心 · #7');
-    expect(faceBoxLabel(track({ name: null }))).toBe('陌生人 · 开心 · #7');
+    expect(faceBoxLabel(track({ name: null }))).toBe('未认出 · 开心 · #7');
   });
   it('labels objects in Chinese with the score', () => {
     expect(objectBoxLabel({ label: 'cup', score: 0.8123, box })).toBe(`杯子 0.81`);

@@ -5,7 +5,7 @@
  * state plus a list of effects that the caller (useContinuousListening) executes.
  *
  * Phases:
- *   off         - not listening (muted, backgrounded, unfocused, debug mode, fatal error)
+ *   off         - not listening (muted, backgrounded, unfocused, fatal error)
  *   listening   - a speech-recognition session is (or should be) running
  *   backoff     - last session produced nothing useful; waiting before restarting
  *   processing  - a valid utterance was sent; the AI turn has not produced sound yet
