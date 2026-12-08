@@ -34,6 +34,7 @@ import {
 import { FIRST_MEET_KEY } from '../peopleConfig';
 import { loadKV, saveKV } from '../peopleKV';
 import { localDay, type SelfAvatarOutcome } from '../selfAvatar';
+import { faceCutByEdge } from './cropGeometry';
 import { GREET_SILENCE_MS } from './recognitionConfig';
 import { mentionedPeopleIn } from '../mentions';
 import { savePersonPhoto, saveSelfAvatar } from '../personPhotos';
@@ -44,6 +45,8 @@ import { getGallery, syncGallery } from './gallerySync';
 import { pickCropFor } from './pickCrop';
 import { formatPresentPeople, formatRecentPeople } from './recognitionPrompt';
 import { currentSessionState, updateSessionState } from './recognitionStore';
+import { uprightPhoto } from './uprightPhoto';
+import { cosine } from './vectors';
 import {
   greetingText,
   hasRecognizedPresent,
@@ -256,8 +259,32 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
           debugLog('FaceRecognition', `crop for ${what}: no photo`);
           return { uri: null, tookPhoto: true };
         }
+        let uprightUri: string | null = null;
         try {
-          const faces = await embedFacesInPhoto(photoUri);
+          // The camera file is sideways with an orientation flag the face detector ignores
+          const upright = await withTimeout(uprightPhoto(photoUri), CROP_CAPTURE_TIMEOUT_MS, (late) => {
+            if (late) void safeDeleteFile(late.uri);
+          });
+          if (!upright) {
+            debugLog('FaceRecognition', `crop for ${what}: upright copy timed out`);
+            return { uri: null, tookPhoto: true };
+          }
+          uprightUri = upright.uri;
+          const faces = await embedFacesInPhoto(upright.uri);
+          debugLog(
+            'FaceRecognition',
+            `crop for ${what}: photo ${upright.width}x${upright.height}, ${faces.length} faces`,
+            faces.map((f) => ({
+              x: Math.round(f.bounds.x),
+              y: Math.round(f.bounds.y),
+              w: Math.round(f.bounds.width),
+              h: Math.round(f.bounds.height),
+              yaw: Math.round(f.yaw),
+              clear: f.clear,
+              cut: faceCutByEdge(f.bounds, upright.width, upright.height),
+              score: Number(cosine(target, f.embedding).toFixed(2)),
+            }))
+          );
           let chosen = pickCropFor(target, faces);
           const chosenFace = faces.find((f) => f.cropUri === chosen);
           if (chosenFace && opts.accept && !opts.accept(chosenFace.embedding)) {
@@ -275,6 +302,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
           return { uri: null, tookPhoto: true };
         } finally {
           void safeDeleteFile(photoUri);
+          if (uprightUri) void safeDeleteFile(uprightUri);
         }
       });
       cropChainRef.current = run.catch(() => null);

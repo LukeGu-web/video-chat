@@ -6,6 +6,7 @@
 import { loadTensorflowModel, type TfliteModel } from 'react-native-fast-tflite';
 import { Images, type Image } from 'react-native-nitro-image';
 import { createImageFaceDetector, type ImageFaceDetector } from 'react-native-vision-camera-face-detector';
+import { debugLog } from '../../../utils/debug';
 import { isClearFace, type FaceBox } from '../faces';
 import { clampSquare, rotatedPoint } from './cropGeometry';
 import { MODEL_INPUT_SIZE } from './recognitionConfig';
@@ -82,6 +83,11 @@ export async function embedFacesInPhoto(uri: string): Promise<EmbeddedFace[]> {
   const faces = [...getDetector().detectFaces(uri)].sort((a, b) => b.bounds.width - a.bounds.width);
   if (faces.length === 0) return [];
   const image = await Images.loadFromFileAsync(toPath(uri));
+  debugLog(
+    'FaceDiag',
+    `detector: ${faces.length} faces in ${image.width}x${image.height}`,
+    faces.map((f) => [Math.round(f.bounds.x), Math.round(f.bounds.y), Math.round(f.bounds.width), Math.round(f.bounds.height)])
+  );
   const result: EmbeddedFace[] = [];
   for (const f of faces) {
     const crop = await alignedCrop(image, f.bounds, f.rollAngle);

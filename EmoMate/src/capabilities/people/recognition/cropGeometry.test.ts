@@ -1,4 +1,4 @@
-import { clampSquare, rotatedPoint } from './cropGeometry';
+import { clampSquare, faceCutByEdge, rotatedPoint } from './cropGeometry';
 
 describe('clampSquare', () => {
   it('returns the square around a center inside the image', () => {
@@ -29,5 +29,17 @@ describe('rotatedPoint', () => {
     const p = rotatedPoint(50, 50, 100, 100, 30, 137, 137);
     expect(p.x).toBeCloseTo(68.5);
     expect(p.y).toBeCloseTo(68.5);
+  });
+});
+
+describe('faceCutByEdge', () => {
+  it('is false for a face inside the image', () => {
+    expect(faceCutByEdge({ x: 10, y: 10, width: 50, height: 50 }, 100, 100)).toBe(false);
+  });
+  it('is true when the face box reaches past an edge', () => {
+    expect(faceCutByEdge({ x: -5, y: 10, width: 50, height: 50 }, 100, 100)).toBe(true);
+    expect(faceCutByEdge({ x: 10, y: -1, width: 50, height: 50 }, 100, 100)).toBe(true);
+    expect(faceCutByEdge({ x: 60, y: 10, width: 50, height: 50 }, 100, 100)).toBe(true);
+    expect(faceCutByEdge({ x: 10, y: 60, width: 50, height: 50 }, 100, 100)).toBe(true);
   });
 });

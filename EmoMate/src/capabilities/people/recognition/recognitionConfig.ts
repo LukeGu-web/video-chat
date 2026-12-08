@@ -47,3 +47,9 @@ export const FRAME_RECHECK_MS = 30_000;
 export const FRAME_RECHECK_SINGLE_MS = 60_000;
 /** Frame recognition: consecutive agreeing rechecks needed to change a binding */
 export const FRAME_REBIND_CONFIRMATIONS = 2;
+
+/**
+ * Silent crop photos are re-encoded upright at this height before face detection (the camera
+ * file is stored sideways with an orientation flag that the detector ignores)
+ */
+export const CROP_PHOTO_HEIGHT_PX = 1280;

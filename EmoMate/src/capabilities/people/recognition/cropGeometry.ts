@@ -42,3 +42,8 @@ export function rotatedPoint(
     y: outH / 2 + fx * Math.sin(t) + fy * Math.cos(t),
   };
 }
+
+/** The face box reaches past an image edge (the face is cut off) */
+export function faceCutByEdge(b: { x: number; y: number; width: number; height: number }, w: number, h: number): boolean {
+  return b.x < 0 || b.y < 0 || b.x + b.width > w || b.y + b.height > h;
+}
