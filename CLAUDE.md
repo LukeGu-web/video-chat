@@ -257,6 +257,7 @@ npx tsc --noEmit
 # EmoMate - same behavior, plus test panel, camera overlay and debug logs
 npm run debug                                  # SHOW_TEST_COMPONENTS=true npm start
 DEBUG_TAGS=FaceDiag,VisionTiming npm run debug # only these log tags (FrameRec is off unless listed)
+npm run debug:timing                           # debug mode, only VisionTiming logs
 ```
 
 ## Network Configuration

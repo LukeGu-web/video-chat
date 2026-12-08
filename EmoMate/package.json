@@ -8,6 +8,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "debug": "SHOW_TEST_COMPONENTS=true npm start",
+    "debug:timing": "DEBUG_TAGS=VisionTiming npm run debug",
     "package:check": "expo install --check",
     "build:dev": "eas build --platform ios --profile development",
     "build:ios": "eas build --platform ios",

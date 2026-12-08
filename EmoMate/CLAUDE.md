@@ -23,6 +23,7 @@ EmoMate is a React Native (Expo) voice-first AI companion app. The user talks to
 ```bash
 npm start                 # expo start --clear
 npm run debug             # SHOW_TEST_COMPONENTS=true npm start (DEBUG_TAGS=FaceDiag,VisionTiming to filter logs)
+npm run debug:timing      # debug mode, only VisionTiming logs
 npm run ios               # expo start --ios
 npm run package:check     # expo install --check
 npx tsc --noEmit          # type check (currently clean)
