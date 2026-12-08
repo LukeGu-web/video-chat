@@ -17,9 +17,9 @@ export const isDebugMode = (): boolean => {
   return showTestComponents === true;
 };
 
-/** Parses DEBUG_TAGS; null means "no filter" */
-export function parseDebugTags(raw: string | undefined | null): string[] | null {
-  if (!raw) return null;
+/** Parses DEBUG_TAGS; null means "no filter". Takes unknown: the value comes from the Expo manifest */
+export function parseDebugTags(raw: unknown): string[] | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
   const tags = raw
     .split(',')
     .map((t) => t.trim())

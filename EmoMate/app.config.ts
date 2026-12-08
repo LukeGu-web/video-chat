@@ -92,6 +92,7 @@ export default ({ config }: ConfigContext): any => ({
     ...resolveKeyExtra(process.env),
     characterViewUrl: process.env.HIYORI_VIEW_URL,
     showTestComponents: process.env.SHOW_TEST_COMPONENTS === 'true',
-    debugTags: process.env.DEBUG_TAGS ?? null,
+    // A string, never null: Expo serializes a null extra value as {}
+    debugTags: process.env.DEBUG_TAGS ?? '',
   },
 });

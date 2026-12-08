@@ -9,6 +9,11 @@ describe('parseDebugTags', () => {
     expect(parseDebugTags(' , ')).toBeNull();
   });
 
+  it('returns null for non-string values (Expo serializes a null extra as {})', () => {
+    expect(parseDebugTags({})).toBeNull();
+    expect(parseDebugTags(42)).toBeNull();
+  });
+
   it('trims and drops empty items', () => {
     expect(parseDebugTags(' FaceDiag, ,VisionTiming ')).toEqual(['FaceDiag', 'VisionTiming']);
   });
