@@ -4,7 +4,7 @@
 
 **Goal:** debug 模式只加观察工具、不改变 App 行为:删掉手动按钮，用测试面板替换 FunctionMonitor,终端日志可按标签过滤。
 
-**Architecture:** debug 与正常模式共用不间断监听。新的 `debugPanelStore`(Zustand)收集监听阶段和上一轮信息，只在 debug 下写入;`TestPanel` 读它和现有的 `perceptionDebugStore`。`utils/debug.ts` 增加标签过滤，标签列表经 `app.config.ts` 的 `extra.debugTags` 传入。
+**Architecture:** debug 与正常模式共用不间断监听。新的 `debugPanelStore`(Zustand)收集上一轮信息，只在 debug 下写入;`TestPanel` 读它和现有的 `perceptionDebugStore`,监听阶段由 HomeScreen 以 prop 传入(HomeScreen 本来就随它重渲染)。`utils/debug.ts` 增加标签过滤，标签列表经 `app.config.ts` 的 `extra.debugTags` 传入。
 
 **Tech Stack:** Expo SDK 58 / RN 0.88 / TypeScript 6, Zustand, jest-expo + RNTL。
 
@@ -106,9 +106,7 @@ export interface LastTurnInfo {
   cacheCreation: number | null; // cache_creation_input_tokens of the latest request
 }
 interface DebugPanelState {
-  listeningPhase: ListeningPhase | null;   // from capabilities/listen
   lastTurn: LastTurnInfo | null;
-  setListeningPhase(phase: ListeningPhase): void;
   beginTurn(withPhoto: boolean): void;      // replaces lastTurn with fresh fields
   markLook(): void;                         // no-op when lastTurn is null
   setTiming(text: string): void;            // no-op when lastTurn is null
@@ -142,12 +140,10 @@ it('markLook and setTiming do nothing before a turn', () => {
 });
 it('reset clears everything', () => {
   const s = useDebugPanelStore.getState();
-  s.setListeningPhase('listening'); s.beginTurn(true); s.reset();
-  expect(useDebugPanelStore.getState()).toMatchObject({ listeningPhase: null, lastTurn: null });
+  s.beginTurn(true); s.reset();
+  expect(useDebugPanelStore.getState().lastTurn).toBeNull();
 });
 ```
-
-(`'listening'` 换成 `ListeningPhase` 里实际存在的一个值。)
 
 - [ ] **Step 2: 运行** → FAIL
 - [ ] **Step 3: 实现** `debugPanelStore.ts`(普通 `create`,不用 immer、不持久化)。
@@ -170,7 +166,7 @@ it('reset clears everything', () => {
 
 - [ ] **Step 1: HomeScreen**:
   - 删除 `isRecognizing`、`handleRecognizeObject`、`useVoiceConversationManager` 调用和 debug 按钮 JSX;`StopSpeakingOverlay` 和 `MicMutedIndicator` 无条件渲染。
-  - `useContinuousListening({ enabled: isSupported, ... })`;接住返回值 `const { phase } = ...`,`useEffect(() => { if (debug) useDebugPanelStore.getState().setListeningPhase(phase); }, [debug, phase])`。
+  - `useContinuousListening({ enabled: isSupported, ... })`;接住返回值 `const { phase: listeningPhase } = ...`(Task 4 传给面板)。
   - `speechError = lastSession?.fatalError || !isSupported ? error : null`(去掉 `debug ||`)。
   - `debug` 变量保留(Task 4 用来渲染面板)。
 - [ ] **Step 2: useAIConversationFlow**(都包在 `if (isDebugMode())` 里):`sendImage` 算出后 `beginTurn(sendImage)`;`onLookStart` 里 `markLook()`;两处 VisionTiming 在 `debugLog` 旁边 `setTiming(<同一段文字>)`。
@@ -192,10 +188,10 @@ it('reset clears everything', () => {
 
 **Interfaces:**
 - Consumes: `useDebugPanelStore`(Task 2)、`usePerceptionDebugStore`、`faceBoxLabel` / `objectBoxLabel`(`capabilities/perception`)、`motionCoordinator.onAIMotion(name)`、`useListeningStore` 的 `isMicMuted`、`useSimpleDraggable`。
-- Produces: `export const TestPanel: React.FC` — 自身不检查 debug;HomeScreen 用 `{debug && <TestPanel />}`。
+- Produces: `export const TestPanel: React.FC<{ listeningPhase: ListeningPhase }>` — 自身不检查 debug;HomeScreen 用 `{debug && <TestPanel listeningPhase={listeningPhase} />}`。
 
 面板内容(四个可折叠块，前三块默认展开，第四块默认折叠):
-- **监听**:`阶段: <listeningPhase ?? '—'>`、`麦克风: 已静音/开`
+- **监听**:`阶段: <listeningPhase>`、`麦克风: 已静音/开`
 - **画面**:`前置/后置`;每张脸一行 `faceBoxLabel(t)`(没脸显示 `没有人脸`);物体一行，用 `objectBoxLabel` 以 `、` 连接(没有显示 `无`)
 - **上一轮**(`lastTurn` 为空显示 `还没有对话`):`照片: 是/否`、`look: 是/否`、`耗时: <timing ?? '—'>`、`缓存: 读 <cacheRead> / 写 <cacheCreation>`(null 显示 `—`)
 - **动作**:8 个 VRMA 按钮，沿用 FunctionMonitor 的 `VRMA_MOTION_LABELS`
@@ -209,18 +205,18 @@ it('shows faces, objects and the last turn', () => {
     objects: [] });
   const s = useDebugPanelStore.getState();
   s.beginTurn(true); s.markLook(); s.recordCache(1500, 0);
-  const { getByText } = render(<TestPanel />);
+  const { getByText } = render(<TestPanel listeningPhase='off' />);
   getByText(faceBoxLabel(usePerceptionDebugStore.getState().snapshot!.tracks[0]));
   getByText('look: 是');
   getByText('缓存: 读 1500 / 写 0');
 });
 it('says when there is no turn yet', () => {
   useDebugPanelStore.getState().reset();
-  const { getByText } = render(<TestPanel />);
+  const { getByText } = render(<TestPanel listeningPhase='off' />);
   getByText('还没有对话');
 });
 it('plays a VRMA clip from the motion section', () => {
-  const { getByText } = render(<TestPanel />);
+  const { getByText } = render(<TestPanel listeningPhase='off' />);
   fireEvent.press(getByText('动作'));
   fireEvent.press(getByText('问候'));
   expect(motionCoordinator.onAIMotion).toHaveBeenCalledWith('greeting');
@@ -232,7 +228,7 @@ it('plays a VRMA clip from the motion section', () => {
 - [ ] **Step 2: 运行** `npx jest src/components/TestPanel.test.tsx` → FAIL
 - [ ] **Step 3: 实现** `TestPanel.tsx`。样式沿用 FunctionMonitor 的深色半透明、可拖动(`useSimpleDraggable`)、宽 260 左右;两个 store 用 selector 订阅，避免 HomeScreen 重渲染。
 - [ ] **Step 4: 运行** → PASS
-- [ ] **Step 5: 替换和删除**:HomeScreen 把 `<FunctionMonitor />` 换成 `{debug && <TestPanel />}`;删 FunctionMonitor、monitorStore(及 types/monitor)和三个写入方里的调用;`resetAllData` 改为重置 `debugPanelStore`,同步改测试。`grep -rn "useMonitorStore\|FunctionMonitor" src` 为 0 条。
+- [ ] **Step 5: 替换和删除**:HomeScreen 把 `<FunctionMonitor />` 换成 `{debug && <TestPanel listeningPhase={listeningPhase} />}`;删 FunctionMonitor、monitorStore(及 types/monitor)和三个写入方里的调用;`resetAllData` 改为重置 `debugPanelStore`,同步改测试。`grep -rn "useMonitorStore\|FunctionMonitor" src` 为 0 条。
 - [ ] **Step 6: 验证** `npx tsc --noEmit` 无输出;`npm test` 全过。
 - [ ] **Step 7: 提交** `git commit -m "feat(EmoMate): test panel replaces FunctionMonitor"`
 
