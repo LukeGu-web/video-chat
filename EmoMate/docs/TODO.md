@@ -52,6 +52,9 @@
 - [ ] 有时回复有字幕但没有声音
   - 线索(2026-12-08):播放器换下一段音频时清空旧 src,旧段触发 `audio error code=4`;旧段回调还在时被当成真失败，触发改用系统语音(`AmplifiedAudioPlayer.tsx`)
 - [ ] 不间断监听的 backoff 漏话：没说话导致的空会话也越等越久(最长 10 秒);计划只对很快失败的会话退避
+- [ ] 离开首页再回来后闪退(2026-12-09,打开设置菜单看聊天记录再回首页，约 4 秒后闪退;崩溃报告 `Yume-2026-12-09-084527.ips`)
+  - 原因：首页失焦时 `PerceptionCamera` 不渲染 `<Camera>`,相机组件被卸载;vision-camera 5.2.5 卸载时只 `stop()` + `configure([])`,不销毁会话，旧的 `HybridCameraSession` 由 Hermes GC 线程释放,`AVCaptureSession dealloc` 在 `detachFromFigCaptureSession` 断言失败(SIGABRT)
+  - 计划：失焦时保持 `<Camera>` 挂载，只把 `isActive` 设为 false;修好后反复离开首页再回来验证。上面"重置账户后闪退"可能同源
 - [ ] 相机报错 -11803;音频模式报错 OSStatus 560557684
 - [ ] 认人模型的训练数据授权未核实(上架前要换)
 
