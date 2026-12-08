@@ -77,7 +77,7 @@
 - **物体(`objectReducer.ts`)**:4 秒窗口里被检测到 2 次以上才算"出现",连续 10 秒没检测到才算"不见了"(去抖,避免误检刷屏)。
 - **事件**:`person-appeared`、`person-left`、`emotion-changed`、`object-appeared`、`object-gone`、`camera-flipped`。
 
-认人用 MobileFaceNet 在帧上直接算(转正、侧脸门限、多帧平均),细节见 `docs/MEMORY_SYSTEM.md`"认人"一节;`frameRecDebug.ts` 在调试模式下输出 `[FrameRec]` 日志。
+认人用 MobileFaceNet 在帧上直接算(转正、侧脸门限、多帧平均),细节见 `docs/MEMORY_SYSTEM.md`"认人"一节;`frameRecDebug.ts` 在调试模式下输出 `[FrameRec]` 日志(默认不输出，用 `DEBUG_TAGS=FrameRec` 打开)。
 
 ### 被动事件
 
