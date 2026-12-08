@@ -1,4 +1,4 @@
-import { pickCropFor } from './pickCrop';
+import { pickCropFor, pickSoleCropFor } from './pickCrop';
 
 /** Unit vector along axis i: different axes are unlike (cosine 0), the same axis is identical */
 const vec = (i: number): Float32Array => {
@@ -25,5 +25,16 @@ describe('pickCropFor', () => {
     farther[3] = 0.8;
     expect(pickCropFor(vec(2), [crop('far', farther, true), crop('near', near, true)])).toBe('near');
     expect(pickCropFor(vec(2), [])).toBeNull();
+  });
+});
+
+describe('pickSoleCropFor', () => {
+  it('needs exactly one face in the whole photo (someone else in the photo: nothing)', () => {
+    expect(pickSoleCropFor(vec(2), [crop('b', vec(2), true)])).toBe('b');
+    expect(pickSoleCropFor(vec(2), [crop('a', vec(1), true), crop('b', vec(2), true)])).toBeNull();
+    // A second face that is not clear still counts as another person
+    expect(pickSoleCropFor(vec(2), [crop('a', vec(1), false), crop('b', vec(2), true)])).toBeNull();
+    expect(pickSoleCropFor(vec(2), [])).toBeNull();
+    expect(pickSoleCropFor(vec(9), [crop('b', vec(2), true)])).toBeNull();
   });
 });

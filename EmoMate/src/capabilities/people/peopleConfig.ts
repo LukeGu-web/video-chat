@@ -31,5 +31,8 @@ export const MAX_EXTRACTION_OBSERVATION_LINES = 50;
 
 /** First meeting: the stranger face must be in view this long before its photo is taken as the main user */
 export const FIRST_MEET_STABLE_MS = 2000;
-/** First meeting: after a try that saved nothing, wait this long before the next silent photo */
-export const FIRST_MEET_CAPTURE_RETRY_MS = 10_000;
+/**
+ * First meeting: wait before the next silent photo of the same face, by failed tries so far
+ * (1st, 2nd, 3rd and later); starts over when the face leaves or the chat session changes
+ */
+export const FIRST_MEET_CAPTURE_BACKOFF_MS = [10_000, 30_000, 120_000];

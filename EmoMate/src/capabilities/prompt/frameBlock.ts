@@ -24,6 +24,11 @@ const ASK_NAME_SECTION = [
   '你还不知道用户(这部手机的主人)怎么称呼。在这一轮回答里顺带简单介绍一下自己,再自然地问一句他怎么称呼。他说出称呼时,写 <profile>me.name=称呼</profile>。',
 ].join('\n');
 
+/** The block carries the name section (asked, and there is a picture) */
+export function nameSectionIncluded(frame: FrameInput): boolean {
+  return frame.camera !== null && !!frame.askName;
+}
+
 const TEXT_EMOTION_ZH: Record<string, string> = {
   happy: '开心',
   sad: '难过',
@@ -72,6 +77,6 @@ export function buildFrameBlock(frame: FrameInput, textEmotion: string, replyLen
   if (photo) lines.push(photo);
   lines.push(`这次回答:${replyLength}。`);
   // Last, so the lines above do not fall under its heading
-  if (frame.camera !== null && frame.askName) lines.push(ASK_NAME_SECTION);
+  if (nameSectionIncluded(frame)) lines.push(ASK_NAME_SECTION);
   return lines.join('\n');
 }

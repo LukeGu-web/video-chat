@@ -9,7 +9,7 @@
  */
 import type { CameraPosition } from '../perception/types';
 import { fieldText } from './fields';
-import { FIRST_MEET_CAPTURE_RETRY_MS, FIRST_MEET_STABLE_MS } from './peopleConfig';
+import { FIRST_MEET_CAPTURE_BACKOFF_MS, FIRST_MEET_STABLE_MS } from './peopleConfig';
 import { ME_ID, type Person } from './types';
 
 export interface FirstMeetFace {
@@ -22,23 +22,61 @@ export interface FirstMeetFace {
   sinceMs: number;
 }
 
+/** Tries of the background main-user photo for one face of one chat session */
+export interface CaptureTries {
+  label: string;
+  sessionId: string;
+  /** Tries that took a photo but saved nothing */
+  failures: number;
+  lastTryAt: number;
+}
+
+/** Wait before the next try after `failures` failed ones (the first wait also follows a try without a photo) */
+export function captureRetryMs(failures: number): number {
+  const i = Math.min(Math.max(failures - 1, 0), FIRST_MEET_CAPTURE_BACKOFF_MS.length - 1);
+  return FIRST_MEET_CAPTURE_BACKOFF_MS[i];
+}
+
+/** Records a try; `failed` is a photo that saved nothing. Another face or session starts over */
+export function recordCaptureTry(
+  tries: CaptureTries | null,
+  label: string,
+  sessionId: string,
+  now: number,
+  failed: boolean
+): CaptureTries {
+  const same = tries !== null && tries.label === label && tries.sessionId === sessionId;
+  return { label, sessionId, failures: (same ? tries.failures : 0) + (failed ? 1 : 0), lastTryAt: now };
+}
+
+/** The tries start over (null) once their face is out of view or the chat session changed */
+export function keepCaptureTries(
+  tries: CaptureTries | null,
+  labelsInView: (string | null)[],
+  sessionId: string
+): CaptureTries | null {
+  if (!tries || tries.sessionId !== sessionId || !labelsInView.includes(tries.label)) return null;
+  return tries;
+}
+
 /**
  * The label of the face to take as the main user's first avatar when every condition holds,
  * else null: no avatar of the main user, front camera, exactly one face, bound as a stranger,
- * in view at least FIRST_MEET_STABLE_MS, and the last try (`lastTryAt`) at least
- * FIRST_MEET_CAPTURE_RETRY_MS ago. She does not need to be idle (the photo is silent).
+ * in view at least FIRST_MEET_STABLE_MS, and the backoff after earlier tries of that face
+ * passed. She does not need to be idle (the photo is silent).
  */
 export function shouldCaptureMainUser(args: {
   mePhotoCount: number;
   position: CameraPosition | null;
   faces: FirstMeetFace[];
-  lastTryAt: number | null;
+  tries: CaptureTries | null;
   now: number;
 }): string | null {
   if (args.mePhotoCount > 0 || args.position !== 'front' || args.faces.length !== 1) return null;
   const [face] = args.faces;
   if (face.isMe || !face.stranger || face.label === null || face.sinceMs < FIRST_MEET_STABLE_MS) return null;
-  if (args.lastTryAt !== null && args.now - args.lastTryAt < FIRST_MEET_CAPTURE_RETRY_MS) return null;
+  const { tries } = args;
+  if (tries && tries.label === face.label && args.now - tries.lastTryAt < captureRetryMs(tries.failures)) return null;
   return face.label;
 }
 

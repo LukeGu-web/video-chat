@@ -14,6 +14,7 @@ import { useAIStatus } from '../../store/useAIStatus';
 import { usePerceptionDebugStore } from '../../store/perceptionDebugStore';
 import { usePeopleStore } from '../../store/peopleStore';
 import { clearAllTables } from '../../store/memoryDatabase';
+import { clearAskedName } from '../people/askNameState';
 import { clearKV } from '../people/peopleKV';
 import { clearFeedbackStorage } from '../retrieval/userFeedback';
 import { clearLegacyVisionStorage } from '../vision/moments/legacyCleanup';
@@ -51,6 +52,8 @@ export async function resetAllData(): Promise<void> {
     // Recognition: gallery cache and session faces
     ['gallery cache', () => resetGalleryCache()],
     ['recognition session', () => useRecognitionStore.getState().set(newSession(''))],
+    // The main user's name is asked again, even within the same chat session
+    ['asked name', () => clearAskedName()],
     // Last: reload people from the emptied database (recreates the empty "me" like a first launch)
     ['people store', () => usePeopleStore.getState().load()],
   ];

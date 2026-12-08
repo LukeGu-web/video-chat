@@ -1,4 +1,4 @@
-import { buildFrameBlock, FrameInput } from './frameBlock';
+import { buildFrameBlock, FrameInput, nameSectionIncluded } from './frameBlock';
 
 const base: FrameInput = {
   camera: 'back',
@@ -59,5 +59,14 @@ describe('buildFrameBlock', () => {
   it('kept-on-phone note points at the frame people section', () => {
     const t = buildFrameBlock({ ...base, photo: 'kept-on-phone' }, 'neutral', 'x');
     expect(t).toContain('见上面"画面里的人"');
+  });
+});
+
+describe('nameSectionIncluded', () => {
+  it('only when the section is really in the block (asked and a picture)', () => {
+    expect(nameSectionIncluded({ ...base, askName: true })).toBe(true);
+    expect(nameSectionIncluded({ ...base, camera: null, askName: true })).toBe(false);
+    expect(nameSectionIncluded(base)).toBe(false);
+    expect(buildFrameBlock({ ...base, askName: true }, 'neutral', 'x')).toContain('# 称呼');
   });
 });

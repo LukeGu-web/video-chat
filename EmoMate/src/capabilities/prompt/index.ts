@@ -7,7 +7,7 @@ export {
 export { formatCapabilities, REPLY_FORMAT, buildFixedBlock } from './fixedBlock';
 export { buildLongTermBlock, formatRagSection } from './longTermBlock';
 export { buildShortTermBlock } from './shortTermBlock';
-export { buildFrameBlock } from './frameBlock';
+export { buildFrameBlock, nameSectionIncluded } from './frameBlock';
 export type { FrameInput } from './frameBlock';
 export { selectChatWindow } from './chatWindow';
 export { buildSystemBlocks } from './assemble';

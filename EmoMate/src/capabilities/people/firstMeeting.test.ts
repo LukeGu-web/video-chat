@@ -1,6 +1,13 @@
-import { mainUserName, shouldAskName, shouldCaptureMainUser } from './firstMeeting';
+import {
+  captureRetryMs,
+  keepCaptureTries,
+  mainUserName,
+  recordCaptureTry,
+  shouldAskName,
+  shouldCaptureMainUser,
+} from './firstMeeting';
 import type { Person } from './types';
-import { FIRST_MEET_CAPTURE_RETRY_MS, FIRST_MEET_STABLE_MS } from './peopleConfig';
+import { FIRST_MEET_CAPTURE_BACKOFF_MS, FIRST_MEET_STABLE_MS } from './peopleConfig';
 import { resolveFaceTags } from './recognition/faceTag';
 import { buildFrameBlock, type FrameInput } from '../prompt/frameBlock';
 
@@ -10,7 +17,7 @@ const ok = {
   mePhotoCount: 0,
   position: 'front' as const,
   faces: [stranger('f1', 2000)],
-  lastTryAt: null,
+  tries: null,
   now,
 };
 const base: FrameInput = {
@@ -28,7 +35,7 @@ const ASK_NAME =
 describe('first meeting constants', () => {
   it('match the plan', () => {
     expect(FIRST_MEET_STABLE_MS).toBe(2000);
-    expect(FIRST_MEET_CAPTURE_RETRY_MS).toBe(10_000);
+    expect(FIRST_MEET_CAPTURE_BACKOFF_MS).toEqual([10_000, 30_000, 120_000]);
   });
 });
 
@@ -56,9 +63,15 @@ describe('shouldCaptureMainUser', () => {
     expect(shouldCaptureMainUser({ ...ok, faces: [{ ...stranger('f1', 5000), label: null }] })).toBeNull();
   });
 
-  it('a failed try is retried only after the retry spacing', () => {
-    expect(shouldCaptureMainUser({ ...ok, lastTryAt: now - FIRST_MEET_CAPTURE_RETRY_MS + 1 })).toBeNull();
-    expect(shouldCaptureMainUser({ ...ok, lastTryAt: now - FIRST_MEET_CAPTURE_RETRY_MS })).toBe('f1');
+  it('a failed try of the same face is retried only after its backoff', () => {
+    const tries = { label: 'f1', sessionId: 's1', failures: 2, lastTryAt: now - 30_000 + 1 };
+    expect(shouldCaptureMainUser({ ...ok, tries })).toBeNull();
+    expect(shouldCaptureMainUser({ ...ok, tries: { ...tries, lastTryAt: now - 30_000 } })).toBe('f1');
+  });
+
+  it('tries of another face do not hold this one back', () => {
+    const tries = { label: 'f2', sessionId: 's1', failures: 3, lastTryAt: now };
+    expect(shouldCaptureMainUser({ ...ok, tries })).toBe('f1');
   });
 });
 
@@ -124,5 +137,35 @@ describe('mainUserName', () => {
   it('is the name field, else the first alias', () => {
     expect(mainUserName([me({ name: { value: 'Luke', source: 'ai', state: 'normal', updatedAt: 0 } })])).toBe('Luke');
     expect(mainUserName([me({}, ['小陆'])])).toBe('小陆');
+  });
+});
+
+describe('main-user capture backoff', () => {
+  it('backs off 10 s, 30 s, then 2 min', () => {
+    expect(captureRetryMs(0)).toBe(10_000);
+    expect(captureRetryMs(1)).toBe(10_000);
+    expect(captureRetryMs(2)).toBe(30_000);
+    expect(captureRetryMs(3)).toBe(120_000);
+    expect(captureRetryMs(9)).toBe(120_000);
+  });
+
+  it('counts failures of the same face in the same session; a try without a photo is not a failure', () => {
+    const one = recordCaptureTry(null, 'f1', 's1', 100, true);
+    expect(one).toEqual({ label: 'f1', sessionId: 's1', failures: 1, lastTryAt: 100 });
+    const two = recordCaptureTry(one, 'f1', 's1', 200, true);
+    expect(two.failures).toBe(2);
+    expect(recordCaptureTry(two, 'f1', 's1', 300, false)).toEqual({ label: 'f1', sessionId: 's1', failures: 2, lastTryAt: 300 });
+    // Another face or another session starts over
+    expect(recordCaptureTry(two, 'f2', 's1', 300, true).failures).toBe(1);
+    expect(recordCaptureTry(two, 'f1', 's2', 300, true).failures).toBe(1);
+  });
+
+  it('resets when the face leaves or the session changes', () => {
+    const tries = { label: 'f1', sessionId: 's1', failures: 3, lastTryAt: 0 };
+    expect(keepCaptureTries(tries, ['f1'], 's1')).toBe(tries);
+    expect(keepCaptureTries(tries, [null], 's1')).toBeNull();
+    expect(keepCaptureTries(tries, [], 's1')).toBeNull();
+    expect(keepCaptureTries(tries, ['f1'], 's2')).toBeNull();
+    expect(keepCaptureTries(null, ['f1'], 's1')).toBeNull();
   });
 });

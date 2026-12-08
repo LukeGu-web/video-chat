@@ -17,3 +17,14 @@ export function pickCropFor(
   }
   return best?.cropUri ?? null;
 }
+
+/**
+ * Like pickCropFor, but only when the photo holds exactly one face (clear or not): for the main
+ * user's first avatar nobody else may be in the photo
+ */
+export function pickSoleCropFor(
+  target: Float32Array,
+  faces: { embedding: Float32Array; cropUri: string; clear: boolean }[]
+): string | null {
+  return faces.length === 1 ? pickCropFor(target, faces) : null;
+}

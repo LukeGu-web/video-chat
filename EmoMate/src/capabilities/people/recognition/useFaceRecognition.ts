@@ -21,7 +21,7 @@ import { captureGate } from '../../vision/moments/captureGate';
 import { withTimeout } from '../../vision/moments/withTimeout';
 import { ME_ID } from '../types';
 import { displayName, fieldText } from '../fields';
-import { shouldCaptureMainUser } from '../firstMeeting';
+import { keepCaptureTries, recordCaptureTry, shouldCaptureMainUser, type CaptureTries } from '../firstMeeting';
 import type { SelfAvatarOutcome } from '../selfAvatar';
 import { faceCutByEdge } from './cropGeometry';
 import { mentionedPeopleIn } from '../mentions';
@@ -30,7 +30,7 @@ import { acceptSelfAvatarFace, assignFaces, type Verdict } from './classify';
 import { embedFacesInPhoto, warmUpEmbedder } from './faceEmbedder';
 import { resolveFaceTags } from './faceTag';
 import { getGallery, syncGallery } from './gallerySync';
-import { pickCropFor } from './pickCrop';
+import { pickCropFor, pickSoleCropFor } from './pickCrop';
 import { formatPresentPeople, formatRecentPeople } from './recognitionPrompt';
 import { currentSessionState, updateSessionState } from './recognitionStore';
 import { uprightPhoto } from './uprightPhoto';
@@ -189,9 +189,9 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   const greetCountRef = useRef(0);
   // Crop photos run one at a time
   const cropChainRef = useRef<Promise<unknown>>(Promise.resolve());
-  // First meeting: a main-user photo is being taken, and when the last try started
+  // First meeting: a main-user photo is being taken, and the tries so far (backoff)
   const mainCaptureRunningRef = useRef(false);
-  const mainCaptureTriedAtRef = useRef<number | null>(null);
+  const mainCaptureTriesRef = useRef<CaptureTries | null>(null);
 
   /**
    * One silent photo; the clear face in it most like `target` is kept (its temporary crop
@@ -200,13 +200,14 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
    * tookPhoto is false when no photo was even tried (not ready, camera off, or dropped by the
    * capture gate because a photo the user asked for is pending).
    * A photo that arrives after the timeout is deleted.
-   * `ready` is checked right before the photo; `accept` must approve the chosen face.
+   * `ready` is checked right before the photo; `accept` must approve the chosen face;
+   * `soleFace` keeps a crop only when the photo holds exactly one face.
    */
   const cropFromPhoto = useCallback(
     (
       target: Float32Array,
       what: string,
-      opts: { ready?: () => boolean; accept?: (embedding: Float32Array) => boolean } = {}
+      opts: { ready?: () => boolean; accept?: (embedding: Float32Array) => boolean; soleFace?: boolean } = {}
     ): Promise<CropResult> => {
       const run = cropChainRef.current.then(async (): Promise<CropResult> => {
         if (opts.ready && !opts.ready()) {
@@ -258,13 +259,13 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
               score: Number(cosine(target, f.embedding).toFixed(2)),
             }))
           );
-          let chosen = pickCropFor(target, faces);
+          let chosen = opts.soleFace ? pickSoleCropFor(target, faces) : pickCropFor(target, faces);
           const chosenFace = faces.find((f) => f.cropUri === chosen);
           if (chosenFace && opts.accept && !opts.accept(chosenFace.embedding)) {
             debugLog('FaceRecognition', `crop for ${what}: matching face not accepted`);
             chosen = null;
           } else if (!chosen) {
-            debugLog('FaceRecognition', `crop for ${what}: no matching face among ${faces.length}`);
+            debugLog('FaceRecognition', `crop for ${what}: no matching face among ${faces.length}${opts.soleFace ? ' (one face needed)' : ''}`);
           }
           faces.forEach((f) => {
             if (f.cropUri !== chosen) void safeDeleteFile(f.cropUri);
@@ -461,41 +462,58 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
 
   /**
    * First meeting: one silent photo of the stranger face `label` (the only face on the front
-   * camera); the face in it most like that face's frame embedding becomes the main user's first
-   * avatar (single clear face), then the track is bound as the user and the face leaves the
-   * session faces (no longer a stranger). Nothing saved: nothing changes, a later try repeats it.
+   * camera); when the photo holds exactly that one face, the crop most like the face's frame
+   * embedding becomes the main user's first avatar (single clear face), then the track is bound
+   * as the user and the face leaves the session faces (no longer a stranger). The scene is
+   * checked again right before the save and before the binding. Nothing saved: nothing changes,
+   * a later try repeats it ('no-photo' when no photo was taken).
    */
   const captureMainUser = useCallback(
-    async (label: string) => {
+    async (label: string): Promise<SelfAvatarOutcome> => {
       const { sessionId, faces } = currentSessionState();
       const face = faces.find((f) => f.label === label);
-      if (!face) return;
-      const stillThere = () => {
+      if (!face) return 'no-photo';
+      // Still only this face on the front camera, same session (and, before the save, no avatar yet)
+      const stillThere = (beforeSave: boolean) => {
         const tracked = paramsRef.current.getTrackedFaces();
         return (
-          mainUserPhotoCount() === 0 &&
+          (!beforeSave || mainUserPhotoCount() === 0) &&
           tracked?.position === 'front' &&
           tracked.faces.length === 1 &&
           tracked.faces[0].label === label &&
           currentSessionState().sessionId === sessionId
         );
       };
-      const { uri: cropUri } = await cropFromPhoto(face.embedding, `first meeting ${label}`, { ready: stillThere });
-      if (!cropUri) return;
+      const { uri: cropUri, tookPhoto } = await cropFromPhoto(face.embedding, `first meeting ${label}`, {
+        ready: () => stillThere(true),
+        soleFace: true,
+      });
+      if (!cropUri) return tookPhoto ? 'not-saved' : 'no-photo';
       try {
-        // An avatar may have been added meanwhile (people screen): that one counts
-        if (mainUserPhotoCount() > 0) return;
+        // Someone joined, the face left, or an avatar was added meanwhile (people screen)
+        if (!stillThere(true)) {
+          debugLog('FaceRecognition', `first meeting ${label}: scene changed before the save, not saved`);
+          return 'not-saved';
+        }
         if (!(await saveSelfAvatar(cropUri))) {
           debugLog('FaceRecognition', `first meeting ${label}: no single clear face, not saved`);
-          return;
+          return 'not-saved';
         }
       } finally {
         void safeDeleteFile(cropUri);
       }
-      const bound = paramsRef.current.bindMe(label);
-      // Labels restart in a new session: only the session the face belongs to loses it
-      if (currentSessionState().sessionId === sessionId) updateSessionState((s) => removeFace(s, label));
-      debugLog('FaceRecognition', `first meeting: ${label} is the main user (avatar saved, ${bound ? 'track bound' : 'no track'})`);
+      if (!stillThere(false)) {
+        debugLog('FaceRecognition', `first meeting ${label}: avatar saved, scene changed, track not bound`);
+        return 'saved';
+      }
+      if (!paramsRef.current.bindMe(label)) {
+        // The face stays a session face; frame recognition binds the user once the gallery has the avatar
+        debugLog('FaceRecognition', `first meeting ${label}: avatar saved, no track to bind, face kept`);
+        return 'saved';
+      }
+      updateSessionState((s) => removeFace(s, label));
+      debugLog('FaceRecognition', `first meeting: ${label} is the main user (avatar saved, track bound)`);
+      return 'saved';
     },
     [cropFromPhoto]
   );
@@ -541,7 +559,8 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
 
   /**
    * First meeting: starts a main-user photo when every condition holds (one try at a time,
-   * spaced by FIRST_MEET_CAPTURE_RETRY_MS). Runs in the background; she need not be idle.
+   * backing off after failed tries of the same face; the backoff starts over when the face
+   * leaves or the session changes). Runs in the background; she need not be idle.
    */
   const checkMainUserCapture = useCallback(
     (now: number) => {
@@ -550,7 +569,12 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       if (mePhotoCount > 0) return;
       const tracked = paramsRef.current.getTrackedFaces();
       if (!tracked) return;
-      const sessionFaces = currentSessionState().faces;
+      const { sessionId, faces: sessionFaces } = currentSessionState();
+      mainCaptureTriesRef.current = keepCaptureTries(
+        mainCaptureTriesRef.current,
+        tracked.faces.map((f) => f.label),
+        sessionId
+      );
       const label = shouldCaptureMainUser({
         mePhotoCount,
         position: tracked.position,
@@ -558,19 +582,30 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
           ...f,
           stranger: f.label !== null && sessionFaces.some((sf) => sf.label === f.label && sf.kind === 'stranger'),
         })),
-        lastTryAt: mainCaptureTriedAtRef.current,
+        tries: mainCaptureTriesRef.current,
         now,
       });
       if (!label) return;
       mainCaptureRunningRef.current = true;
-      mainCaptureTriedAtRef.current = now;
       debugLog('FaceRecognition', `first meeting: taking ${label} as the main user`);
       void captureMainUser(label)
-        .catch((error) => console.warn('[FaceRecognition] First meeting photo failed', error))
+        .catch((error): SelfAvatarOutcome => {
+          console.warn('[FaceRecognition] First meeting photo failed', error);
+          return 'not-saved';
+        })
+        .then((outcome) => {
+          // The backoff counts from the end of this try
+          mainCaptureTriesRef.current = recordCaptureTry(
+            mainCaptureTriesRef.current,
+            label,
+            sessionId,
+            Date.now(),
+            outcome === 'not-saved'
+          );
+          debugLog('FaceRecognition', `first meeting ${label}: ${outcome}, tries ${JSON.stringify(mainCaptureTriesRef.current)}`);
+        })
         .finally(() => {
           mainCaptureRunningRef.current = false;
-          // The next try waits the retry spacing from the end of this one
-          mainCaptureTriedAtRef.current = Date.now();
         });
     },
     [captureMainUser]

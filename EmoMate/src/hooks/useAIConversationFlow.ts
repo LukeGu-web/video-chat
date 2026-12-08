@@ -46,7 +46,8 @@ import {
   type UseFaceRecognitionReturn,
 } from '../capabilities/people/recognition';
 import { mergePresentFaces, type UsePerceptionReturn } from '../capabilities/perception';
-import { buildShortTermBlock, buildTurnFrame } from '../capabilities/prompt';
+import { buildShortTermBlock, buildTurnFrame, nameSectionIncluded } from '../capabilities/prompt';
+import { askedNameSession, markNameAsked } from '../capabilities/people/askNameState';
 
 const FOLLOW_UP_KEY = 'follow_up_state';
 
@@ -100,8 +101,6 @@ export const useAIConversationFlow = (
     config;
 
   const smallTalkManagerRef = useRef<SmallTalkManager | null>(null);
-  // Chat session whose prompt last asked the main user's name (asked once per session)
-  const askedNameSessionRef = useRef<string | null>(null);
 
   const stopSmallTalk = useCallback(() => {
     if (smallTalkManagerRef.current) {
@@ -185,9 +184,8 @@ export const useAIConversationFlow = (
           meInView: perception.meInView(),
           meName: mainUserName(usePeopleStore.getState().people),
           sessionId,
-          askedSessionId: askedNameSessionRef.current,
+          askedSessionId: askedNameSession(),
         });
-        if (askName) askedNameSessionRef.current = sessionId;
 
         // Current frame: facts from the phone right now; no fresh scene and no photo = no picture
         const frame = buildTurnFrame({
@@ -198,6 +196,8 @@ export const useAIConversationFlow = (
           lookOffered,
           askName,
         });
+        // Asked for this session only when the section really went into the frame block
+        if (nameSectionIncluded(frame)) markNameAsked(sessionId);
         // Short-term memory: people seen earlier, recent changes, follow-up questions
         const { entries, session } = useObservationStore.getState();
         const shortTerm = buildShortTermBlock({
