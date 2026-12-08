@@ -35,7 +35,7 @@ export function resetFrameRec(epoch: number): FrameRecState {
 }
 
 /**
- * First meeting: the track is decided as `binding` (the owner confirmed it), no pending rebind;
+ * First meeting: the track is decided as `binding` (its photo became the user's first avatar), no pending rebind;
  * stamped as checked now, so the next recheck waits a full interval
  */
 export function setDecided(s: FrameRecState, trackingId: number, binding: Binding, now: number): FrameRecState {
@@ -103,9 +103,9 @@ export function dueTracks(s: FrameRecState, faceCount: number, now: number): num
 
 export interface DecideOptions {
   /**
-   * The gallery has no avatar of the main user yet: a track decided as the user (confirmed by
-   * the owner at the first meeting) cannot be judged against it, so verdicts other than the
-   * user draw no conclusion for it
+   * The gallery has no avatar of the main user yet: a track decided as the user (bound at the
+   * first meeting right after its avatar was saved, before the gallery holds it) cannot be
+   * judged against it, so verdicts other than the user draw no conclusion for it
    */
   protectMe?: boolean;
   /**

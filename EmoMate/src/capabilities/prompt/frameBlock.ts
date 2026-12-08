@@ -14,23 +14,15 @@ export interface FrameInput {
   objects: string[];
   photo: 'sent' | 'kept-on-phone' | null;
   lookOffered: boolean;
-  /** First meeting in progress: the face she asked about and the name she already has */
-  firstMeeting?: { label: string; name: string | null };
+  /** The main user is in view without a name: ask it in this reply (once per chat session) */
+  askName?: boolean;
 }
 
-function firstMeetingSection({ label, name }: { label: string; name: string | null }): string {
-  return name
-    ? [
-        '# 初次见面',
-        `画面里的 [${label}] 应该就是这部手机的主人,你刚才问了他是不是${name}。`,
-        `他确认就是${name}时,写 <profile>me.face=${label}</profile>。他说不是、或者没回答,就不写 me.face。`,
-      ].join('\n')
-    : [
-        '# 初次见面',
-        `画面里的 [${label}] 应该就是这部手机的主人,你们是第一次见面,你刚才问了他怎么称呼。`,
-        `他说出自己的称呼时,写 <profile>me.name=称呼; me.face=${label}</profile>。他说不是、或者没回答,就不写 me.face。`,
-      ].join('\n');
-}
+/** Asks the main user's name inside the reply (spec 1.5, revised 2026-12-08) */
+const ASK_NAME_SECTION = [
+  '# 称呼',
+  '你还不知道用户(这部手机的主人)怎么称呼。在这一轮回答里顺带简单介绍一下自己,再自然地问一句他怎么称呼。他说出称呼时,写 <profile>me.name=称呼</profile>。',
+].join('\n');
 
 const TEXT_EMOTION_ZH: Record<string, string> = {
   happy: '开心',
@@ -80,6 +72,6 @@ export function buildFrameBlock(frame: FrameInput, textEmotion: string, replyLen
   if (photo) lines.push(photo);
   lines.push(`这次回答:${replyLength}。`);
   // Last, so the lines above do not fall under its heading
-  if (frame.camera !== null && frame.firstMeeting) lines.push(firstMeetingSection(frame.firstMeeting));
+  if (frame.camera !== null && frame.askName) lines.push(ASK_NAME_SECTION);
   return lines.join('\n');
 }

@@ -98,14 +98,16 @@ export interface UsePerceptionReturn {
    * null when the scene is not fresh or the user is not tracked
    */
   meEmbedding: () => Float32Array | null;
+  /** A track confirmed as the user is in the current fresh frame */
+  meInView: () => boolean;
   /** Every tracked face with how long it has been in view (first meeting); null when not fresh */
   trackedFaces: () => {
     position: CameraPosition;
     faces: { label: string | null; isMe: boolean; sinceMs: number }[];
   } | null;
   /**
-   * First meeting: the track holding the session face `label` becomes the user (no person-left
-   * for the label); false when no track holds it
+   * First meeting (after the first avatar of the user was saved): the track holding the session
+   * face `label` becomes the user (no person-left for the label); false when no track holds it
    */
   bindMe: (label: string) => boolean;
 }
@@ -237,8 +239,9 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       lastAverageRef.current = { epoch, byTrack: { ...kept, [trackingId]: avg } };
       const gallery = getGallery();
       const verdict = classifyFrame(avg, gallery);
-      // No avatar of the main user yet: a track confirmed as the user at the first meeting
-      // keeps that binding (the self avatar retries during this visit)
+      // The gallery has no avatar of the main user yet: a track bound as the user at the first
+      // meeting keeps that binding (its avatar was just saved and the gallery picks it up after
+      // a debounce and an embedding run; if that fails, the binding still holds for this visit)
       // At most one track is the user: with another one already bound, a user verdict is a maybe
       const decided = decide(frameRecRef.current, trackingId, verdict, now, {
         protectMe: !galleryHasMe(gallery),
@@ -359,6 +362,8 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
     return last.epoch === frameRecRef.current.epoch ? (last.byTrack[me.trackingId] ?? null) : null;
   }, [isFresh]);
 
+  const meInView = useCallback(() => isFresh() && tracksRef.current.tracks.some((t) => t.isMe), [isFresh]);
+
   const trackedFaces = useCallback(() => {
     if (!isFresh()) return null;
     const now = Date.now();
@@ -395,6 +400,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       sceneFacts,
       meAlone,
       meEmbedding,
+      meInView,
       trackedFaces,
       bindMe,
     }),
@@ -408,6 +414,7 @@ export function usePerception(params: UsePerceptionParams): UsePerceptionReturn 
       sceneFacts,
       meAlone,
       meEmbedding,
+      meInView,
       trackedFaces,
       bindMe,
     ]

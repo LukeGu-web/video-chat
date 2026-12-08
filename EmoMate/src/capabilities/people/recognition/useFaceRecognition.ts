@@ -7,8 +7,8 @@
  *   reply, automatic avatars, and one greeting per person after a quiet moment
  * - a face crop when one is needed and the session face has none: one silent photo, the
  *   face in it most like the target is kept (avatars of people, the user's own avatar)
- * - first meeting: with no avatar of the main user and one stranger on the front camera she
- *   asks the owner's name; a `me.face=fN` for that face sets up the main user
+ * - first meeting: with no avatar of the main user and one stable stranger face on the front
+ *   camera, a silent photo gives the main user's first avatar and that track becomes the user
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { usePeopleStore } from '../../../store/peopleStore';
@@ -21,21 +21,9 @@ import { captureGate } from '../../vision/moments/captureGate';
 import { withTimeout } from '../../vision/moments/withTimeout';
 import { ME_ID } from '../types';
 import { displayName, fieldText } from '../fields';
-import {
-  firstMeetingLine,
-  holdSilenceTopics,
-  firstMeetingOver,
-  initialFirstMeetState,
-  recordFirstMeetingAsked,
-  shouldStartFirstMeeting,
-  withoutFirstMeetFace,
-  type FirstMeetState,
-} from '../firstMeeting';
-import { FIRST_MEET_KEY } from '../peopleConfig';
-import { loadKV, saveKV } from '../peopleKV';
-import { localDay, type SelfAvatarOutcome } from '../selfAvatar';
+import { shouldCaptureMainUser } from '../firstMeeting';
+import type { SelfAvatarOutcome } from '../selfAvatar';
 import { faceCutByEdge } from './cropGeometry';
-import { GREET_SILENCE_MS } from './recognitionConfig';
 import { mentionedPeopleIn } from '../mentions';
 import { savePersonPhoto, saveSelfAvatar } from '../personPhotos';
 import { acceptSelfAvatarFace, assignFaces, type Verdict } from './classify';
@@ -71,11 +59,11 @@ export interface UseFaceRecognitionParams {
   captureNowRef: { current: ((options?: { silent?: boolean }) => Promise<string | null>) | null };
   /** She is thinking, generating or speaking */
   isBusy: () => boolean;
-  /** Says a fixed line on her own */
+  /** Says a fixed line on her own (greetings) */
   sayProactively: (text: string) => Promise<void>;
   /** Labels of the recognized faces the tracker sees right now (empty when the camera is stopped or stale) */
   getPresentLabels: () => string[];
-  /** Every tracked face right now with the camera position; null when the scene is not fresh */
+  /** Every tracked face right now with the camera position; null when the scene is not fresh (first meeting) */
   getTrackedFaces: () => {
     position: CameraPosition;
     faces: { label: string | null; isMe: boolean; sinceMs: number }[];
@@ -108,13 +96,6 @@ export interface UseFaceRecognitionReturn {
   recognizedInView: (present: { faceLabel: string }[]) => boolean;
   /** People of this session surely recognized among `present` right now, with how they are named */
   recognizedPeopleInView: (present: { faceLabel: string }[]) => { name: string; text: string }[];
-  /**
-   * The first meeting in progress for this turn's frame block (remembered as offered, so only
-   * a `me.face` for that face counts after the reply, and peopleLines leaves that face out);
-   * null when there is none or when `sceneFresh` is false (nothing is offered). Call it before
-   * peopleLines.
-   */
-  firstMeetingForPrompt: (sceneFresh: boolean) => { label: string; name: string | null } | null;
   /** Bookkeeping after a reply; returns people who got a face crop instead of the turn photo */
   afterReply: (args: {
     seenLabels: string[];
@@ -135,13 +116,6 @@ const GALLERY_SYNC_DEBOUNCE_MS = 1000;
 const GREETING_CHECK_MS = 1000;
 /** Longest wait for the camera to take a crop photo */
 const CROP_CAPTURE_TIMEOUT_MS = 3000;
-
-/** How the main user is called, null without a name */
-function mainUserName(): string | null {
-  const me = usePeopleStore.getState().people.find((p) => p.id === ME_ID);
-  if (!me) return null;
-  return fieldText(me.fields.name?.value).trim() || me.aliases[0] || null;
-}
 
 function mainUserPhotoCount(): number {
   return usePeopleStore.getState().photos.filter((p) => p.personId === ME_ID).length;
@@ -215,10 +189,9 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   const greetCountRef = useRef(0);
   // Crop photos run one at a time
   const cropChainRef = useRef<Promise<unknown>>(Promise.resolve());
-  // First meeting in progress: the face she asked about
-  const firstMeetRef = useRef<{ label: string; name: string | null; askedAt: number; lastInViewAt: number } | null>(null);
-  // The first-meeting face offered in the last prompt
-  const offeredFirstMeetRef = useRef<string | null>(null);
+  // First meeting: a main-user photo is being taken, and when the last try started
+  const mainCaptureRunningRef = useRef(false);
+  const mainCaptureTriedAtRef = useRef<number | null>(null);
 
   /**
    * One silent photo; the clear face in it most like `target` is kept (its temporary crop
@@ -341,8 +314,8 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
 
   const captureSelfAvatar = useCallback(
     async (target: Float32Array, stillAlone: () => boolean): Promise<SelfAvatarOutcome> => {
-      // A face surely recognized as the user (or, with no avatar of the user yet, the face most
-      // like the owner confirmed at the first meeting) becomes the user's avatar
+      // A face surely recognized as the user becomes the user's avatar (right after the first
+      // meeting, before the gallery holds the first avatar, the face most like the user track)
       const { uri: cropUri, tookPhoto } = await cropFromPhoto(target, 'me', {
         ready: stillAlone,
         accept: (embedding) => acceptSelfAvatarFace(embedding, getGallery()),
@@ -469,14 +442,10 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
   const peopleLines = useCallback((present: { faceLabel: string; emotion: EmotionType }[]) => {
     const current = currentSessionState();
     debugLog('FaceDiag',`peopleLines: session ${current.sessionId}, mentioned ${JSON.stringify(current.mentioned)}, present ${JSON.stringify(present)}`);
-    // The first-meeting face of this prompt is the owner: not listed, not offered as a stranger
-    const faces = withoutFirstMeetFace(
-      facesInView(
-        current,
-        Date.now(),
-        present.map((p) => p.faceLabel)
-      ),
-      offeredFirstMeetRef.current
+    const faces = facesInView(
+      current,
+      Date.now(),
+      present.map((p) => p.faceLabel)
     ).map((f) => ({ ...f, emotion: present.find((p) => p.faceLabel === f.label)?.emotion }));
     offeredRef.current = {
       labels: faces.map((f) => f.label),
@@ -490,63 +459,59 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     return { presentLines, recentLines };
   }, []);
 
-  const firstMeetingForPrompt = useCallback((sceneFresh: boolean) => {
-    const meet = sceneFresh ? firstMeetRef.current : null;
-    offeredFirstMeetRef.current = meet?.label ?? null;
-    return meet ? { label: meet.label, name: meet.name } : null;
-  }, []);
-
   /**
-   * The user confirmed the first-meeting face is the main user: its crop (taken before the
-   * face leaves the session) becomes the first avatar, the track is bound as the user and the
-   * face is no longer listed as a stranger. Without a saved avatar the next first meeting or
-   * self-avatar attempt fills it in.
+   * First meeting: one silent photo of the stranger face `label` (the only face on the front
+   * camera); the face in it most like that face's frame embedding becomes the main user's first
+   * avatar (single clear face), then the track is bound as the user and the face leaves the
+   * session faces (no longer a stranger). Nothing saved: nothing changes, a later try repeats it.
    */
-  const setUpMainUser = useCallback(
+  const captureMainUser = useCallback(
     async (label: string) => {
-      const cropUri = await cropForLabel(label);
-      const saved = cropUri ? await saveSelfAvatar(cropUri) : false;
+      const { sessionId, faces } = currentSessionState();
+      const face = faces.find((f) => f.label === label);
+      if (!face) return;
+      const stillThere = () => {
+        const tracked = paramsRef.current.getTrackedFaces();
+        return (
+          mainUserPhotoCount() === 0 &&
+          tracked?.position === 'front' &&
+          tracked.faces.length === 1 &&
+          tracked.faces[0].label === label &&
+          currentSessionState().sessionId === sessionId
+        );
+      };
+      const { uri: cropUri } = await cropFromPhoto(face.embedding, `first meeting ${label}`, { ready: stillThere });
+      if (!cropUri) return;
+      try {
+        // An avatar may have been added meanwhile (people screen): that one counts
+        if (mainUserPhotoCount() > 0) return;
+        if (!(await saveSelfAvatar(cropUri))) {
+          debugLog('FaceRecognition', `first meeting ${label}: no single clear face, not saved`);
+          return;
+        }
+      } finally {
+        void safeDeleteFile(cropUri);
+      }
       const bound = paramsRef.current.bindMe(label);
-      updateSessionState((s) => removeFace(s, label));
-      // The session no longer holds the face: its crop file goes too
-      if (cropUri) void safeDeleteFile(cropUri);
-      firstMeetRef.current = null;
-      holdSilenceTopics(null);
-      debugLog(
-        'FaceRecognition',
-        `first meeting: ${label} is the main user (${saved ? 'avatar saved' : cropUri ? 'no clear face, not saved' : 'no crop, not saved'}, ${bound ? 'track bound' : 'no track'})`
-      );
+      // Labels restart in a new session: only the session the face belongs to loses it
+      if (currentSessionState().sessionId === sessionId) updateSessionState((s) => removeFace(s, label));
+      debugLog('FaceRecognition', `first meeting: ${label} is the main user (avatar saved, ${bound ? 'track bound' : 'no track'})`);
     },
-    [cropForLabel]
+    [cropFromPhoto]
   );
 
   const afterReply = useCallback(
     async (args: { seenLabels: string[]; profileEntries: string[]; createdIds: Record<string, string>; texts: string[] }) => {
       const offered = offeredRef.current;
       offeredRef.current = { labels: [], strangers: [] };
-      // me.face counts only for the face of the first-meeting block that went into this turn's prompt
-      const offeredFirstMeet = offeredFirstMeetRef.current;
-      offeredFirstMeetRef.current = null;
-      const firstMeetLabel =
-        offeredFirstMeet !== null && firstMeetRef.current?.label === offeredFirstMeet ? offeredFirstMeet : null;
       const mentionedIds = mentionedPeopleIn(args.texts.join('\n'), usePeopleStore.getState().people);
       let state = updateSessionState((s) => refreshMentioned(markSeen(s, args.seenLabels), mentionedIds, Date.now()));
       debugLog('FaceDiag',
         `afterReply: session ${state.sessionId}, seen ${JSON.stringify(args.seenLabels)}, faces ${state.faces.map((f) => f.label).join(',')}, mentioned ${JSON.stringify(state.mentioned)}`
       );
-      const assignments = resolveFaceTags(
-        args.profileEntries,
-        args.createdIds,
-        offered.labels,
-        offered.strangers,
-        firstMeetLabel
-      );
+      const assignments = resolveFaceTags(args.profileEntries, args.createdIds, offered.labels, offered.strangers);
       const overriddenPersonIds: string[] = [];
       for (const { personId, label } of assignments) {
-        if (personId === ME_ID) {
-          await setUpMainUser(label);
-          continue;
-        }
         const store = usePeopleStore.getState();
         const face = state.faces.find((f) => f.label === label);
         if (!face || !store.people.some((p) => p.id === personId)) continue;
@@ -571,55 +536,45 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       }
       return { overriddenPersonIds };
     },
-    [cropForLabel, setUpMainUser]
+    [cropForLabel]
   );
 
   /**
-   * Clears a first meeting that is over (retry time passed, the main user has an avatar, the
-   * face out of view for a grace period) and starts one when every condition holds. True while a first meeting is
-   * in progress: the greeting must not speak then (first meeting comes first).
+   * First meeting: starts a main-user photo when every condition holds (one try at a time,
+   * spaced by FIRST_MEET_CAPTURE_RETRY_MS). Runs in the background; she need not be idle.
    */
-  const checkFirstMeeting = useCallback((now: number, busy: boolean, lastActivityAt: number): boolean => {
-    const tracked = paramsRef.current.getTrackedFaces();
-    const mePhotoCount = mainUserPhotoCount();
-    const meet = firstMeetRef.current;
-    if (meet) {
-      const inView = tracked?.faces.some((f) => f.label === meet.label) ?? false;
-      if (inView) meet.lastInViewAt = now;
-      if (firstMeetingOver({ now, askedAt: meet.askedAt, mePhotoCount, inView, lastInViewAt: meet.lastInViewAt })) {
-        debugLog('FaceRecognition', `first meeting with ${meet.label} over`);
-        firstMeetRef.current = null;
-        holdSilenceTopics(null);
-      } else {
-        return true;
-      }
-    }
-    if (mePhotoCount > 0 || !tracked) return false;
-    const sessionFaces = currentSessionState().faces;
-    const today = localDay(now);
-    const state = loadKV<FirstMeetState>(FIRST_MEET_KEY, initialFirstMeetState);
-    const label = shouldStartFirstMeeting({
-      mePhotoCount,
-      position: tracked.position,
-      faces: tracked.faces.map((f) => ({
-        ...f,
-        stranger: f.label !== null && sessionFaces.some((sf) => sf.label === f.label && sf.kind === 'stranger'),
-      })),
-      idle: !busy && now - lastActivityAt >= GREET_SILENCE_MS,
-      state,
-      today,
-      now,
-    });
-    if (!label) return false;
-    saveKV(FIRST_MEET_KEY, recordFirstMeetingAsked(state, today, now));
-    const name = mainUserName();
-    firstMeetRef.current = { label, name, askedAt: now, lastInViewAt: now };
-    holdSilenceTopics(firstMeetRef.current);
-    const text = firstMeetingLine(name);
-    debugLog('FaceRecognition', `first meeting with ${label}: ${text}`);
-    void paramsRef.current.sayProactively(text);
-    return true;
-  }, []);
+  const checkMainUserCapture = useCallback(
+    (now: number) => {
+      if (mainCaptureRunningRef.current) return;
+      const mePhotoCount = mainUserPhotoCount();
+      if (mePhotoCount > 0) return;
+      const tracked = paramsRef.current.getTrackedFaces();
+      if (!tracked) return;
+      const sessionFaces = currentSessionState().faces;
+      const label = shouldCaptureMainUser({
+        mePhotoCount,
+        position: tracked.position,
+        faces: tracked.faces.map((f) => ({
+          ...f,
+          stranger: f.label !== null && sessionFaces.some((sf) => sf.label === f.label && sf.kind === 'stranger'),
+        })),
+        lastTryAt: mainCaptureTriedAtRef.current,
+        now,
+      });
+      if (!label) return;
+      mainCaptureRunningRef.current = true;
+      mainCaptureTriedAtRef.current = now;
+      debugLog('FaceRecognition', `first meeting: taking ${label} as the main user`);
+      void captureMainUser(label)
+        .catch((error) => console.warn('[FaceRecognition] First meeting photo failed', error))
+        .finally(() => {
+          mainCaptureRunningRef.current = false;
+          // The next try waits the retry spacing from the end of this one
+          mainCaptureTriedAtRef.current = Date.now();
+        });
+    },
+    [captureMainUser]
+  );
 
   // Model and gallery ready at start; the gallery follows avatar changes
   useEffect(() => {
@@ -639,7 +594,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
     };
   }, []);
 
-  // First meeting first, then one greeting per recognized person after both have been quiet for a moment
+  // First meeting (background photo), and one greeting per recognized person after both have been quiet for a moment
   useEffect(() => {
     const interval = setInterval(() => {
       const now = Date.now();
@@ -647,7 +602,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       if (busy) lastBusyAtRef.current = now;
       updateSessionState((s) => touchInView(s, paramsRef.current.getPresentLabels(), now));
       const lastActivityAt = Math.max(useObservationStore.getState().session.lastActivityAt, lastBusyAtRef.current);
-      if (checkFirstMeeting(now, busy, lastActivityAt)) return;
+      checkMainUserCapture(now);
       const face = pickGreeting(
         currentSessionState(),
         now,
@@ -662,7 +617,7 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       void paramsRef.current.sayProactively(text);
     }, GREETING_CHECK_MS);
     return () => clearInterval(interval);
-  }, [checkFirstMeeting]);
+  }, [checkMainUserCapture]);
 
   return useMemo(
     () => ({
@@ -672,9 +627,8 @@ export function useFaceRecognition(params: UseFaceRecognitionParams): UseFaceRec
       peopleLines,
       recognizedInView,
       recognizedPeopleInView,
-      firstMeetingForPrompt,
       afterReply,
     }),
-    [recognizeFrame, captureSelfAvatar, recognizePhoto, peopleLines, recognizedInView, recognizedPeopleInView, firstMeetingForPrompt, afterReply]
+    [recognizeFrame, captureSelfAvatar, recognizePhoto, peopleLines, recognizedInView, recognizedPeopleInView, afterReply]
   );
 }

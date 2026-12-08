@@ -195,7 +195,7 @@ export function applyBinding(
 }
 
 /**
- * First meeting: the user confirmed the stranger `label` is the main user. Its track is bound
+ * First meeting: the stranger `label`'s photo became the main user's first avatar. Its track is bound
  * as the user; the label is not a person who left (it is dropped from the session faces), so no
  * person-left follows. trackingId is null when no track holds the label, or another track
  * is already the user.

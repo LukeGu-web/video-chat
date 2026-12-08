@@ -29,16 +29,7 @@ export const PENDING_PHOTO_GRACE_MS = 5 * 60_000;
 /** One extraction reads at most this many of the newest observation lines */
 export const MAX_EXTRACTION_OBSERVATION_LINES = 50;
 
-/** First meeting: the stranger face must be in view this long before she asks */
+/** First meeting: the stranger face must be in view this long before its photo is taken as the main user */
 export const FIRST_MEET_STABLE_MS = 2000;
-/** First meeting: wait this long before asking again */
-export const FIRST_MEET_RETRY_MS = 3 * 60_000;
-/**
- * First meeting: the asked-about face must be out of view this long before the first meeting
- * ends (leaning in can change the tracking id, and the new track has no label for a moment)
- */
-export const FIRST_MEET_GONE_GRACE_MS = 5000;
-/** First meeting: asked at most this many times per local day */
-export const FIRST_MEET_MAX_PER_DAY = 2;
-/** MMKV key (people KV) of FirstMeetState: { day, asked, lastAskedAt } */
-export const FIRST_MEET_KEY = 'first_meeting_v1';
+/** First meeting: after a try that saved nothing, wait this long before the next silent photo */
+export const FIRST_MEET_CAPTURE_RETRY_MS = 10_000;

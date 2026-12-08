@@ -1,8 +1,8 @@
 /**
  * `X.face=fN` in the <profile> tag: the user said who the face fN in the prompt is
  * (confirming, correcting or introducing). Resolves which person gets which face.
- * `me.face=fN` (the main user) counts only for the face of the first-meeting block, so
- * someone else saying "this is me" cannot make themselves the main user.
+ * `me.face=fN` (the main user) is always ignored: the main user is set up only by the
+ * background first-meeting avatar, so someone saying "this is me" cannot become the main user.
  */
 import { ME_ID } from '../types';
 
@@ -18,14 +18,12 @@ const NEW_PERSON = /^new\d*$/;
  * @param createdIds temp ids from this reply (new, new2) -> real person ids
  * @param knownLabels face labels that were in this turn's prompt
  * @param strangerLabels the prompt's labels of unknown faces
- * @param firstMeetLabel the face of this turn's first-meeting block (null without one)
  */
 export function resolveFaceTags(
   entries: string[],
   createdIds: Record<string, string>,
   knownLabels: string[],
-  strangerLabels: string[],
-  firstMeetLabel: string | null
+  strangerLabels: string[]
 ): FaceAssignment[] {
   const out: FaceAssignment[] = [];
   const withFace = new Set<string>();
@@ -42,22 +40,16 @@ export function resolveFaceTags(
     const [, id, kind, value] = match;
     if (kind === 'face') {
       withFace.add(id);
-      // The main user's face is accepted only from the first-meeting block, and that face
-      // (not offered as a person) goes to nobody else
-      if (resolveId(id) === ME_ID) {
-        if (value === firstMeetLabel && !out.some((a) => a.label === value)) out.push({ personId: ME_ID, label: value });
-        continue;
-      }
-      if (value === firstMeetLabel) continue;
+      // The main user's face never comes from a reply
+      if (resolveId(id) === ME_ID) continue;
       add(resolveId(id), value);
     } else if (NEW_PERSON.test(id)) {
       photoMarked.push(id);
     }
   }
   // "new.photo=1" with exactly one stranger in view: that stranger is the new person
-  const strangers = strangerLabels.filter((l) => l !== firstMeetLabel);
-  if (strangers.length === 1) {
-    for (const id of photoMarked) if (!withFace.has(id)) add(resolveId(id), strangers[0]);
+  if (strangerLabels.length === 1) {
+    for (const id of photoMarked) if (!withFace.has(id)) add(resolveId(id), strangerLabels[0]);
   }
   return out;
 }

@@ -24,7 +24,6 @@ import { motionCoordinator } from '../../capabilities/motion';
 import { textToViseme } from '../../capabilities/speak/textToViseme';
 import { ChatMessage } from '../useChatAI';
 import { useTopicSeeds } from './useTopicSeeds';
-import { silenceTopicsHeld } from '../../capabilities/people/firstMeeting';
 
 /**
  * Proactive conversation hook configuration
@@ -159,15 +158,6 @@ export const useProactiveConversation = (
 
     console.log('[ProactiveConversation] Starting timer...');
 
-    // A first meeting she asked about is waiting for its answer: the silence topics stay quiet (spec 2.3)
-    const sayTopic = (topic: string) => {
-      if (silenceTopicsHeld(Date.now())) {
-        console.log('[ProactiveConversation] Held: waiting for the first meeting');
-        return;
-      }
-      sendProactiveMessageInternal(topic);
-    };
-
     // Short pause detection
     proactiveTimer.current = setTimeout(() => {
       if (!hasShownProactiveMessage.current && enabled) {
@@ -175,21 +165,21 @@ export const useProactiveConversation = (
         hasShownProactiveMessage.current = true;
         const memoryHook = messages.length === 0 ? topicSeeds[0]?.hook : undefined;
         const topic = memoryHook ?? selectProactiveTopic('short', messages);
-        sayTopic(topic);
+        sendProactiveMessageInternal(topic);
 
         // Medium pause detection
         proactiveTimer.current = setTimeout(() => {
           if (enabled) {
             console.log('[ProactiveConversation] Medium pause detected');
             const mediumTopic = selectProactiveTopic('medium', messages);
-            sayTopic(mediumTopic);
+            sendProactiveMessageInternal(mediumTopic);
 
             // Long pause detection
             proactiveTimer.current = setTimeout(() => {
               if (enabled) {
                 console.log('[ProactiveConversation] Long pause detected');
                 const longTopic = selectProactiveTopic('long', messages);
-                sayTopic(longTopic);
+                sendProactiveMessageInternal(longTopic);
               }
             }, PROACTIVE_CONVERSATION_CONFIG.silenceDetection.longPause - PROACTIVE_CONVERSATION_CONFIG.silenceDetection.mediumPause);
           }

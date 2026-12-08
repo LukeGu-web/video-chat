@@ -226,8 +226,8 @@ export function pickGreeting(
 }
 
 /**
- * Drops a session face and every mark of its label (first meeting: the stranger turned out to
- * be the main user, who is never a session face). The label is not reused.
+ * Drops a session face and every mark of its label (first meeting: the stranger's photo became
+ * the main user's first avatar, and the main user is never a session face). The label is not reused.
  */
 export function removeFace(state: SessionState, label: string): SessionState {
   if (!state.faces.some((f) => f.label === label)) return state;

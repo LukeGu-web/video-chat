@@ -31,7 +31,7 @@ export async function resetAllData(): Promise<void> {
     // Persistent storage: SQLite (episodes, facts, people, notes, photos, embeddings)
     ['sqlite tables', () => clearAllTables()],
     // Persistent storage: MMKV instances
-    ['people kv (first-meeting, avatar, follow-up flags)', () => clearKV()],
+    ['people kv (avatar, follow-up flags; an old first-meeting count)', () => clearKV()],
     ['rag feedback', () => clearFeedbackStorage()],
     ['legacy vision storage', () => clearLegacyVisionStorage()],
     // Files on disk

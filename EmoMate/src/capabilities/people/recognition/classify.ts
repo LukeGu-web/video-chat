@@ -59,8 +59,8 @@ export function galleryHasMe(gallery: GalleryFace[]): boolean {
  * A face picked for a new avatar of the main user may be saved: while the gallery has avatars
  * of them, surely the main user and scoring at least SELF_AVATAR_MIN_SCORE (a single-person
  * gallery has no runner-up, so the margin alone protects nothing); with none, any picked face
- * (it already matched the confirmed user track's frame embedding, and a track is the user with
- * no avatar only after the owner confirmed it at the first meeting)
+ * (it already matched the user track's frame embedding; a track is the user while the gallery
+ * has no avatar of them only right after the first meeting saved one, before the gallery sync)
  */
 export function acceptSelfAvatarFace(embedding: Float32Array, gallery: GalleryFace[]): boolean {
   if (!galleryHasMe(gallery)) return true;

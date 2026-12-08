@@ -116,7 +116,7 @@ describe('acceptSelfAvatarFace', () => {
     expect(acceptSelfAvatarFace(at(SELF_AVATAR_MIN_SCORE + 0.01), [g(ME_ID, 0)])).toBe(true);
     expect(isSureMe(at(0.45), [g(ME_ID, 0)])).toBe(true); // binding rules unchanged
   });
-  it('without any avatar of the main user (owner confirmed at first meeting): the picked face is accepted', () => {
+  it('without any avatar of the main user (right after the first-meeting avatar, before the gallery sync): the picked face is accepted', () => {
     expect(acceptSelfAvatarFace(unit(0), [])).toBe(true);
     expect(acceptSelfAvatarFace(unit(0), [g('p1', 80)])).toBe(true);
   });

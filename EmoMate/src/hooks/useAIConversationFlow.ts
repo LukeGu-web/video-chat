@@ -32,7 +32,9 @@ import {
   canFollowUp,
   initialFollowUpState,
   listAskable,
+  mainUserName,
   recordTurn,
+  shouldAskName,
   type FollowUpState,
 } from '../capabilities/people';
 import { loadKV, saveKV } from '../capabilities/people/peopleKV';
@@ -78,13 +80,12 @@ export interface AIConversationFlowConfig {
     | 'recognizedPeopleInView'
     | 'afterReply'
     | 'captureSelfAvatar'
-    | 'firstMeetingForPrompt'
   >;
 
   /** Live camera perception: the scene right now and who is in view */
   perception: Pick<
     UsePerceptionReturn,
-    'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneFacts' | 'meAlone' | 'meEmbedding'
+    'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneFacts' | 'meAlone' | 'meEmbedding' | 'meInView'
   >;
 }
 
@@ -99,6 +100,8 @@ export const useAIConversationFlow = (
     config;
 
   const smallTalkManagerRef = useRef<SmallTalkManager | null>(null);
+  // Chat session whose prompt last asked the main user's name (asked once per session)
+  const askedNameSessionRef = useRef<string | null>(null);
 
   const stopSmallTalk = useCallback(() => {
     if (smallTalkManagerRef.current) {
@@ -155,9 +158,6 @@ export const useAIConversationFlow = (
           startSmallTalk();
         }
 
-        // First meeting in progress: only with a fresh scene (the face is in view right now);
-        // before peopleLines, which leaves that face out of the people in view
-        const firstMeeting = recognition?.firstMeetingForPrompt(perception.isFresh()) ?? null;
         // Who is here right now: tracked faces plus the faces in this turn's photo
         const presentFaces = mergePresentFaces(perception.presentFaces(), photoLabels);
         // People in view go to the current frame, people seen earlier to short-term memory
@@ -179,6 +179,16 @@ export const useAIConversationFlow = (
           ? buildFollowUpPrompt(listAskable(usePeopleStore.getState().people, followUpState, endedAt))
           : undefined;
 
+        // The main user is in view without a name: she asks it in this reply, once per chat session
+        const sessionId = useObservationStore.getState().session.sessionId;
+        const askName = shouldAskName({
+          meInView: perception.meInView(),
+          meName: mainUserName(usePeopleStore.getState().people),
+          sessionId,
+          askedSessionId: askedNameSessionRef.current,
+        });
+        if (askName) askedNameSessionRef.current = sessionId;
+
         // Current frame: facts from the phone right now; no fresh scene and no photo = no picture
         const frame = buildTurnFrame({
           scene: perception.sceneFacts(),
@@ -186,7 +196,7 @@ export const useAIConversationFlow = (
           presentLines: peopleParts?.presentLines,
           photo: sendImage ? 'sent' : moment ? 'kept-on-phone' : null,
           lookOffered,
-          firstMeeting: firstMeeting ?? undefined,
+          askName,
         });
         // Short-term memory: people seen earlier, recent changes, follow-up questions
         const { entries, session } = useObservationStore.getState();
