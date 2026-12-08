@@ -25,7 +25,8 @@ import {
   parseCacheUsageFromSSE,
   getCacheStatsReport,
 } from '../utils/cacheMetrics'; // Phase 2: Cache metrics tracking
-import { debugLog } from '../utils/debug'; // Debug logging utilities
+import { debugLog, isDebugMode } from '../utils/debug'; // Debug logging utilities
+import { useDebugPanelStore } from '../store/debugPanelStore';
 import { executeRAG, type RAGResult } from '../capabilities/retrieval'; // RAG system (Phase 1: Retrieval-Augmented Generation)
 import { textToViseme } from '../capabilities/speak/textToViseme';
 import {
@@ -401,6 +402,11 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
             const cacheUsage = parseCacheUsageFromSSE(xhr.responseText);
             if (cacheUsage) {
               trackCacheUsage(cacheUsage);
+              if (isDebugMode()) {
+                useDebugPanelStore
+                  .getState()
+                  .recordCache(cacheUsage.cache_read_input_tokens ?? 0, cacheUsage.cache_creation_input_tokens ?? 0);
+              }
             } else {
               console.warn('[ChatAI] ⚠️ Could not parse cache usage from response');
             }

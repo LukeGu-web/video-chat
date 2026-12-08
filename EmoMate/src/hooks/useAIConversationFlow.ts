@@ -39,7 +39,8 @@ import {
 } from '../capabilities/people';
 import { loadKV, saveKV } from '../capabilities/people/peopleKV';
 import { usePeopleStore } from '../store/peopleStore';
-import { debugLog } from '../utils/debug';
+import { debugLog, isDebugMode } from '../utils/debug';
+import { useDebugPanelStore } from '../store/debugPanelStore';
 import {
   photoNeedsVision,
   RECOGNIZE_WAIT_MS,
@@ -149,6 +150,7 @@ export const useAIConversationFlow = (
           !!moment &&
           !!momentEntry?.trigger &&
           photoNeedsVision({ trigger: momentEntry.trigger, text: inputText, otherFaces: photoLabels?.length ?? null });
+        if (isDebugMode()) useDebugPanelStore.getState().beginTurn(sendImage);
         if (moment) debugLog('FaceDiag',`photo route: ${sendImage ? 'sent to Claude' : 'kept on the phone'}`);
 
         const photoReadyAt = Date.now();
@@ -231,6 +233,7 @@ export const useAIConversationFlow = (
               },
               onLookStart: (hadPreText) => {
                 lookStartedAt = Date.now();
+                if (isDebugMode()) useDebugPanelStore.getState().markLook();
                 setLooking?.(true);
                 // Nothing was said before the tool call: fill the silence while she looks
                 if (!hadPreText) startSmallTalk();
@@ -242,17 +245,15 @@ export const useAIConversationFlow = (
               const now = Date.now();
               if (sendImage) {
                 // Latency of a turn with a photo, measured from the end of the utterance
-                debugLog(
-                  'VisionTiming',
-                  `photo ready ${photoReadyAt - endedAt}ms, first sentence ${now - endedAt}ms (Claude ${now - photoReadyAt}ms)`
-                );
+                const timing = `photo ready ${photoReadyAt - endedAt}ms, first sentence ${now - endedAt}ms (Claude ${now - photoReadyAt}ms)`;
+                debugLog('VisionTiming', timing);
+                if (isDebugMode()) useDebugPanelStore.getState().setTiming(timing);
               } else if (lookStartedAt !== null && !lookTimingLogged) {
                 lookTimingLogged = true;
                 const photo = lookPhotoReadyAt !== null ? `${lookPhotoReadyAt - endedAt}ms` : 'n/a';
-                debugLog(
-                  'VisionTiming',
-                  `look ${lookStartedAt - endedAt}ms, photo ready ${photo}, first answer ${now - endedAt}ms`
-                );
+                const timing = `look ${lookStartedAt - endedAt}ms, photo ready ${photo}, first answer ${now - endedAt}ms`;
+                debugLog('VisionTiming', timing);
+                if (isDebugMode()) useDebugPanelStore.getState().setTiming(timing);
               }
             },
           });

@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useState, useRef } from 'react';
+import React, { useEffect, useCallback, useRef } from 'react';
 import { View, Text, ImageBackground, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
@@ -7,7 +7,6 @@ import {
   useChatAI,
   useToast,
   useBackgroundSceneManager,
-  useVoiceConversationManager,
 } from '../hooks/';
 import { useAIConversationFlow } from '../hooks/useAIConversationFlow'; // Step 2.3: AI conversation flow hook
 import { useMemoryTriggers } from '../hooks/useMemoryTriggers';
@@ -22,12 +21,10 @@ import { usePerception, type UsePerceptionReturn } from '../capabilities/percept
 import { PERSONALITY_PROMPTS } from '../constants';
 import {
   Header,
-  VoiceControl,
   Toast,
   CurrentSpeechBubble,
   EmotionAwareCharacter,
   FunctionMonitor,
-  ObjectRecognitionButton,
   StopSpeakingOverlay,
   MicMutedIndicator,
 } from '../components';
@@ -39,7 +36,7 @@ import { useListeningStore } from '../store';
 const HomeScreen: React.FC = () => {
   const isFocused = useIsFocused(); // Monitor screen focus state
   const isMicMuted = useListeningStore((state) => state.isMicMuted);
-  // Debug mode keeps the manual buttons; normal mode listens continuously
+  // Debug mode only adds observation tools (test panel, overlay, logs)
   const debug = isDebugMode();
 
   // Background scene management (consolidates 3 useEffects)
@@ -139,14 +136,10 @@ const HomeScreen: React.FC = () => {
   trackedFacesRef.current = perception.trackedFaces;
   bindMeRef.current = perception.bindMe;
 
-  // Debug button state
-  const [isRecognizing, setIsRecognizing] = useState(false);
-
   // Handle errors (including background errors)
   // In continuous mode sessions end with harmless errors (e.g. no-speech) all the time;
   // only surface speech errors that retrying cannot fix
-  const speechError =
-    debug || lastSession?.fatalError || !isSupported ? error : null;
+  const speechError = lastSession?.fatalError || !isSupported ? error : null;
   useEffect(() => {
     if (speechError || aiError || backgroundError) {
       const message = speechError || aiError || backgroundError?.message || '';
@@ -187,30 +180,10 @@ const HomeScreen: React.FC = () => {
     perception,
   });
 
-  // Debug "recognize object" button: asks to look, which takes a photo via the keyword fallback
-  const handleRecognizeObject = useCallback(async () => {
-    if (isRecognizing) return;
-    setIsRecognizing(true);
-    try {
-      await startConversation('帮我看看这是什么?');
-    } finally {
-      setIsRecognizing(false);
-    }
-  }, [isRecognizing, startConversation]);
-
-  // Voice conversation management for the manual (debug) buttons
-  useVoiceConversationManager({
-    isListening,
-    transcript,
-    startConversation,
-    clearTranscript,
-    enabled: debug,
-  });
-
-  // Continuous half-duplex listening for normal mode
-  useContinuousListening({
+  // Continuous half-duplex listening
+  const { phase: listeningPhase } = useContinuousListening({
     // Wait for the async support check; starting earlier fails with "not supported"
-    enabled: !debug && isSupported,
+    enabled: isSupported,
     isMuted: isMicMuted,
     isFocused,
     busy: isAILoading || isGenerating || isSpeaking,
@@ -269,36 +242,9 @@ const HomeScreen: React.FC = () => {
           </View>
         </View>
 
-        {debug ? (
-          /* Debug mode: manual buttons, unified layout for Voice and Object Recognition */
-          <View className='absolute left-0 right-0 flex-row justify-between px-8 bottom-8'>
-            {/* Object Recognition Button - Left side */}
-            <ObjectRecognitionButton
-              onRecognize={handleRecognizeObject}
-              isRecognizing={isRecognizing}
-              disabled={isRecognizing}
-            />
-
-            {/* Voice Control - Right side */}
-            <VoiceControl
-              isListening={isListening}
-              isSupported={isSupported}
-              isAILoading={isAILoading}
-              isSpeaking={isSpeaking}
-              isGenerating={isGenerating}
-              error={error}
-              onStartListening={startListening}
-              onStopListening={stopListening}
-              onStopSpeaking={stopSpeaking}
-            />
-          </View>
-        ) : (
-          <>
-            {/* Normal mode: stop chip only while the character speaks */}
-            <StopSpeakingOverlay visible={isSpeaking} onStop={stopSpeaking} />
-            <MicMutedIndicator visible={isMicMuted} />
-          </>
-        )}
+        {/* Stop chip only while the character speaks */}
+        <StopSpeakingOverlay visible={isSpeaking} onStop={stopSpeaking} />
+        <MicMutedIndicator visible={isMicMuted} />
 
         {/* Camera perception - only active when screen is focused */}
         <PerceptionCamera
