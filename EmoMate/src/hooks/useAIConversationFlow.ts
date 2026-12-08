@@ -242,14 +242,16 @@ export const useAIConversationFlow = (
               const now = Date.now();
               if (sendImage) {
                 // Latency of a turn with a photo, measured from the end of the utterance
-                console.log(
-                  `[VisionTiming] photo ready ${photoReadyAt - endedAt}ms, first sentence ${now - endedAt}ms (Claude ${now - photoReadyAt}ms)`
+                debugLog(
+                  'VisionTiming',
+                  `photo ready ${photoReadyAt - endedAt}ms, first sentence ${now - endedAt}ms (Claude ${now - photoReadyAt}ms)`
                 );
               } else if (lookStartedAt !== null && !lookTimingLogged) {
                 lookTimingLogged = true;
                 const photo = lookPhotoReadyAt !== null ? `${lookPhotoReadyAt - endedAt}ms` : 'n/a';
-                console.log(
-                  `[VisionTiming] look ${lookStartedAt - endedAt}ms, photo ready ${photo}, first answer ${now - endedAt}ms`
+                debugLog(
+                  'VisionTiming',
+                  `look ${lookStartedAt - endedAt}ms, photo ready ${photo}, first answer ${now - endedAt}ms`
                 );
               }
             },

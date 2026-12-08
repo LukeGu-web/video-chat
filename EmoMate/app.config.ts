@@ -92,5 +92,6 @@ export default ({ config }: ConfigContext): any => ({
     ...resolveKeyExtra(process.env),
     characterViewUrl: process.env.HIYORI_VIEW_URL,
     showTestComponents: process.env.SHOW_TEST_COMPONENTS === 'true',
+    debugTags: process.env.DEBUG_TAGS ?? null,
   },
 });

@@ -10,6 +10,7 @@ import {
   type TimerId,
 } from './listeningMachine';
 import type { SpeechSession } from './useSpeechToText';
+import { debugLog } from '../../utils/debug';
 
 export interface UseContinuousListeningParams {
   /** False in debug mode: the hook then never listens */
@@ -102,8 +103,9 @@ export function useContinuousListening(
       const result = listeningReducer(stateRef.current, event);
       if (result.state.phase !== stateRef.current.phase) {
         // Timestamps make it possible to see where a slow reply loses its time
-        console.log(
-          `[Listening] ${stateRef.current.phase} -> ${result.state.phase} (${event.type}) @${Date.now()}`
+        debugLog(
+          'Listening',
+          `${stateRef.current.phase} -> ${result.state.phase} (${event.type}) @${Date.now()}`
         );
       }
       stateRef.current = result.state;
