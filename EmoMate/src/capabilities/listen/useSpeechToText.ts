@@ -5,6 +5,7 @@ import {
 } from 'expo-speech-recognition';
 import { audioModeManager } from '../../utils/audioModeManager';
 import { isFatalSpeechError } from './speechErrors';
+import { createSessionTracker, type SessionReport } from './speechSessionTracker';
 
 export interface SpeechToTextResult {
   transcript: string;
@@ -16,14 +17,8 @@ export interface SpeechToTextResult {
  * Summary of one finished recognition session, published on every `end` event.
  * `id` increases with each session so consumers can react to each one exactly once.
  */
-export interface SpeechSession {
+export interface SpeechSession extends SessionReport {
   id: number;
-  transcript: string;
-  fatalError: boolean;
-  /** From the recognizer's `start` event to its `end` event; 0 if it never started */
-  durationMs: number;
-  /** Non-fatal error code reported during the session (e.g. 'no-speech'), or null */
-  errorCode: string | null;
 }
 
 export interface UseSpeechToTextReturn {
@@ -44,12 +39,9 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
   const [isSupported, setIsSupported] = useState(false);
   const [lastSession, setLastSession] = useState<SpeechSession | null>(null);
 
-  // Per-session values; refs because the `end` handler can see stale state
-  const sessionTranscriptRef = useRef('');
-  const sessionFatalRef = useRef(false);
+  // Per-session values; a ref because the `end` handler can see stale state
+  const trackerRef = useRef(createSessionTracker());
   const sessionCounterRef = useRef(0);
-  const sessionStartedAtRef = useRef<number | null>(null);
-  const sessionErrorRef = useRef<string | null>(null);
 
   // Check if speech recognition is supported
   useEffect(() => {
@@ -90,9 +82,7 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
 
   // Handle speech recognition events
   useSpeechRecognitionEvent('start', () => {
-    sessionTranscriptRef.current = '';
-    sessionFatalRef.current = false;
-    sessionStartedAtRef.current = Date.now();
+    trackerRef.current.onStart(Date.now());
     setIsListening(true);
     setError(null);
   });
@@ -100,17 +90,10 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
   useSpeechRecognitionEvent('end', async () => {
     setIsListening(false);
     sessionCounterRef.current += 1;
-    const startedAt = sessionStartedAtRef.current;
     setLastSession({
       id: sessionCounterRef.current,
-      transcript: sessionTranscriptRef.current,
-      fatalError: sessionFatalRef.current,
-      durationMs: startedAt === null ? 0 : Date.now() - startedAt,
-      errorCode: sessionErrorRef.current,
+      ...trackerRef.current.onEnd(Date.now()),
     });
-    // Per-session values must not leak into the next session
-    sessionStartedAtRef.current = null;
-    sessionErrorRef.current = null;
   });
 
   useSpeechRecognitionEvent('result', (event) => {
@@ -118,18 +101,14 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
     if (results && results.length > 0) {
       const result = results[0];
       if (result.transcript) {
-        sessionTranscriptRef.current = result.transcript;
+        trackerRef.current.onResult(result.transcript);
         setTranscript(result.transcript);
       }
     }
   });
 
   useSpeechRecognitionEvent('error', (event) => {
-    if (isFatalSpeechError(event.error)) {
-      sessionFatalRef.current = true;
-    } else {
-      sessionErrorRef.current = event.error;
-    }
+    trackerRef.current.onError(event.error, isFatalSpeechError(event.error));
     setError(`Speech recognition error: ${event.error}`);
     setIsListening(false);
   });
@@ -148,8 +127,7 @@ export const useSpeechToText = (): UseSpeechToTextReturn => {
 
   const startListening = async () => {
     // Reset here, not in the `start` handler: an `error` can arrive before `start`
-    sessionStartedAtRef.current = null;
-    sessionErrorRef.current = null;
+    trackerRef.current.begin();
     if (!isSupported) {
       setError('Speech recognition not supported');
       publishFailedSession();
