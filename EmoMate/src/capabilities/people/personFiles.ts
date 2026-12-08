@@ -32,7 +32,8 @@ export function movePhotoFiles(photo: PersonPhoto, toPersonId: string): PersonPh
     try {
       const file = new File(uri);
       const dest = new File(dir, file.name);
-      file.move(dest);
+      // moveSync: File.move is async in expo-file-system 58 and would race later reads
+      file.moveSync(dest);
       return dest.uri;
     } catch {
       return uri;

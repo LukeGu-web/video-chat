@@ -81,7 +81,8 @@ export async function savePersonPhoto(
 
     ensureDirectoryExists(dir);
     const dest = new File(dir, `${photoId}.jpg`);
-    new File(image.uri).move(dest);
+    // moveSync: File.move is async and the crop below reads dest right away
+    new File(image.uri).moveSync(dest);
 
     const faceUris: string[] = [];
     for (const [i, box] of faces.entries()) {
@@ -90,7 +91,7 @@ export async function savePersonPhoto(
         format: ImageManipulator.SaveFormat.JPEG,
       });
       const faceFile = new File(dir, `${photoId}_face${i}.jpg`);
-      new File(crop.uri).move(faceFile);
+      new File(crop.uri).moveSync(faceFile);
       faceUris.push(faceFile.uri);
     }
 
