@@ -13,7 +13,7 @@ import type { SpeechSession } from './useSpeechToText';
 import { debugLog } from '../../utils/debug';
 
 export interface UseContinuousListeningParams {
-  /** False in debug mode: the hook then never listens */
+  /** False until speech recognition support is confirmed */
   enabled: boolean;
   isMuted: boolean;
   isFocused: boolean;
