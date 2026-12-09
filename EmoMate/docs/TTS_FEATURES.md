@@ -47,7 +47,7 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 
 **语音**：兰兰使用 `FISH_AUDIO_CONFIG.voices.lanlan` 指定的参考音色，不要在代码里硬编码语音 ID。
 
-**情绪感知参数**：根据检测到的情绪动态调整语音风格。每种情绪包含 `temperature`、`top_p`、语速（`prosody.speed`）和可选的文本前缀（`textPrefix`，如 `(excited)`）。`s3-pro` 由服务端决定采样，`temperature`、`top_p`、`repetition_penalty` 照常发送但不影响声音，实际起作用的是语速和文本前缀：
+**情绪感知参数**：根据检测到的情绪动态调整语音风格。每种情绪包含 `temperature`、`top_p`、语速（`prosody.speed`）和可选的文本前缀（`textPrefix`，如 `[excited]`）。`s3-pro` 由服务端决定采样，`temperature`、`top_p`、`repetition_penalty` 照常发送但不影响声音，实际起作用的是语速和文本前缀：
 
 | 情绪 | temperature | top_p | 语速 | textPrefix |
 |------|-------------|-------|------|-----------|
@@ -60,6 +60,15 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 具体数值以 `FISH_AUDIO_CONFIG.emotionalSettings` 为准。
 
 ---
+
+## 语气标签（方括号）
+
+兰兰可以在回复里写方括号语气标签（`[小声]`、`[laughing]`、停顿 `[break]` / `[long-break]`，中英文都行），Fish Audio S3 Pro 按它调整语气。提示词要求少用（大多数回复不用）。
+
+- 每句分两份文字（`createReplyVoiceTags`，`capabilities/speak/ttsText.ts`）：带标签的送 Fish Audio；去掉标签的（`displayText`）用于字幕、嘴型和聊天记录。
+- 一次回复最多 2 个标签（`VOICE_TAGS_PER_REPLY`），多的只删标签、文字照念；只有标签没有文字的一句，标签并到下一句开头；回复结尾剩下的标签丢掉；没闭合的 `[` 不断句，残片不念不显示。
+- 这一句有她自己的标签时，不再加情绪前缀 `textPrefix`（`applyEmotionPrefix`）。
+- 圆括号 `( )` `（ ）` 和 `【 】` 仍整段删掉（`stripActionDescriptions`，兜底模型的舞台说明习惯）。退回系统 TTS 时先去掉方括号。
 
 ## App 启动预热
 
