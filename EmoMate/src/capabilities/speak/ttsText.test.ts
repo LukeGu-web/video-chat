@@ -96,3 +96,25 @@ describe('unclosed and full-width brackets', () => {
     expect(stripVoiceTags('［小声］好呀')).toBe('好呀');
   });
 });
+
+describe('minor bracket cases', () => {
+  it('keeps the words of a markdown link instead of taking them as a tag', () => {
+    expect(stripActionDescriptions('看[这里](http://a.com)呀')).toBe('看这里呀');
+  });
+  it('a [ followed by another [ is a stray character, not the start of a tag', () => {
+    expect(stripVoiceTags('x[a [b]y')).toBe('xa y');
+    expect(createReplyVoiceTags().prepare('x[a [b]y')).toEqual({ speech: 'xa [b]y', display: 'xa y' });
+  });
+  it('drops empty tags without using a slot', () => {
+    expect(createReplyVoiceTags().prepare('[]一[a]二[ ]三[b]四')).toEqual({
+      speech: '一[a]二三[b]四',
+      display: '一二三四',
+    });
+  });
+  it('tags dropped by flush give their slot back', () => {
+    const v = createReplyVoiceTags();
+    expect(v.prepare('[a]~')).toBeNull();
+    v.flush();
+    expect(v.prepare('[b]一[c]二')).toEqual({ speech: '[b]一[c]二', display: '一二' });
+  });
+});

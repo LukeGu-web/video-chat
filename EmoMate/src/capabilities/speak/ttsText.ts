@@ -11,6 +11,8 @@
  */
 export function stripActionDescriptions(text: string): string {
   return text
+    // Markdown links first, so "(url)" removal does not leave "[text]" as a voice tag
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\([^)）]*[)）]/g, '')   // ( ... ) and （...）
     .replace(/（[^）)]*[）)]/g, '')   // full-width open with either close
     .replace(/【[^】]*】/g, '')        // 【 ... 】
@@ -45,8 +47,6 @@ export function sanitizeTextForTTS(text: string): string {
     .replace(/\*{1,3}([^*]*)\*{1,3}/g, '$1')
     .replace(/_{1,2}([^_]*)_{1,2}/g, '$1')
     .replace(/#+\s*/g, '')
-    // Markdown links — keep link text
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     // Collapse repeated dashes or ellipses from multiple replacements
     .replace(/(——){2,}/g, '——')
     .replace(/(……){2,}/g, '……')
@@ -72,9 +72,16 @@ const VOICE_TAG = /\[[^\[\]]*\]/g;
 /** An unclosed "[" followed by more than this many characters (or a newline) is not a tag */
 const MAX_OPEN_TAG_LENGTH = 20;
 
-/** Full-width ［］ (alone or mixed with [ ]) count as voice tag brackets */
+/**
+ * Full-width ［］ (alone or mixed with [ ]) count as voice tag brackets; a "[" followed by
+ * another "[" before any "]" is a stray character; empty tags are dropped.
+ */
 function normalizeBrackets(text: string): string {
-  return text.replace(/［/g, '[').replace(/］/g, ']');
+  return text
+    .replace(/［/g, '[')
+    .replace(/］/g, ']')
+    .replace(/\[(?=[^\]]*\[)/g, '')
+    .replace(/\[\s*\]/g, '');
 }
 
 /** Index of the last "[" with no "]" after it, or -1 */
@@ -146,6 +153,7 @@ export function createReplyVoiceTags(limit: number = VOICE_TAGS_PER_REPLY): {
 } {
   let used = 0;
   let carried = '';
+  let carriedCount = 0; // slots used by the carried tags, given back if they are dropped
 
   return {
     prepare(sentence: string): VoicedSentence | null {
@@ -157,16 +165,20 @@ export function createReplyVoiceTags(limit: number = VOICE_TAGS_PER_REPLY): {
       });
       if (!hasMeaningfulContent(limited)) {
         // Tags without words: keep them for the next sentence
-        const tags = limited.match(VOICE_TAG)?.join('') ?? '';
-        carried = carried + tags;
+        const tags = limited.match(VOICE_TAG) ?? [];
+        carried = carried + tags.join('');
+        carriedCount += tags.length;
         return null;
       }
       const speech = (carried ? `${carried} ${limited}` : limited).replace(/\s{2,}/g, ' ').trim();
       carried = '';
+      carriedCount = 0;
       return { speech, display: stripVoiceTags(speech) };
     },
     flush(): void {
+      used -= carriedCount;
       carried = '';
+      carriedCount = 0;
     },
   };
 }
