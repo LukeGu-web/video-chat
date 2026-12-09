@@ -420,7 +420,7 @@ export const FISH_AUDIO_CONFIG = {
   defaultVoice: 'lanlan' as const,
   settings: {
     format: 'mp3',
-    latency: 'normal',
+    latency: 'balanced',
     temperature: 0.78,
     top_p: 0.75,
     normalize: true,

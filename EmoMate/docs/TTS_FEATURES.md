@@ -43,7 +43,7 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 
 ## TTS Provider 配置
 
-**服务**：Fish Audio（模型 `s3-pro`，在 `src/constants/ai-model-config.json` 的 `fishAudio.version`，通过请求头 `model` 发送；不带这个头时 API 默认用它最新的模型），其余配置在 `src/constants/ai.ts` 的 `FISH_AUDIO_CONFIG`。2026-04 从 ElevenLabs 迁移而来。
+**服务**：Fish Audio（模型 `s3-pro`，在 `src/constants/ai-model-config.json` 的 `fishAudio.version`，通过请求头 `model` 发送；不带这个头时 API 默认用它最新的模型），其余配置在 `src/constants/ai.ts` 的 `FISH_AUDIO_CONFIG`。`latency` 用 `balanced`(s3-pro 的默认值;`normal` 要等第一段文字整段合成完才出声)。2026-04 从 ElevenLabs 迁移而来。
 
 **语音**：兰兰使用 `FISH_AUDIO_CONFIG.voices.lanlan` 指定的参考音色，不要在代码里硬编码语音 ID。
 
