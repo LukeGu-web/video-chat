@@ -43,23 +43,32 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 
 ## TTS Provider 配置
 
-**服务**：Fish Audio（模型 `s2.1-pro`），配置在 `src/constants/ai.ts` 的 `FISH_AUDIO_CONFIG`。2026-04 从 ElevenLabs 迁移而来。
+**服务**：Fish Audio（模型 `s3-pro`，在 `src/constants/ai-model-config.json` 的 `fishAudio.version`，通过请求头 `model` 发送；不带这个头时 API 默认用它最新的模型），其余配置在 `src/constants/ai.ts` 的 `FISH_AUDIO_CONFIG`。`latency` 用 `balanced`(s3-pro 的默认值;`normal` 要等第一段文字整段合成完才出声)。2026-04 从 ElevenLabs 迁移而来。
 
 **语音**：兰兰使用 `FISH_AUDIO_CONFIG.voices.lanlan` 指定的参考音色，不要在代码里硬编码语音 ID。
 
-**情绪感知参数**：根据检测到的情绪动态调整语音风格。每种情绪包含 `temperature`、`top_p`、语速（`prosody.speed`）和可选的文本前缀（`textPrefix`，如 `(excited)`）：
+**情绪感知参数**：根据检测到的情绪动态调整语音风格。每种情绪包含 `temperature`、`top_p`、语速（`prosody.speed`）和可选的文本前缀（`textPrefix`，如 `[excited]`）。`s3-pro` 由服务端决定采样，`temperature`、`top_p`、`repetition_penalty` 照常发送但不影响声音，实际起作用的是语速和文本前缀：
 
 | 情绪 | temperature | top_p | 语速 | textPrefix |
 |------|-------------|-------|------|-----------|
 | gentle（默认） | 0.78 | 0.75 | 0.93 | 无 |
-| happy | 0.85 | 0.8 | 1.0 | `(excited)` |
-| caring | 0.7 | 0.7 | 0.88 | `(sad)` |
+| happy | 0.85 | 0.8 | 1.0 | `[excited]` |
+| caring | 0.7 | 0.7 | 0.88 | `[sad]` |
 | shy | 0.72 | 0.72 | 0.9 | 无 |
 | thinking | 0.68 | 0.7 | 0.95 | 无 |
 
 具体数值以 `FISH_AUDIO_CONFIG.emotionalSettings` 为准。
 
 ---
+
+## 语气标签（方括号）
+
+兰兰可以在回复里写方括号语气标签（`[小声]`、`[laughing]`、停顿 `[break]` / `[long-break]`，中英文都行），Fish Audio S3 Pro 按它调整语气。提示词要求少用（大多数回复不用）。
+
+- 每句分两份文字（`createReplyVoiceTags`，`capabilities/speak/ttsText.ts`）：带标签的送 Fish Audio；去掉标签的（`displayText`）用于字幕、嘴型和聊天记录。
+- 一次回复最多 2 个标签（`VOICE_TAGS_PER_REPLY`），多的只删标签、文字照念；只有标签没有文字的一句，标签并到下一句开头；回复结尾剩下的标签丢掉；没闭合的 `[` 不断句，残片不念不显示。
+- 这一句有她自己的标签时，不再加情绪前缀 `textPrefix`（`applyEmotionPrefix`）。
+- 圆括号 `( )` `（ ）` 和 `【 】` 仍整段删掉（`stripActionDescriptions`，兜底模型的舞台说明习惯）。退回系统 TTS 时先去掉方括号。
 
 ## App 启动预热
 
@@ -86,6 +95,12 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 `smartSentenceBuffer.ts` 实现了基于内容评分的智能句子过滤（三层防御：System Prompt 排序 → 实时过滤 → 最终验证），但因为会导致句子不完整而已被禁用。目前的内容完整性依靠人格提示词直接指导 AI 排序输出。
 
 ---
+
+## 以后可以用的 Fish Audio 功能（未做，2026-12-10 查官方文档）
+
+- **发音词典**：请求带 `pronunciation_dictionary`(最多 3 个，可直接内联 `{"items":[{"key","value"}]}`),中文用带声调数字的拼音(如 `zeng1`);或在文字里用 `<|phoneme_start|>gong1<|phoneme_end|>` 标单个字。音素规则不影响计费。用途：人物名字里的多音字读错时，在"人物"页给名字配读音，每次请求带上。[文档](https://docs.fish.audio/developer-guide/core-features/fine-grained-control/pronunciation-dictionaries.md)
+- **带时间戳的合成(嘴型对齐)**:`POST /v1/tts/stream/with-timestamp` 返回 SSE,每个事件有 `audio_base64` 和 `alignment`(中文按字给出开始 / 结束秒数，加上 `chunk_audio_offset_sec` 得到整句时间)。可以替换现在按文字估算的 `textToViseme`,让嘴型和声音真正对上。要改成流式接收和拼接音频；文档建议时间戳流用 opus(mp3 的编码窗口会重叠)。未说明额外收费。[文档](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech-stream-with-timestamps.md)
+- **WebSocket 实时合成**:`wss://api.fish.audio/v1/tts/live`(MessagePack,事件 start / text / flush / stop),Claude 的文字可以边写边送，服务器攒约 50 字开始出声，省掉一句一请求。**不带 `model` 头时默认 s2.1-pro**(和 REST 接口不同)。和全双工的原生播放路线一起考虑(`docs/superpowers/specs/2026-12-09-full-duplex-spike-findings.md`)。[文档](https://docs.fish.audio/api-reference/endpoint/websocket/tts-live.md)
 
 ## 相关文件
 

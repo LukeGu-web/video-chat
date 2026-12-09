@@ -1,6 +1,7 @@
 // src/capabilities/speak/providers/ExpoSpeechProvider.ts
 
 import * as Speech from 'expo-speech';
+import { stripVoiceTags } from '../ttsText';
 import { TTSProvider, TTSSynthesisOptions, TTSSynthesisResult } from '../../../types/speak';
 
 /**
@@ -27,7 +28,8 @@ export class ExpoSpeechProvider implements TTSProvider {
   ): Promise<TTSSynthesisResult> {
     // Expo Speech doesn't pre-generate audio files
     // Return a virtual URI that will be used in play()
-    const encodedText = encodeURIComponent(text);
+    // System TTS would read voice tags aloud
+    const encodedText = encodeURIComponent(stripVoiceTags(text));
     const encodedOptions = encodeURIComponent(JSON.stringify({
       language: options?.language || 'zh-CN',
       pitch: options?.pitch || 1.0,

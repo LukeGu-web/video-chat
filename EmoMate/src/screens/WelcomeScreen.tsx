@@ -8,6 +8,8 @@ import {
 } from '../utils';
 import { WelcomeScreenNavigationProp } from '../types/navigation';
 import { hasRequiredKeys } from '../capabilities/apiKeys';
+import { mainUserName } from '../capabilities/people';
+import { usePeopleStore } from '../store/peopleStore';
 
 interface Props {
   navigation: WelcomeScreenNavigationProp;
@@ -21,6 +23,8 @@ const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
     allGranted: false,
   });
   const [isCheckingPermissions, setIsCheckingPermissions] = useState(true);
+  // The main user's name once known; "Human" until then
+  const meName = usePeopleStore((s) => mainUserName(s.people));
 
   useEffect(() => {
     checkPermissions();
@@ -73,7 +77,7 @@ const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
     >
       <SafeAreaView className='items-center justify-center flex-1'>
         <Text className='mb-4 text-4xl font-bold text-center text-primary'>
-          Welcome, Human!
+          Welcome, {meName ?? 'Human'}!
         </Text>
         <Text className='mb-8 text-2xl text-center text-gray-500'>💕</Text>
         <View>

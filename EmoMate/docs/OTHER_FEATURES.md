@@ -82,7 +82,9 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 
 **重置账户**:设置菜单里的“重置账户”(所有模式可见)确认后调用 `capabilities/account` 的 `resetAllData()`,清空全部 MMKV、SQLite、Documents 下的头像/观察照片/TTS 缓存和内存状态,回到欢迎页;钥匙串里的 API key 保留。
 
-**停止按钮**:兰兰说话时首页出现"停止"浮层,调用 `stopSpeaking()`。
+**打断按钮**:兰兰说话时首页出现"打断"浮层,调用 `stopSpeaking()`。
+
+**以后可以考虑:Fish Audio Transcribe Stream 2**(未做,2026-12-10 查官方文档):实时语音识别 API,`wss://api.fish.audio/v1/asr/realtime`,请求头 `model: transcribe-stream-2`,送 16-bit 单声道 PCM(每段 20–40ms)。自带说完判断(`turn_detection` auto / vad / manual,`eager_end_of_turn`)、附和识别(`user_backchannel`)和主说话人(`primary_speaker`),正好是 `speechFilter` 和监听状态机现在手工补的部分,也是全双工打断的关键。按会话时长计费(按秒):2026-12-31 前 $0.12/小时,2027-01-01 起 $0.26/小时;首页一直监听,所以首页开着就在计费(每天 1 小时约 $8/月)。单次会话最长 60 分钟。普通话是否在支持语言里、中文效果如何,做之前要先核实。现在用的 iOS 自带识别免费。[文档](https://docs.fish.audio/features/speech-to-text/realtime.md)
 
 **debug 模式**(`SHOW_TEST_COMPONENTS=true`,即 `npm run debug`):和正常模式一样不间断监听，只多了观察工具：首页右上可拖动的测试面板(监听阶段、画面里的人脸和物体、上一轮有没有带照片 / 调用 look / 耗时 / 缓存 token,折叠的 VRMA 动作按钮)、相机叠加层和终端日志。`DEBUG_TAGS=FaceDiag,VisionTiming npm run debug` 只输出列出标签的日志;不设时输出全部，但每秒一条的 `FrameRec` 要写进 `DEBUG_TAGS` 才输出。
 

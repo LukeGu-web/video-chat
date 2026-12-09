@@ -10,7 +10,8 @@ import {
 } from '../constants/ai';
 import { parseSSEChunk } from '../capabilities/speak/sentenceDetector'; // Phase 2: 句子检测
 import { TTSQueue } from '../capabilities/speak'; // Phase 2: TTS队列管理 - NEW ARCHITECTURE
-import { stripActionDescriptions, hasMeaningfulContent } from '../capabilities/speak/fishAudioAPI'; // Strip (动作) tags before TTS/display
+import { stripActionDescriptions } from '../capabilities/speak/fishAudioAPI'; // Strip (动作) stage directions before TTS/display
+import { createReplyVoiceTags, hasOpenBracket, VoicedSentence } from '../capabilities/speak/ttsText';
 // import { SmartSentenceBuffer } from '../capabilities/speak/smartSentenceBuffer'; // Phase 3: 智能句子过滤 - DISABLED (causes incomplete sentences)
 import { buildCacheableAPIRequestConfig } from './ai/buildAIContext';
 import { attachImageToLastUserMessage } from './ai/attachImage'; // Unified API config builder with caching support (Step 1.1: Refactoring)
@@ -284,6 +285,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     let prevCleanCommitted = 0; // tracks cleanText length from previous iteration
     let pendingHint: string | null = null; // attached to the next enqueued sentence
     let sentInRequest = 0; // sentences emitted by the current request
+    // Voice tags ([小声], [break]) for the whole reply: limit, and tags of word-less sentences
+    const voiceTags = createReplyVoiceTags();
     const sentenceEndings = ['。', '！', '？', '~', '…', '呢', '哦', '啊', '呀'];
 
     const emitSentence = (sentence: string, options?: TTSSynthesisOptions) => {
@@ -291,6 +294,15 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       if (sentInRequest === 0) config.onFirstSentence?.();
       sentInRequest++;
       onSentence(sentence, options);
+    };
+
+    // Speech text (with voice tags) goes to TTS; display text to subtitles and history
+    const emitVoiced = (voiced: VoicedSentence, hint?: string) => {
+      emitSentence(voiced.speech, {
+        ...(hint ? { animationHint: hint } : {}),
+        displayText: voiced.display,
+      });
+      fullText += voiced.display;
     };
 
     const feedText = (text: string) => {
@@ -327,19 +339,16 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         const char = partialSentence[i];
         currentSentence += char;
 
-        if (sentenceEndings.includes(char)) {
-          const sentence = stripActionDescriptions(currentSentence.trim());
-          if (sentence) {
+        // A sentence never ends inside a voice tag still being written ("[笑着呀]")
+        if (sentenceEndings.includes(char) && !hasOpenBracket(currentSentence)) {
+          const voiced = voiceTags.prepare(stripActionDescriptions(currentSentence.trim()));
+          if (voiced) {
             const LAUGH_PATTERN = /^[哈嘿呵hH]+[哈嘿呵!！~～\s]*$/;
-            const hint = pendingHint ?? (LAUGH_PATTERN.test(sentence) ? 'laugh' : undefined);
+            const hint = pendingHint ?? (LAUGH_PATTERN.test(voiced.display) ? 'laugh' : undefined);
             pendingHint = null; // consume after first sentence
 
-            debugLog('ChatAI', 'Playing complete sentence (unfiltered)', { sentence });
-            emitSentence(sentence, hint ? { animationHint: hint } : undefined);
-            // Only accumulate sentences with real linguistic content
-            if (hasMeaningfulContent(sentence)) {
-              fullText += sentence;
-            }
+            debugLog('ChatAI', 'Playing complete sentence (unfiltered)', { sentence: voiced.speech });
+            emitVoiced(voiced, hint);
           }
           currentSentence = '';
         }
@@ -354,13 +363,13 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       prevCleanCommitted = 0;
       if (partialSentence.trim()) {
         const { cleanText: cleanFinal } = parseVRMAction(partialSentence.trim());
-        const finalSentence = stripActionDescriptions(cleanFinal);
-        if (finalSentence) {
-          debugLog('ChatAI', 'Playing final sentence (unfiltered)', { finalSentence });
-          emitSentence(finalSentence);
-          fullText += finalSentence;
+        const voiced = voiceTags.prepare(stripActionDescriptions(cleanFinal));
+        if (voiced) {
+          debugLog('ChatAI', 'Playing final sentence (unfiltered)', { finalSentence: voiced.speech });
+          emitVoiced(voiced);
         }
       }
+      voiceTags.flush(); // tags with no words after them are dropped
       partialSentence = '';
     };
 
@@ -541,13 +550,15 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       const ttsQueue = new TTSQueue({
         // Phase 3: Callbacks for subtitle display
         onItemStart: (item) => {
-          setCurrentStreamSegment(item.text);
+          // Voice tags stay out of subtitles and lip sync (proactive lines have no displayText)
+          const shownText = item.displayText ?? item.text;
+          setCurrentStreamSegment(shownText);
           if (!isStreamSpeaking) {
             setIsStreamSpeaking(true);
           }
           motionCoordinator.onTTSStart(item.options?.animationHint ?? 'speaking');
           // Lip sync: prepare visemes (two-phase: store without starting)
-          const { visemes, totalDuration } = textToViseme(item.text);
+          const { visemes, totalDuration } = textToViseme(shownText);
           motionCoordinator.onVisemes({ visemes, totalDuration });
         },
         onItemEnd: () => {
