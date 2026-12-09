@@ -5,77 +5,10 @@ import { FISH_AUDIO_CONFIG, getFishAudioApiKey } from '../../constants/ai';
 import { safeDeleteFile } from '../../utils/fileSystemHelpers';
 import { TTSSynthesisOptions, TTSSynthesisResult } from '../../types/speak';
 import { reportKeyRejected } from '../apiKeys/keyRejection';
+import { sanitizeTextForTTS, applyEmotionPrefix } from './ttsText';
 
-/**
- * Strip action / emotion descriptions enclosed in parentheses.
- *
- * The AI uses patterns like "(表现害羞)", "（轻声）", "[思考中]", "【动作】" to
- * annotate intended animations/expressions for future avatar integration.
- * These must be removed from both speech and display text.
- *
- * Supports:
- *   Half-width  ( ... )
- *   Full-width  （ ... ）
- *   Square      [ ... ]
- *   Full-width  【 ... 】
- */
-export function stripActionDescriptions(text: string): string {
-  return text
-    .replace(/\([^)）]*[)）]/g, '')   // ( ... ) and （...）
-    .replace(/（[^）)]*[）)]/g, '')   // full-width open with either close
-    .replace(/\[[^\]]*\]/g, '')        // [ ... ]
-    .replace(/【[^】]*】/g, '')        // 【 ... 】
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
-
-/**
- * Sanitize text before sending to TTS.
- *
- * Non-standard symbols (~ ... * #) are either read out literally by TTS or cause
- * unexpected behavior. We map them to standard Chinese punctuation that Fish Audio's
- * neural model already knows how to vocalize with the correct prosody:
- *
- *   ~  / ～  →  ——   (Chinese em-dash: produces a drawn-out, expressive sound)
- *   .../ …   →  ……   (Chinese ellipsis: produces natural hesitation / trailing pause)
- *   ** bold **        → keep inner text, drop asterisks
- *   # heading         → drop hash
- *
- * Leading punctuation is stripped so symbols can never appear at sentence start.
- */
-export function sanitizeTextForTTS(text: string): string {
-  // First remove action descriptions (safety net in case they reach this layer)
-  return stripActionDescriptions(text)
-    // ~ / ～ → —— (drawn-out / cute trailing sound, e.g. "好的～" → "好的——")
-    .replace(/[~～]+/g, '——')
-    // ... (2+ dots) → …… (standard Chinese ellipsis for hesitation)
-    .replace(/\.{2,}/g, '……')
-    // Normalize multiple ellipsis chars to a single ……
-    .replace(/…+/g, '……')
-    // Remove markdown formatting — keep the text inside
-    .replace(/\*{1,3}([^*]*)\*{1,3}/g, '$1')
-    .replace(/_{1,2}([^_]*)_{1,2}/g, '$1')
-    .replace(/#+\s*/g, '')
-    // Markdown links — keep link text
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    // Collapse repeated dashes or ellipses from multiple replacements
-    .replace(/(——){2,}/g, '——')
-    .replace(/(……){2,}/g, '……')
-    .replace(/\s{2,}/g, ' ')
-    // Strip punctuation from the start — symbols must follow text, not lead it
-    .replace(/^[，。！？……——\s]+/, '')
-    .trim();
-}
-
-/**
- * Returns true only if text contains at least one real character
- * (CJK, kana, letter, or digit) after sanitization.
- * Use this to skip punctuation-only TTS segments.
- */
-export function hasMeaningfulContent(text: string): boolean {
-  const sanitized = sanitizeTextForTTS(text);
-  return /[\u4e00-\u9fff\u3040-\u30ff\w]/.test(sanitized);
-}
+// Text cleaning lives in ttsText.ts; re-exported for existing imports
+export { stripActionDescriptions, sanitizeTextForTTS, hasMeaningfulContent } from './ttsText';
 
 /**
  * Synthesize speech using Fish Audio API
