@@ -32,10 +32,8 @@ export async function synthesizeWithFishAudio(
   // Sanitize text to remove symbols TTS would read literally
   const sanitizedText = sanitizeTextForTTS(text);
 
-  // Prepend emotion tag to text if required
-  const processedText = emotionSettings.textPrefix
-    ? `${emotionSettings.textPrefix} ${sanitizedText}`
-    : sanitizedText;
+  // Prepend the emotion tag unless she wrote a voice tag of her own
+  const processedText = applyEmotionPrefix(sanitizedText, emotionSettings.textPrefix);
 
   const referenceId = options?.voiceId ?? FISH_AUDIO_CONFIG.voices.lanlan;
   const url = `${FISH_AUDIO_CONFIG.baseURL}/tts`;

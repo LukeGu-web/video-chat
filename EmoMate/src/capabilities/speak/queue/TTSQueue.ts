@@ -67,6 +67,7 @@ export class TTSQueue implements ITTSQueue {
       text: text.trim(),
       status: 'pending',
       options, // Store options with the item for later use
+      displayText: options?.displayText,
     };
 
     this.queue.push(item);

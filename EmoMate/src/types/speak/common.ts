@@ -32,6 +32,7 @@ export interface TTSQueueItem {
   error?: string;
   retryCount?: number;
   options?: TTSSynthesisOptions; // Store synthesis options with the item
+  displayText?: string; // Text for subtitles / lip sync when `text` holds voice tags
 }
 
 /**
@@ -44,6 +45,7 @@ export interface TTSSynthesisOptions {
   pitch?: number;
   rate?: number;
   animationHint?: string; // "laugh" | "speaking" | EmotionType — attached by useChatAI
+  displayText?: string; // `text` without voice tags, shown to the user — attached by useChatAI
 }
 
 /**
