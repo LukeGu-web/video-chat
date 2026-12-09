@@ -27,7 +27,7 @@ export const StopSpeakingOverlay: React.FC<StopSpeakingOverlayProps> = ({
         elevation: 8,
       }}
     >
-      <Text className='text-base font-medium text-white'>⏹️ 停止</Text>
+      <Text className='text-base font-medium text-white'>⏹️ 打断</Text>
     </Pressable>
   );
 };

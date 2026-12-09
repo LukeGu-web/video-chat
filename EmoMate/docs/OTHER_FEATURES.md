@@ -82,7 +82,7 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 
 **重置账户**:设置菜单里的“重置账户”(所有模式可见)确认后调用 `capabilities/account` 的 `resetAllData()`,清空全部 MMKV、SQLite、Documents 下的头像/观察照片/TTS 缓存和内存状态,回到欢迎页;钥匙串里的 API key 保留。
 
-**停止按钮**:兰兰说话时首页出现"停止"浮层,调用 `stopSpeaking()`。
+**打断按钮**:兰兰说话时首页出现"打断"浮层,调用 `stopSpeaking()`。
 
 **debug 模式**(`SHOW_TEST_COMPONENTS=true`,即 `npm run debug`):和正常模式一样不间断监听，只多了观察工具：首页右上可拖动的测试面板(监听阶段、画面里的人脸和物体、上一轮有没有带照片 / 调用 look / 耗时 / 缓存 token,折叠的 VRMA 动作按钮)、相机叠加层和终端日志。`DEBUG_TAGS=FaceDiag,VisionTiming npm run debug` 只输出列出标签的日志;不设时输出全部，但每秒一条的 `FrameRec` 要写进 `DEBUG_TAGS` 才输出。
 
