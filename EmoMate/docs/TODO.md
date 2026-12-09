@@ -65,5 +65,6 @@
 - [ ] 视觉阶段 3 优先级：观察记录分级已做，其余部分以后再做
 - [ ] "说了我看看却不调用 look":要在代码里强制，需要单独写设计
 - [ ] 本地静态识别层(先试 Apple Vision):暂时搁置
+- [ ] 全双工语音(边说边听、可打断):真机试验后暂停，卡在外放音量，结论和以后的起点见 `docs/superpowers/specs/2026-12-09-full-duplex-spike-findings.md`
 - [ ] 动作自然度：手写关键帧机械，改用 VRMA clips
-- [ ] git:本地 main 比远端多 56 个提交，未推送;本地分支 `spike/frame-recognition` 保留未删
+- [ ] git:本地 main 比远端多 56 个提交，未推送;本地分支 `spike/frame-recognition`、`spike/duplex-aec` 保留未删
