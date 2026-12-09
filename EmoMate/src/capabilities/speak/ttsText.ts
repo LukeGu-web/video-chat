@@ -69,24 +69,55 @@ export function hasMeaningfulContent(text: string): boolean {
 /** A complete square-bracket voice tag, e.g. "[小声]" or "[break]" */
 const VOICE_TAG = /\[[^\[\]]*\]/g;
 
-/** Removes every voice tag and a trailing unclosed "[..." fragment (text the user sees) */
+/** An unclosed "[" followed by more than this many characters (or a newline) is not a tag */
+const MAX_OPEN_TAG_LENGTH = 20;
+
+/** Full-width ［］ (alone or mixed with [ ]) count as voice tag brackets */
+function normalizeBrackets(text: string): string {
+  return text.replace(/［/g, '[').replace(/］/g, ']');
+}
+
+/** Index of the last "[" with no "]" after it, or -1 */
+function unclosedBracketAt(text: string): number {
+  const open = text.lastIndexOf('[');
+  return open !== -1 && text.indexOf(']', open) === -1 ? open : -1;
+}
+
+/** A fragment after an unclosed "[" short enough to be a tag still being written */
+function isShortFragment(fragment: string): boolean {
+  return fragment.length <= MAX_OPEN_TAG_LENGTH && !fragment.includes('\n');
+}
+
+/**
+ * Resolves unclosed "[": a short fragment is a cut-off tag and is dropped; after a long one
+ * the model forgot the "]", so only the "[" goes and the words stay.
+ */
+function cleanUnclosedBrackets(text: string): string {
+  let out = text;
+  for (let open = unclosedBracketAt(out); open !== -1; open = unclosedBracketAt(out)) {
+    const fragment = out.slice(open + 1);
+    out = out.slice(0, open) + (isShortFragment(fragment) ? '' : fragment);
+  }
+  return out;
+}
+
+/** Removes every voice tag and unclosed "[" fragments (text the user sees) */
 export function stripVoiceTags(text: string): string {
-  return text
-    .replace(VOICE_TAG, '')
-    .replace(/\[[^\]]*$/, '')
+  return cleanUnclosedBrackets(normalizeBrackets(text).replace(VOICE_TAG, ''))
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
 /** True when the text holds at least one complete voice tag */
 export function hasVoiceTag(text: string): boolean {
-  return /\[[^\[\]]*\]/.test(text);
+  return /\[[^\[\]]*\]/.test(normalizeBrackets(text));
 }
 
-/** True when the last "[" has no "]" after it (a tag still being streamed) */
+/** True while a tag is still being streamed: the last "[" is unclosed and its fragment is short */
 export function hasOpenBracket(text: string): boolean {
-  const open = text.lastIndexOf('[');
-  return open !== -1 && text.indexOf(']', open) === -1;
+  const normalized = normalizeBrackets(text);
+  const open = unclosedBracketAt(normalized);
+  return open !== -1 && isShortFragment(normalized.slice(open + 1));
 }
 
 /** Adds the emotion prefix (e.g. "[excited]") only when the sentence has no tag of her own */
@@ -118,7 +149,8 @@ export function createReplyVoiceTags(limit: number = VOICE_TAGS_PER_REPLY): {
 
   return {
     prepare(sentence: string): VoicedSentence | null {
-      const limited = sentence.replace(VOICE_TAG, (tag) => {
+      const cleaned = cleanUnclosedBrackets(normalizeBrackets(sentence));
+      const limited = cleaned.replace(VOICE_TAG, (tag) => {
         if (used >= limit) return '';
         used++;
         return tag;

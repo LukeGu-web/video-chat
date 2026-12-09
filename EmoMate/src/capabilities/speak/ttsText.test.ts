@@ -76,3 +76,23 @@ describe('createReplyVoiceTags', () => {
     expect(createReplyVoiceTags().prepare('你好呀')).toEqual({ speech: '你好呀', display: '你好呀' });
   });
 });
+
+describe('unclosed and full-width brackets', () => {
+  it('drops a cut-off tag at the end from speech too', () => {
+    expect(createReplyVoiceTags().prepare('好的[小')).toEqual({ speech: '好的', display: '好的' });
+  });
+  it('treats a long unclosed [ as a stray character and keeps the words', () => {
+    const s = '[小声 其实我也想你，今天真的好开心，明天也要见面呀。';
+    expect(hasOpenBracket(s)).toBe(false);
+    const words = '小声 其实我也想你，今天真的好开心，明天也要见面呀。';
+    expect(createReplyVoiceTags().prepare(s)).toEqual({ speech: words, display: words });
+  });
+  it('a newline ends an open bracket', () => {
+    expect(hasOpenBracket('[小声\n好')).toBe(false);
+  });
+  it('accepts full-width and mixed brackets as tags', () => {
+    expect(createReplyVoiceTags().prepare('［小声］好呀')).toEqual({ speech: '[小声]好呀', display: '好呀' });
+    expect(createReplyVoiceTags().prepare('[小声］好呀')).toEqual({ speech: '[小声]好呀', display: '好呀' });
+    expect(stripVoiceTags('［小声］好呀')).toBe('好呀');
+  });
+});
