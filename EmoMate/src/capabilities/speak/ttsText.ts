@@ -94,3 +94,47 @@ export function applyEmotionPrefix(text: string, prefix: string): string {
   if (!prefix || hasVoiceTag(text)) return text;
   return `${prefix} ${text}`;
 }
+
+/** At most this many voice tags of one reply reach the TTS request */
+export const VOICE_TAGS_PER_REPLY = 2;
+
+/** One sentence in two forms: with voice tags for TTS, without them for the user */
+export interface VoicedSentence {
+  speech: string;
+  display: string;
+}
+
+/**
+ * Per-reply voice tag handling (one instance per reply, shared by all its requests):
+ * keeps the first `limit` tags of the reply and drops later ones (their words stay),
+ * and moves the tags of a sentence without words to the start of the next sentence.
+ */
+export function createReplyVoiceTags(limit: number = VOICE_TAGS_PER_REPLY): {
+  prepare(sentence: string): VoicedSentence | null;
+  flush(): void;
+} {
+  let used = 0;
+  let carried = '';
+
+  return {
+    prepare(sentence: string): VoicedSentence | null {
+      const limited = sentence.replace(VOICE_TAG, (tag) => {
+        if (used >= limit) return '';
+        used++;
+        return tag;
+      });
+      if (!hasMeaningfulContent(limited)) {
+        // Tags without words: keep them for the next sentence
+        const tags = limited.match(VOICE_TAG)?.join('') ?? '';
+        carried = carried + tags;
+        return null;
+      }
+      const speech = (carried ? `${carried} ${limited}` : limited).replace(/\s{2,}/g, ' ').trim();
+      carried = '';
+      return { speech, display: stripVoiceTags(speech) };
+    },
+    flush(): void {
+      carried = '';
+    },
+  };
+}

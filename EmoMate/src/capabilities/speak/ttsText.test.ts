@@ -6,6 +6,7 @@ import {
   hasVoiceTag,
   hasOpenBracket,
   applyEmotionPrefix,
+  createReplyVoiceTags,
 } from './ttsText';
 
 describe('stripActionDescriptions', () => {
@@ -51,5 +52,27 @@ describe('applyEmotionPrefix', () => {
     expect(applyEmotionPrefix('好呀', '[excited]')).toBe('[excited] 好呀');
     expect(applyEmotionPrefix('[小声]好呀', '[excited]')).toBe('[小声]好呀');
     expect(applyEmotionPrefix('好呀', '')).toBe('好呀');
+  });
+});
+
+describe('createReplyVoiceTags', () => {
+  it('keeps at most 2 tags per reply, words still spoken', () => {
+    const v = createReplyVoiceTags();
+    expect(v.prepare('[小声]一[笑着]二。')).toEqual({ speech: '[小声]一[笑着]二。', display: '一二。' });
+    expect(v.prepare('[叹气]三。')).toEqual({ speech: '三。', display: '三。' });
+  });
+  it('carries a tag-only sentence into the next one', () => {
+    const v = createReplyVoiceTags();
+    expect(v.prepare('[laughing]~')).toBeNull();
+    expect(v.prepare('太好笑了！')).toEqual({ speech: '[laughing] 太好笑了！', display: '太好笑了！' });
+  });
+  it('flush drops leftover tags', () => {
+    const v = createReplyVoiceTags();
+    v.prepare('[break]');
+    v.flush();
+    expect(v.prepare('好。')).toEqual({ speech: '好。', display: '好。' });
+  });
+  it('passes plain sentences through', () => {
+    expect(createReplyVoiceTags().prepare('你好呀')).toEqual({ speech: '你好呀', display: '你好呀' });
   });
 });
