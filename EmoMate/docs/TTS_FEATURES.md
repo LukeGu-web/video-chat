@@ -43,11 +43,11 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 
 ## TTS Provider 配置
 
-**服务**：Fish Audio（模型 `s2.1-pro`），配置在 `src/constants/ai.ts` 的 `FISH_AUDIO_CONFIG`。2026-04 从 ElevenLabs 迁移而来。
+**服务**：Fish Audio（模型 `s3-pro`，在 `src/constants/ai-model-config.json` 的 `fishAudio.version`，通过请求头 `model` 发送；不带这个头时 API 默认用它最新的模型），其余配置在 `src/constants/ai.ts` 的 `FISH_AUDIO_CONFIG`。2026-04 从 ElevenLabs 迁移而来。
 
 **语音**：兰兰使用 `FISH_AUDIO_CONFIG.voices.lanlan` 指定的参考音色，不要在代码里硬编码语音 ID。
 
-**情绪感知参数**：根据检测到的情绪动态调整语音风格。每种情绪包含 `temperature`、`top_p`、语速（`prosody.speed`）和可选的文本前缀（`textPrefix`，如 `(excited)`）：
+**情绪感知参数**：根据检测到的情绪动态调整语音风格。每种情绪包含 `temperature`、`top_p`、语速（`prosody.speed`）和可选的文本前缀（`textPrefix`，如 `(excited)`）。`s3-pro` 由服务端决定采样，`temperature`、`top_p`、`repetition_penalty` 照常发送但不影响声音，实际起作用的是语速和文本前缀：
 
 | 情绪 | temperature | top_p | 语速 | textPrefix |
 |------|-------------|-------|------|-----------|

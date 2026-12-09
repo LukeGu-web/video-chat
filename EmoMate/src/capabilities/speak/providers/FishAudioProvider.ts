@@ -13,7 +13,7 @@ import { amplifiedAudioBridge, AUDIO_GAIN } from './amplifiedAudioBridge';
 
 /**
  * Fish Audio TTS Provider
- * Implements TTSProvider interface using Fish Audio s2.1-pro model.
+ * Implements TTSProvider interface using the Fish Audio model in ai-model-config.json.
  * Audio playback is routed through a hidden WebView with Web Audio API GainNode
  * to achieve volume amplification beyond the system maximum (AUDIO_GAIN = 3.0 = 300%).
  */

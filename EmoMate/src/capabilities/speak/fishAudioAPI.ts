@@ -118,7 +118,6 @@ export async function synthesizeWithFishAudio(
     reference_id: referenceId,
     format: FISH_AUDIO_CONFIG.settings.format,
     latency: FISH_AUDIO_CONFIG.settings.latency,
-    version: FISH_AUDIO_CONFIG.version,
     temperature: emotionSettings.temperature,
     top_p: emotionSettings.top_p,
     normalize: FISH_AUDIO_CONFIG.settings.normalize,
@@ -157,6 +156,8 @@ async function makeFishAudioRequest(
 
     xhr.setRequestHeader('Authorization', `Bearer ${apiKey}`);
     xhr.setRequestHeader('Content-Type', 'application/json');
+    // The model is chosen by this header only; without it the API falls back to its newest model
+    xhr.setRequestHeader('model', FISH_AUDIO_CONFIG.version);
 
     xhr.onload = async () => {
       if (xhr.status === 200) {
