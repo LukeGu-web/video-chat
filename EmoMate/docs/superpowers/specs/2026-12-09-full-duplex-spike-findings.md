@@ -72,5 +72,5 @@ WKWebView 的声音在 WebKit 的独立进程里播放，会和 App 的音频会
    - 接近 A → 是 VP 压低了输出。可以试：原生音频引擎在 VP 之后加增益(如 react-native-audio-api 一类能 >1 增益的库，需要 EAS 重编);或接受说话时稍小的音量。
    - 仍远小于 A → 原生播放上限就低于 WebView 3 倍放大，外放全双工基本只能接受小音量。
 2. **退路**:戴耳机时全双工(没有回声)、外放保持半双工。
-3. **路线 B**:`@equationalapplications/expo-two-way-audio`(麦克风和播放同一个 AVAudioEngine,有 `bargeIn()`),但要换成吃 PCM 流的 STT、TTS 改成 PCM 播放，工作量大，同样要面对 VP 外放音量问题。
+3. **路线 B**:`@equationalapplications/expo-two-way-audio`(麦克风和播放同一个 AVAudioEngine,有 `bargeIn()`),但要换成吃 PCM 流的 STT、TTS 改成 PCM 播放，工作量大，同样要面对 VP 外放音量问题。PCM 流 STT 的候选:Fish Audio Transcribe Stream 2(自带说完判断、附和识别、主说话人，按会话时长收费);TTS 可用 Fish Audio WebSocket 实时合成(支持 pcm 输出)。见 `docs/OTHER_FEATURES.md` 第三节、`docs/TTS_FEATURES.md` 末尾。
 4. 播放路线定了之后还要设计：打断规则("嗯嗯"、咳嗽不该打断)、被打断的回复怎么记进聊天记录、动作和口型怎么停、主动聊天不能打断用户说话。状态机改动要有单测，合并前真机验证。

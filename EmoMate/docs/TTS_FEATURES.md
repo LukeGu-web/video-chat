@@ -96,6 +96,12 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 
 ---
 
+## 以后可以用的 Fish Audio 功能（未做，2026-12-10 查官方文档）
+
+- **发音词典**：请求带 `pronunciation_dictionary`(最多 3 个，可直接内联 `{"items":[{"key","value"}]}`),中文用带声调数字的拼音(如 `zeng1`);或在文字里用 `<|phoneme_start|>gong1<|phoneme_end|>` 标单个字。音素规则不影响计费。用途：人物名字里的多音字读错时，在"人物"页给名字配读音，每次请求带上。[文档](https://docs.fish.audio/developer-guide/core-features/fine-grained-control/pronunciation-dictionaries.md)
+- **带时间戳的合成(嘴型对齐)**:`POST /v1/tts/stream/with-timestamp` 返回 SSE,每个事件有 `audio_base64` 和 `alignment`(中文按字给出开始 / 结束秒数，加上 `chunk_audio_offset_sec` 得到整句时间)。可以替换现在按文字估算的 `textToViseme`,让嘴型和声音真正对上。要改成流式接收和拼接音频；文档建议时间戳流用 opus(mp3 的编码窗口会重叠)。未说明额外收费。[文档](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech-stream-with-timestamps.md)
+- **WebSocket 实时合成**:`wss://api.fish.audio/v1/tts/live`(MessagePack,事件 start / text / flush / stop),Claude 的文字可以边写边送，服务器攒约 50 字开始出声，省掉一句一请求。**不带 `model` 头时默认 s2.1-pro**(和 REST 接口不同)。和全双工的原生播放路线一起考虑(`docs/superpowers/specs/2026-12-09-full-duplex-spike-findings.md`)。[文档](https://docs.fish.audio/api-reference/endpoint/websocket/tts-live.md)
+
 ## 相关文件
 
 | 文件 | 职责 |

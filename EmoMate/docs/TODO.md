@@ -63,3 +63,6 @@
 - [ ] 本地静态识别层(先试 Apple Vision):暂时搁置
 - [ ] 全双工语音(边说边听、可打断):真机试验后暂停，卡在外放音量，结论和以后的起点见 `docs/superpowers/specs/2026-12-09-full-duplex-spike-findings.md`
 - [ ] 动作自然度：手写关键帧机械，改用 VRMA clips
+- [ ] Fish Audio 带时间戳合成，让嘴型和声音对齐(替换 `textToViseme` 估算):见 `docs/TTS_FEATURES.md`"以后可以用的 Fish Audio 功能"
+- [ ] Fish Audio 发音词典：名字多音字读错时再做，同上
+- [ ] Fish Audio WebSocket 实时合成 + Transcribe Stream 2 实时识别：和全双工 / 助手方向一起设计，见 `docs/OTHER_FEATURES.md` 第三节
