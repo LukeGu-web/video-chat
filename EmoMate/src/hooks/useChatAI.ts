@@ -19,7 +19,16 @@ import { buildMemoryContext } from './ai/buildMemoryContext'; // Memory block in
 import { useMemoryStore } from '../store/memoryStore'; // Memory store for profile and preferences
 import { usePeopleStore } from '../store/peopleStore';
 import { formatPeopleBlock } from '../capabilities/people';
-import { pickTurnModel } from '../capabilities/assistant';
+import {
+  pickTurnModel,
+  toolDefinitions,
+  runToolCall,
+  runToolLoop,
+  parseToolTurn,
+  type ApiMessage,
+  type ParsedTurn,
+  type ToolContext,
+} from '../capabilities/assistant';
 import { useProactiveConversation } from './ai/useProactiveConversation'; // Proactive conversation system (Step 1.2: Refactoring)
 import { detectUserEmotionFromText } from '../utils/emotionDetection'; // Emotion detection (Step 1.3: Refactoring)
 import {
@@ -50,13 +59,6 @@ import { useChatStore, ChatMessage } from '../store/chatStore'; // Chat history 
 import { useUserStore } from '../store/userStore'; // User preferences and language state
 import { detectLanguage } from '../utils/languageDetection'; // Language detection
 import { reportKeyRejected } from '../capabilities/apiKeys/keyRejection'; // Key rejected (401) notification
-import {
-  LOOK_TOOL,
-  buildLookFollowUpMessages,
-  parseStreamOutcome,
-  type ApiMessage,
-  type AttachedMoment,
-} from '../capabilities/vision/moments';
 import type { FrameInput } from '../capabilities/prompt';
 
 // Re-export ChatMessage for convenience
@@ -78,21 +80,18 @@ export interface ChatAIConfig {
   turn?: { frame: FrameInput; shortTerm?: string };
   /**
    * Called when the first sentence of each streaming request is ready (e.g. to stop
-   * filler speech). A reply that uses the look tool spans two requests, so this may
-   * fire twice; callers must treat it idempotently.
+   * filler speech). A reply that uses tools spans several requests, so this may
+   * fire more than once; callers must treat it idempotently.
    */
   onFirstSentence?: () => void;
   /**
-   * look_at_camera tool. Present = the tool definition is sent (keeps the cache prefix
-   * stable); offer decides tool_choice auto/none for the first request.
+   * Assistant tools. Every request sends all tool definitions (stable cache prefix);
+   * ctx is what the tools run with.
    */
-  look?: {
-    offer: boolean;
-    capture: () => Promise<AttachedMoment | null>;
-    /** hadPreText: the reply already spoke something before calling the tool */
-    onLookStart?: (hadPreText: boolean) => void;
-    /** Who in the picture is already recognized (lookPeopleNote); goes next to the photo */
-    peopleNote?: string;
+  tools?: {
+    ctx: ToolContext;
+    /** Before a round's tools run; hadPreText = that request already spoke something */
+    onToolsStart?: (names: string[], hadPreText: boolean) => void;
   };
 }
 
@@ -248,7 +247,6 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const hasVision = !!config.image || !!config.turn;
     // The <profile>/<asked> tag rules are in the fixed block on every turn
     const tagOverhead = CLAUDE_API_CONFIG.profileTagOverhead;
-    const look = config.look;
 
     // Only the current turn carries the photo; history stays text
     const firstMessages = (
@@ -257,7 +255,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         : apiConfig.contextMessages
     ) as ApiMessage[];
 
-    // One model per reply, picked once: both requests of the look flow reuse it
+    // One model per reply, picked once: every request of the tool loop reuses it
     const lastUserText =
       [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
     const replyModel = config.modelType ? apiConfig.model : pickTurnModel(lastUserText);
@@ -268,26 +266,22 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       system: apiConfig.systemMessage, // Four blocks; cache points on fixed and long-term
       stop_sequences: ['用户:', 'User:', '---'],
       stream: true, // Enable streaming
-      // The tool definition rides on every user turn so the cache prefix stays stable;
-      // only tool_choice changes between turns
-      ...(look ? { tools: [LOOK_TOOL] } : {}),
+      // All tool definitions ride on every request in a fixed order so the cache prefix stays stable
+      tools: toolDefinitions(),
     };
 
-    const requestBody = {
-      ...baseBody,
-      max_tokens:
-        apiConfig.lengthConfig.maxTokens +
-        (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0) +
-        tagOverhead,
-      messages: firstMessages,
-      ...(look ? { tool_choice: { type: look.offer ? 'auto' : 'none' } } : {}),
-    };
+    // Tools are always sent, so every request has room for tool inputs
+    const maxTokens =
+      apiConfig.lengthConfig.maxTokens +
+      (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0) +
+      tagOverhead +
+      CLAUDE_API_CONFIG.toolInputOverhead;
 
-    // Sentence state shared by both requests of one reply
+    // Sentence state shared by all requests of one reply
     let fullText = '';
     let partialSentence = '';
     let rawBuffer = ''; // accumulates raw text to handle cross-chunk <action> blocks
-    let allRaw = ''; // the whole raw reply (both requests), for the hidden observation tags
+    let allRaw = ''; // the whole raw reply (all requests), for the hidden observation tags
     let prevCleanCommitted = 0; // tracks cleanText length from previous iteration
     let pendingHint: string | null = null; // attached to the next enqueued sentence
     let sentInRequest = 0; // sentences emitted by the current request
@@ -439,46 +433,44 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         xhr.send(JSON.stringify(body));
       });
 
-    // First request
-    const firstResponse = await streamRequest(requestBody);
-    const firstRaw = allRaw;
-    const outcome = parseStreamOutcome(firstResponse);
-    // Speak the text before the tool call (e.g. "我看看") even without an ending mark
-    flushPartial();
-
+    // The look tool reports the photo it took; it becomes the reply's lookedMomentId
     let lookedMomentId: string | null = null;
-    if (
-      look?.offer &&
-      outcome.stopReason === 'tool_use' &&
-      outcome.toolUse?.name === LOOK_TOOL.name
-    ) {
-      const hadPreText = sentInRequest > 0;
-      look.onLookStart?.(hadPreText);
+    const tools = config.tools;
+    const ctx: ToolContext | null = tools
+      ? {
+          ...tools.ctx,
+          onLookedMoment: (momentId) => {
+            lookedMomentId = momentId;
+            tools.ctx.onLookedMoment(momentId);
+          },
+        }
+      : null;
 
-      let moment: AttachedMoment | null = null;
-      try {
-        moment = await look.capture();
-      } catch (err) {
-        console.warn('[ChatAI] look capture failed:', err);
-      }
-      lookedMomentId = moment?.momentId ?? null;
-
-      // Second request: same prefix, the tool result with the photo, and no further looks
+    // One request of the loop: streams speech, then hands back the whole parsed turn
+    const request = async (messages: ApiMessage[], lastRound: boolean): Promise<ParsedTurn> => {
       sentInRequest = 0;
-      await streamRequest({
+      const responseText = await streamRequest({
         ...baseBody,
-        max_tokens: apiConfig.lengthConfig.maxTokens + CLAUDE_API_CONFIG.visionTagOverhead + tagOverhead,
-        tool_choice: { type: 'none' },
-        messages: buildLookFollowUpMessages(
-          firstMessages,
-          firstRaw,
-          outcome.toolUse.id,
-          moment?.base64 ?? null,
-          look.peopleNote
-        ),
+        max_tokens: maxTokens,
+        messages,
+        // Only the forced last round turns tools off
+        ...(lastRound ? { tool_choice: { type: 'none' } } : {}),
       });
+      // Speak the text before a tool call (e.g. "我看看") even without an ending mark
       flushPartial();
-    }
+      return parseToolTurn(responseText);
+    };
+
+    await runToolLoop({
+      messages: firstMessages,
+      request,
+      execute: (call) =>
+        ctx
+          ? runToolCall(call, ctx)
+          : Promise.resolve({ isError: true, content: [{ type: 'text' as const, text: '工具出错了:现在用不了工具' }] }),
+      onToolsStart: tools?.onToolsStart,
+      spokeInRound: () => sentInRequest > 0,
+    });
 
     // Validate and optimize final response (Layer 3 safety check)
     const optimizedResponse = validateAndOptimizeResponse(fullText, conversationType);

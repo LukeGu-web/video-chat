@@ -163,11 +163,11 @@
 
 ### look 工具(她自己决定要不要看)
 
-设计见 `docs/superpowers/specs/2026-12-03-look-tool-design.md`。用户说话触发的每个请求都带同一份 `look_at_camera` 工具定义,只切换 `tool_choice`:相机在运行、这一回合没带照片、感知画面是新的(有最近一帧)、且画面里的人不挡住它时为 `auto`,否则为 `none`(`shouldOfferLookTool`):画面里只有一张脸(不管认没认出)时提供;两张以上且有不是用户的人时不提供。前后置摄像头都提供。工具定义保持不变是为了不打掉提示词缓存。画面里有两张以上的脸时,问"镜头里有谁"靠本地认人回答,不需要照片;"刚才见过"但现在不在画面里的人不影响提供;画面里有确定认出的人时,look 拍到的照片旁边会加一句"画面里的人手机已经认出来了:Tracy(妻子)……直接用称呼"(`lookPeopleNote`),免得她把认出的人当成照片里的陌生人去描述长相;画面过期时不知道现在有谁,所以也不提供。
+设计见 `docs/superpowers/specs/2026-12-03-look-tool-design.md`。`look_at_camera` 现在是助手工具之一(`capabilities/assistant/lookAssistantTool.ts`),每个请求都带全部工具定义,不再用 `tool_choice` 关掉 look。这一轮能不能看由"当前画面"那段告诉她;不能看时她还是调用了,工具返回 `is_error`"现在看不了画面",不拍照。能看的条件(`shouldOfferLookTool`):相机在运行、这一回合没带照片、感知画面是新的(有最近一帧)、且画面里的人不挡住它:画面里只有一张脸(不管认没认出)时提供;两张以上且有不是用户的人时不提供。前后置摄像头都提供。工具定义每轮一样是为了不打掉提示词缓存。画面里有两张以上的脸时,问"镜头里有谁"靠本地认人回答,不需要照片;"刚才见过"但现在不在画面里的人不影响提供;画面里有确定认出的人时,look 拍到的照片旁边会加一句"画面里的人手机已经认出来了:Tracy(妻子)……直接用称呼"(`lookPeopleNote`),免得她把认出的人当成照片里的陌生人去描述长相;画面过期时不知道现在有谁,所以也不提供。
 
 什么时候看(`LOOK_RULES`):问画面里的人或东西现在什么样(穿什么、拿着什么、发型、好不好看、"这个怎么样")时一定先看,之前看到的、聊过的都不算数,刚看过也重新看;问是谁、表情或心情、和画面无关的事、普通聊天时不看(是谁和表情由认人块回答);说了"我看看"就必须调用。工具说明是"只在回答需要知道画面现在什么样时使用"。
 
-她调用工具时,一次回答跨两次流式请求:调用前的话(如"我看看~")先进 TTS;App 以 `asked` 拍照(超时 3 秒),照片放进 `tool_result` 发第二次请求(`tool_choice: none`,一回合最多看一次)。拍照失败时 `tool_result` 标 `is_error`,她会说没看清。聊天记录只存说出来的文字。
+她调用工具时,一次回答跨多次流式请求(助手工具循环,最多 5 轮工具,最后一轮 `tool_choice: none`):调用前的话(如"我看看~")先进 TTS;App 以 `asked` 拍照(超时 3 秒),照片放进 `tool_result` 发下一次请求。拍照失败时 `tool_result` 标 `is_error`,她会说没看清。聊天记录只存说出来的文字。
 
 回复里可以带隐藏标签 `<observation>`(她看到了什么)和 `<mentioned>o1,o3</mentioned>`(提到了哪些过去的记录),和 `<action>` 一样从字幕和语音里剥掉(`utils/parseVRMAction.ts`)。
 
@@ -189,8 +189,8 @@
 | `capabilities/vision/moments/pickMoment.ts` | 话语与照片的匹配、补拍判断 |
 | `capabilities/vision/moments/observationLog.ts` | 会话、编号、事件记录、提示词格式、过期判断 |
 | `capabilities/vision/moments/visionPrompt.ts` | 带图回合和 `# 最近的变化` 的系统提示文案 |
-| `capabilities/vision/moments/lookTool.ts` | look 工具定义、何时提供、第二次请求的消息 |
-| `capabilities/vision/moments/streamOutcome.ts` | 从整段 SSE 响应解析停止原因和工具调用 |
+| `capabilities/vision/moments/lookTool.ts` | look 何时能用、照片旁的认人说明 |
+| `capabilities/assistant/lookAssistantTool.ts` | look 工具定义和执行(拍照、失败返回) |
 | `capabilities/vision/moments/photoStorage.ts` | 照片缩放、保存、读取、删除 |
 | `store/observationStore.ts` | 观察记录持久化 |
 | `hooks/useAIConversationFlow.ts` | 一个对话回合:选照片 → 发送 → 记录 |

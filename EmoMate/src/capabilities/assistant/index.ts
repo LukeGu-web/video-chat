@@ -17,3 +17,4 @@ export { canSharePrivate } from './privacy';
 export { WORK_MS, WORK_MAX, addWorkEntry, selectWorkEntries, formatWorkSection } from './workingMemory';
 export type { WorkEntry } from './workingMemory';
 export { useWorkStore } from './workStore';
+export { ASSISTANT_RULES, assistantCapabilityLine } from './assistantPrompt';

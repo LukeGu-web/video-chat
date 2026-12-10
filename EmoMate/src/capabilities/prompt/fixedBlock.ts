@@ -3,6 +3,7 @@
  * background story, hidden reply tags). Cached; must not change between turns.
  */
 import { buildProfileTagRules } from '../people/peoplePrompt';
+import { ASSISTANT_RULES, assistantCapabilityLine } from '../assistant/assistantPrompt';
 
 export function formatCapabilities(args: { canSpeak: boolean }): string {
   const lines = [
@@ -15,6 +16,7 @@ export function formatCapabilities(args: { canSpeak: boolean }): string {
     '- 想知道画面现在是什么样子(穿什么、拿着什么、好不好看)时,如果"当前画面"里写了这一轮可以调用 look_at_camera,就调用它看一眼;用户说"这是什么""你看看"时,手机会自动拍一张照片给你。',
     '- 你记得用户和他身边的人(见"长期记忆"),也记得这次聊天刚才发生的事(见"短期记忆")。',
     '- 你可以用 <action> 让自己的形象做表情和动作(见上面的动作规则)。',
+    assistantCapabilityLine,
   ];
   return lines.join('\n');
 }
@@ -28,7 +30,7 @@ export const REPLY_FORMAT = `# 回复里的隐藏标签
 - .face=:用户告诉你某个编号的人是谁时(确认、纠正或介绍),在 <profile> 里给那个人加 .face=编号,例如 [p3].face=f2 或 new.face=f3。
 - <profile>:${buildProfileTagRules()}`;
 
-/** Personality, abilities, background story, reply format, separated by blank lines */
+/** Personality, abilities, assistant rules, background story, reply format, separated by blank lines */
 export function buildFixedBlock(args: {
   personality: string;
   canSpeak: boolean;
@@ -37,6 +39,7 @@ export function buildFixedBlock(args: {
   return [
     args.personality,
     formatCapabilities({ canSpeak: args.canSpeak }),
+    ASSISTANT_RULES,
     args.backgroundStory,
     REPLY_FORMAT,
   ]

@@ -20,6 +20,7 @@ import { FISH_AUDIO_CONFIG } from '../constants/ai';
 import type { ChatAIConfig, SendMessageResult } from './useChatAI';
 import {
   formatObservationsForPrompt,
+  LOOK_TOOL_NAME,
   lookPeopleNote,
   shouldOfferLookTool,
   type AttachedMoment,
@@ -243,24 +244,39 @@ export const useAIConversationFlow = (
             image: sendImage && moment ? { base64: moment.base64 } : undefined,
             momentId: moment?.momentId,
             turn: { frame, shortTerm },
-            // Always sent so the tool definition keeps the cache prefix stable
-            look: {
-              offer: lookOffered,
-              peopleNote: lookPeopleNote(lookPeople),
-              capture: async () => {
-                const looked = await visualMoments.captureForLook();
-                lookPhotoReadyAt = Date.now();
-                return looked;
+            // Tool definitions are always sent (stable cache prefix); the frame block says
+            // whether look is allowed this turn, and the look tool refuses when it is not
+            tools: {
+              ctx: {
+                now: () => new Date(),
+                // Re-checked whenever a tool runs: someone may walk in mid-reply
+                canSharePrivate: () => canSharePrivate(perception.trackedFaces()?.faces ?? null),
+                look: {
+                  offered: lookOffered,
+                  peopleNote: lookPeopleNote(lookPeople),
+                  capture: async () => {
+                    const looked = await visualMoments.captureForLook();
+                    lookPhotoReadyAt = Date.now();
+                    return looked;
+                  },
+                },
+                // useChatAI returns the looked moment as lookedMomentId
+                onLookedMoment: () => {},
+                // The default calendar card comes later; until then there is no calendar to pick
+                pickCalendar: () => Promise.reject(new Error('还没选默认日历')),
               },
-              onLookStart: (hadPreText) => {
-                lookStartedAt = Date.now();
-                if (isDebugMode()) useDebugPanelStore.getState().markLook();
-                setLooking?.(true);
-                // Nothing was said before the tool call: fill the silence while she looks
+              onToolsStart: (names, hadPreText) => {
+                // A refused look (not offered this turn) takes no photo: no looking state
+                if (names.includes(LOOK_TOOL_NAME) && lookOffered) {
+                  lookStartedAt = Date.now();
+                  if (isDebugMode()) useDebugPanelStore.getState().markLook();
+                  setLooking?.(true);
+                }
+                // Nothing was said before the tool call: fill the silence while the tools run
                 if (!hadPreText) startSmallTalk();
               },
             },
-            // Called once per streaming request; a look turn has two
+            // Called once per streaming request; a tool turn has several
             onFirstSentence: () => {
               stopSmallTalk();
               const now = Date.now();
