@@ -1,0 +1,94 @@
+import { buildToolResultMessage, MAX_TOOL_ROUNDS, runToolLoop } from './toolLoop';
+import type { ApiMessage, ParsedTurn, ToolRunResult } from './types';
+
+const text = (t: string): ToolRunResult => ({ content: [{ type: 'text', text: t }] });
+const toolTurn = (...ids: string[]): ParsedTurn => {
+  const toolCalls = ids.map((id) => ({ id, name: `n_${id}`, input: {} }));
+  return {
+    stopReason: 'tool_use',
+    content: toolCalls.map((c) => ({ type: 'tool_use' as const, ...c })),
+    toolCalls,
+  };
+};
+const endTurn: ParsedTurn = { stopReason: 'end_turn', content: [{ type: 'text', text: 'hi' }], toolCalls: [] };
+const start: ApiMessage[] = [{ role: 'user', content: 'q' }];
+
+test('no tool call: one request', async () => {
+  const request = jest.fn().mockResolvedValue(endTurn);
+  const r = await runToolLoop({ messages: start, request, execute: jest.fn(), spokeInRound: () => false });
+  expect(r.rounds).toBe(0);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(start, false);
+});
+
+test('one tool round: assistant content and tool results appended in order', async () => {
+  const t1 = toolTurn('tu1');
+  const request = jest.fn().mockResolvedValueOnce(t1).mockResolvedValueOnce(endTurn);
+  const r = await runToolLoop({
+    messages: start,
+    request,
+    execute: async () => text('ok'),
+    spokeInRound: () => false,
+  });
+  expect(r.rounds).toBe(1);
+  expect(request.mock.calls[1][0]).toEqual([
+    ...start,
+    { role: 'assistant', content: t1.content },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: text('ok').content }] },
+  ]);
+});
+
+test('runs the calls of one round in parallel and returns results in call order', async () => {
+  const request = jest.fn().mockResolvedValueOnce(toolTurn('a', 'b')).mockResolvedValueOnce(endTurn);
+  const resolvers: Record<string, () => void> = {};
+  const started: string[] = [];
+  const execute = (c: { id: string }) =>
+    new Promise<ToolRunResult>((res) => {
+      started.push(c.id);
+      resolvers[c.id] = () => res(text(c.id));
+    });
+  const p = runToolLoop({ messages: start, request, execute, spokeInRound: () => false });
+  await new Promise((r) => setImmediate(r));
+  expect(started).toEqual(['a', 'b']);
+  resolvers.b();
+  resolvers.a();
+  await p;
+  const msg = request.mock.calls[1][0][2].content;
+  expect(msg.map((m: { tool_use_id: string }) => m.tool_use_id)).toEqual(['a', 'b']);
+  expect(msg[0].content[0].text).toBe('a');
+});
+
+test('forces the last round without tools', async () => {
+  const request = jest.fn().mockImplementation(async () => toolTurn('t'));
+  const r = await runToolLoop({
+    messages: start,
+    request,
+    execute: async () => text('ok'),
+    spokeInRound: () => false,
+  });
+  expect(request).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS + 1);
+  expect(request.mock.calls[MAX_TOOL_ROUNDS][1]).toBe(true);
+  expect(request.mock.calls[MAX_TOOL_ROUNDS - 1][1]).toBe(false);
+  expect(r.rounds).toBe(5);
+});
+
+test('onToolsStart gets the names and hadPreText', async () => {
+  const request = jest.fn().mockResolvedValueOnce(toolTurn('a', 'b')).mockResolvedValueOnce(endTurn);
+  const onToolsStart = jest.fn();
+  await runToolLoop({
+    messages: start,
+    request,
+    execute: async () => text('ok'),
+    onToolsStart,
+    spokeInRound: () => true,
+  });
+  expect(onToolsStart).toHaveBeenCalledWith(['n_a', 'n_b'], true);
+});
+
+test('buildToolResultMessage marks errors', () => {
+  const m = buildToolResultMessage(
+    [{ id: 'x', name: 'n', input: {} }],
+    [{ isError: true, content: [{ type: 'text', text: 'bad' }] }]
+  );
+  expect((m.content as object[])[0]).toMatchObject({ is_error: true });
+});
