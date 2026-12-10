@@ -38,6 +38,7 @@ import {
   shouldAskName,
   type FollowUpState,
 } from '../capabilities/people';
+import { formatNowLine } from '../capabilities/assistant';
 import { loadKV, saveKV } from '../capabilities/people/peopleKV';
 import { usePeopleStore } from '../store/peopleStore';
 import { debugLog, isDebugMode } from '../utils/debug';
@@ -200,6 +201,7 @@ export const useAIConversationFlow = (
           photo: sendImage ? 'sent' : moment ? 'kept-on-phone' : null,
           lookOffered,
           askName,
+          nowLine: formatNowLine(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone),
           // Main user presence and the likely speaker (identity claims follow recognition)
           people: {
             meInView,

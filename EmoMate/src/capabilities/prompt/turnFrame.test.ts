@@ -58,3 +58,11 @@ describe('buildTurnFrame: main user and likely speaker', () => {
     expect(f.likelySpeaker).toBeUndefined();
   });
 });
+
+describe('buildTurnFrame: now line', () => {
+  it('passes nowLine through only when given', () => {
+    const args = { scene: null, position: 'front' as const, photo: null, lookOffered: false };
+    expect(buildTurnFrame({ ...args, nowLine: '现在是 X。' }).nowLine).toBe('现在是 X。');
+    expect(buildTurnFrame(args).nowLine).toBeUndefined();
+  });
+});

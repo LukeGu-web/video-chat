@@ -10,6 +10,12 @@ const base: FrameInput = {
 };
 
 describe('buildFrameBlock', () => {
+  it('puts the now line right after the heading, also without a camera', () => {
+    const noCamera: FrameInput = { ...base, camera: null };
+    const text = buildFrameBlock({ ...noCamera, nowLine: '现在是 X。' }, 'neutral', '短');
+    expect(text.split('\n')[2]).toBe('现在是 X。');
+    expect(buildFrameBlock(noCamera, 'neutral', '短')).not.toContain('现在是');
+  });
   it('without a picture says so and keeps text emotion and length', () => {
     const t = buildFrameBlock({ ...base, camera: null }, 'happy', '1-2句话');
     expect(t).toContain('现在看不到画面:手机摄像头现在没有画面(可能没开相机权限,或者摄像头出了问题)。问到画面、穿着、手里的东西时,不要说"我看看",直接告诉用户你现在看不到摄像头画面,请他检查一下摄像头。');
