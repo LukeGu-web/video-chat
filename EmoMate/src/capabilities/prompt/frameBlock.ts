@@ -16,7 +16,27 @@ export interface FrameInput {
   lookOffered: boolean;
   /** The main user is in view without a name: ask it in this reply (once per chat session) */
   askName?: boolean;
+  /** Whether the main user (the phone's owner) is in view; undefined when not known */
+  mainUser?: { inView: boolean; name: string | null };
+  /** The only person in view while the main user is not: taken as the speaker */
+  likelySpeaker?: string;
 }
+
+/**
+ * Who is talking: the only person in view while the main user is out of view (either camera;
+ * the voice is taken as coming from the person in view).
+ * Direct wording, since the rest of the prompt assumes the main user is the speaker
+ */
+function speakerSection(speaker: string, me: string): string {
+  return [
+    '# 谁在说话',
+    `画面里只有${speaker},${me}不在画面里,所以这句话是${speaker}说的,不是${me}。直接对${speaker}说话、叫${speaker};${speaker}说自己是${me}或别人时,笑着拆穿(比如"你明明是${speaker}呀"),不要顺着认,也不要说"没看到你"——${speaker}就在镜头前。`,
+  ].join('\n');
+}
+
+/** Someone claims to be a person the recognition does not see (e.g. Tracy in view says "I am Luke") */
+const IDENTITY_CLAIM_RULE =
+  '有人自称是某个人,但和这里的认人结果对不上时(比如认出来的是A,却说"我是B"),以认人结果为准:可以俏皮地点出来,不要顺着认,也不要因为这句话写 <profile> 或 .face=。';
 
 /** Asks the main user's name inside the reply (spec 1.5, revised 2026-12-08) */
 const ASK_NAME_SECTION = [
@@ -61,6 +81,11 @@ export function buildFrameBlock(frame: FrameInput, textEmotion: string, replyLen
     lines.push(`用户用的是${frame.camera === 'front' ? '前置' : '后置'}摄像头。`);
     if (frame.presentLines) lines.push(`画面里的人(用户本人不在其中):\n${frame.presentLines}`);
     if (frame.unrecognizedOthers > 0) lines.push(`画面里还有${frame.unrecognizedOthers}个没认出来的人。`);
+    if (frame.mainUser) {
+      const who = frame.mainUser.name ?? '手机的主人';
+      lines.push(`用户本人(${who})${frame.mainUser.inView ? '也在画面里' : '现在不在画面里'}。`);
+    }
+    if (frame.presentLines || frame.mainUser?.inView) lines.push(IDENTITY_CLAIM_RULE);
   }
   const face =
     frame.camera !== null && frame.faceEmotion && frame.faceEmotion !== 'neutral'
@@ -76,7 +101,11 @@ export function buildFrameBlock(frame: FrameInput, textEmotion: string, replyLen
   const photo = photoParagraph(frame);
   if (photo) lines.push(photo);
   lines.push(`这次回答:${replyLength}。`);
-  // Last, so the lines above do not fall under its heading
+  // Last, so the lines above do not fall under its heading.
+  // The two never meet: the name is asked with the main user in view, the speaker only without
   if (nameSectionIncluded(frame)) lines.push(ASK_NAME_SECTION);
+  if (frame.camera !== null && frame.likelySpeaker) {
+    lines.push(speakerSection(frame.likelySpeaker, frame.mainUser?.name ?? '手机的主人'));
+  }
   return lines.join('\n');
 }

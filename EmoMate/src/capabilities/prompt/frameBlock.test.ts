@@ -70,3 +70,56 @@ describe('nameSectionIncluded', () => {
     expect(buildFrameBlock({ ...base, askName: true }, 'neutral', 'x')).toContain('# 称呼');
   });
 });
+
+describe('buildFrameBlock: main user and identity claims', () => {
+  it('says whether the main user is in view, with the name', () => {
+    expect(buildFrameBlock({ ...base, mainUser: { inView: false, name: 'Luke' } }, 'neutral', 'x')).toContain(
+      '用户本人(Luke)现在不在画面里。'
+    );
+    expect(buildFrameBlock({ ...base, mainUser: { inView: true, name: 'Luke' } }, 'neutral', 'x')).toContain(
+      '用户本人(Luke)也在画面里。'
+    );
+    expect(buildFrameBlock({ ...base, mainUser: { inView: true, name: null } }, 'neutral', 'x')).toContain(
+      '用户本人(手机的主人)也在画面里。'
+    );
+  });
+  it('without a picture says nothing about the main user', () => {
+    const t = buildFrameBlock({ ...base, camera: null, mainUser: { inView: false, name: 'Luke' } }, 'neutral', 'x');
+    expect(t).not.toContain('用户本人(Luke)');
+  });
+  it('names the likely speaker', () => {
+    const t = buildFrameBlock(
+      { ...base, camera: 'front', presentLines: '- [f1] Tracy', mainUser: { inView: false, name: 'Luke' }, likelySpeaker: 'Tracy' },
+      'neutral',
+      'x'
+    );
+    expect(t).toContain('# 谁在说话');
+    expect(t).toContain('所以这句话是Tracy说的,不是Luke');
+    expect(t).toContain('"你明明是Tracy呀"');
+    // The speaker section comes last so it is not buried under other headings
+    expect(t.trim().split('\n').slice(-2)[0]).toBe('# 谁在说话');
+  });
+  it('speaker section on the back camera too', () => {
+    const t = buildFrameBlock(
+      { ...base, camera: 'back', presentLines: '- [f1] Tracy', mainUser: { inView: false, name: 'Luke' }, likelySpeaker: 'Tracy' },
+      'neutral',
+      'x'
+    );
+    expect(t).toContain('画面里只有Tracy,Luke不在画面里,所以这句话是Tracy说的');
+  });
+  it('speaker section without the main user name', () => {
+    const t = buildFrameBlock(
+      { ...base, camera: 'front', presentLines: '- [f1] Tracy', mainUser: { inView: false, name: null }, likelySpeaker: 'Tracy' },
+      'neutral',
+      'x'
+    );
+    expect(t).toContain('所以这句话是Tracy说的,不是手机的主人');
+  });
+  it('identity claims follow recognition when someone is recognized in view', () => {
+    const rule = '以认人结果为准';
+    expect(buildFrameBlock({ ...base, presentLines: '- [f1] Tracy' }, 'neutral', 'x')).toContain(rule);
+    expect(buildFrameBlock({ ...base, mainUser: { inView: true, name: 'Luke' } }, 'neutral', 'x')).toContain(rule);
+    expect(buildFrameBlock(base, 'neutral', 'x')).not.toContain(rule);
+    expect(buildFrameBlock({ ...base, camera: null, presentLines: '- [f1] Tracy' }, 'neutral', 'x')).not.toContain(rule);
+  });
+});

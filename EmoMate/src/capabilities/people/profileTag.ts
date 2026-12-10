@@ -17,6 +17,15 @@ const splitList = (text: string) =>
     .filter(Boolean);
 
 /**
+ * Drops the main user's entries (me.*) when the speaker is someone else in view: a claim like
+ * "I am Luke" from Tracy must not rename or change the main user (user decision 2026-12-10)
+ */
+export function withoutMainUserEntries(entries: string[], speakerIsOther: boolean): string[] {
+  if (!speakerIsOther) return entries;
+  return entries.filter((e) => !e.trim().startsWith(`${ME_ID}.`));
+}
+
+/**
  * Turns <profile> entries into ops. `new.*` creates a person (add_person first), and
  * `X.photo=1` marks who is in this turn's photo: attached only when exactly one person
  * other than the user is marked and the turn has a photo.

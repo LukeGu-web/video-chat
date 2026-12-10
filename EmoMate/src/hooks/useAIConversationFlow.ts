@@ -28,6 +28,7 @@ import { useObservationStore } from '../store/observationStore';
 import { attachMomentPhoto, maybeCaptureSelfAvatar } from '../capabilities/people/personPhotos';
 import {
   profileEntriesToOps,
+  withoutMainUserEntries,
   buildFollowUpPrompt,
   canFollowUp,
   initialFollowUpState,
@@ -182,9 +183,11 @@ export const useAIConversationFlow = (
 
         // The main user is in view without a name: she asks it in this reply, once per chat session
         const sessionId = useObservationStore.getState().session.sessionId;
+        const meInView = perception.meInView();
+        const meName = mainUserName(usePeopleStore.getState().people);
         const askName = shouldAskName({
-          meInView: perception.meInView(),
-          meName: mainUserName(usePeopleStore.getState().people),
+          meInView,
+          meName,
           sessionId,
           askedSessionId: askedNameSession(),
         });
@@ -197,7 +200,18 @@ export const useAIConversationFlow = (
           photo: sendImage ? 'sent' : moment ? 'kept-on-phone' : null,
           lookOffered,
           askName,
+          // Main user presence and the likely speaker (identity claims follow recognition)
+          people: {
+            meInView,
+            meName,
+            presentCount: presentFaces.length,
+            recognizedNames: lookPeople.map((p) => p.name),
+          },
         });
+        debugLog(
+          'FaceDiag',
+          `frame people: meInView ${meInView}, present ${presentFaces.length}, recognized [${lookPeople.map((p) => p.name).join(', ')}], speaker ${frame.likelySpeaker ?? '-'}`
+        );
         // Asked for this session only when the section really went into the frame block
         if (nameSectionIncluded(frame)) markNameAsked(sessionId);
         // Short-term memory: people seen earlier, recent changes, follow-up questions
@@ -280,16 +294,21 @@ export const useAIConversationFlow = (
           photos: [],
           createdIds: {},
         };
-        if (result.profileEntries.length > 0) {
+        // Someone else in view is the speaker: their sentence never changes the main user
+        const profileEntries = withoutMainUserEntries(result.profileEntries, !!frame.likelySpeaker);
+        if (profileEntries.length < result.profileEntries.length) {
+          debugLog('FaceDiag', `dropped main user entries (speaker ${frame.likelySpeaker})`);
+        }
+        if (profileEntries.length > 0) {
           const { people, applyAiOps } = usePeopleStore.getState();
-          applied = applyAiOps(profileEntriesToOps(result.profileEntries, people, moment?.momentId));
+          applied = applyAiOps(profileEntriesToOps(profileEntries, people, moment?.momentId));
         }
         // Face crops for people the user identified replace the whole turn photo
         const overridden = recognition
           ? (
               await recognition.afterReply({
                 seenLabels: result.seenLabels,
-                profileEntries: result.profileEntries,
+                profileEntries,
                 createdIds: applied.createdIds,
                 texts: [inputText, result.replyText],
               })

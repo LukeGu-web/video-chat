@@ -1,4 +1,4 @@
-import { profileEntriesToOps } from './profileTag';
+import { profileEntriesToOps, withoutMainUserEntries } from './profileTag';
 import { entry, person } from './testPeople';
 
 const people = [person('me', { likes: entry(['吉他']) }), person('p1', { name: entry('小雨') })];
@@ -66,5 +66,18 @@ describe('profileEntriesToOps: new people and photos', () => {
       { op: 'add_person', tempId: 'new', name: '老婆' },
     ]);
     expect(profileEntriesToOps(['me.photo=1'], people, 'm1')).toEqual([]);
+  });
+});
+
+describe('withoutMainUserEntries', () => {
+  const entries = ['me.name=小王', 'me.hobbies+=画画', '[p3].face=f2', 'new.name=Tracy', 'meow.name=x'];
+  it('drops me.* entries when someone else is the speaker', () => {
+    expect(withoutMainUserEntries(entries, true)).toEqual(['[p3].face=f2', 'new.name=Tracy', 'meow.name=x']);
+  });
+  it('keeps everything when the main user may be the speaker', () => {
+    expect(withoutMainUserEntries(entries, false)).toEqual(entries);
+  });
+  it('tolerates spaces before the id', () => {
+    expect(withoutMainUserEntries([' me.name=小王'], true)).toEqual([]);
   });
 });
