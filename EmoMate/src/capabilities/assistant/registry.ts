@@ -1,3 +1,4 @@
+import { useWorkStore } from './workStore';
 import { LOOK_ASSISTANT_TOOL } from './lookAssistantTool';
 import type { AssistantTool, ToolCall, ToolContext, ToolDefinition, ToolRunResult } from './types';
 
@@ -14,7 +15,11 @@ export async function runToolCall(call: ToolCall, ctx: ToolContext): Promise<Too
     return { isError: true, content: [{ type: 'text', text: `工具出错了:没有这个工具 ${call.name}` }] };
   }
   try {
-    return await tool.run(call.input, ctx);
+    const result = await tool.run(call.input, ctx);
+    if (result.work && !result.isError) {
+      useWorkStore.getState().add({ at: Date.now(), ...result.work });
+    }
+    return result;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return { isError: true, content: [{ type: 'text', text: `工具出错了:${msg}` }] };

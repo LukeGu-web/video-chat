@@ -1,0 +1,36 @@
+import { addWorkEntry, formatWorkSection, selectWorkEntries, WORK_MAX, WORK_MS, type WorkEntry } from './workingMemory';
+
+const T = new Date(2026, 11, 11, 15, 2).getTime();
+const mk = (at: number, n = 0): WorkEntry => ({ at, line: `做了第 ${n} 件事`, privateLine: `私 ${n}` });
+
+test('keeps the newest 10 within 30 minutes', () => {
+  let entries: WorkEntry[] = [];
+  for (let i = 0; i < 12; i++) entries = addWorkEntry(entries, mk(T + i * 1000, i), T + i * 1000);
+  expect(entries).toHaveLength(WORK_MAX);
+  expect(entries[0].line).toBe('做了第 2 件事');
+  expect(entries[entries.length - 1].line).toBe('做了第 11 件事');
+});
+
+test('drops entries older than 30 minutes', () => {
+  const old = mk(T - WORK_MS - 1, 1);
+  const fresh = mk(T - 1000, 2);
+  expect(selectWorkEntries([old, fresh], T)).toEqual([fresh]);
+  expect(addWorkEntry([old], fresh, T)).toEqual([fresh]);
+});
+
+test('formatWorkSection is undefined when empty', () => {
+  expect(formatWorkSection([], true)).toBeUndefined();
+});
+
+test('formatWorkSection shows time and line', () => {
+  const e = { at: T, line: '建了日程 E1「和老王吃饭」12/16 15:00', privateLine: '建了 1 个日程 E1' };
+  const s = formatWorkSection([e], true)!;
+  expect(s).toContain('## 刚才帮用户做过的事');
+  expect(s).toContain('- 15:02 建了日程 E1「和老王吃饭」');
+});
+
+test('formatWorkSection uses privateLine when others are present', () => {
+  const e = { at: T, line: '建了日程 E1「和老王吃饭」12/16 15:00', privateLine: '建了 1 个日程 E1' };
+  expect(formatWorkSection([e], false)).toContain('建了 1 个日程 E1');
+  expect(formatWorkSection([e], false)).not.toContain('老王');
+});

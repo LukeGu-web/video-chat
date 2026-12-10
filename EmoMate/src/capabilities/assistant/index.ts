@@ -13,3 +13,7 @@ export type {
   ToolContext,
   AssistantTool,
 } from './types';
+export { canSharePrivate } from './privacy';
+export { WORK_MS, WORK_MAX, addWorkEntry, selectWorkEntries, formatWorkSection } from './workingMemory';
+export type { WorkEntry } from './workingMemory';
+export { useWorkStore } from './workStore';

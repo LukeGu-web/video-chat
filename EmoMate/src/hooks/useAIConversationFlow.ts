@@ -49,6 +49,7 @@ import {
   type UseFaceRecognitionReturn,
 } from '../capabilities/people/recognition';
 import { mergePresentFaces, type UsePerceptionReturn } from '../capabilities/perception';
+import { canSharePrivate, formatWorkSection, selectWorkEntries, useWorkStore } from '../capabilities/assistant';
 import { buildShortTermBlock, buildTurnFrame, nameSectionIncluded } from '../capabilities/prompt';
 import { askedNameSession, markNameAsked } from '../capabilities/people/askNameState';
 
@@ -89,7 +90,7 @@ export interface AIConversationFlowConfig {
   /** Live camera perception: the scene right now and who is in view */
   perception: Pick<
     UsePerceptionReturn,
-    'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneFacts' | 'meAlone' | 'meEmbedding' | 'meInView'
+    'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneFacts' | 'meAlone' | 'meEmbedding' | 'meInView' | 'trackedFaces'
   >;
 }
 
@@ -222,6 +223,10 @@ export const useAIConversationFlow = (
           recentLines: peopleParts?.recentLines,
           observations: formatObservationsForPrompt(entries, session.sessionId, Date.now()),
           followUp,
+          assistantWork: formatWorkSection(
+            selectWorkEntries(useWorkStore.getState().entries, Date.now()),
+            canSharePrivate(perception.trackedFaces()?.faces ?? null)
+          ),
         });
 
         // Look tool timing, measured from the end of the utterance
