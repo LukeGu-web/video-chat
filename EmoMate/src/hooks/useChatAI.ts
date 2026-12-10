@@ -19,6 +19,7 @@ import { buildMemoryContext } from './ai/buildMemoryContext'; // Memory block in
 import { useMemoryStore } from '../store/memoryStore'; // Memory store for profile and preferences
 import { usePeopleStore } from '../store/peopleStore';
 import { formatPeopleBlock } from '../capabilities/people';
+import { pickTurnModel } from '../capabilities/assistant';
 import { useProactiveConversation } from './ai/useProactiveConversation'; // Proactive conversation system (Step 1.2: Refactoring)
 import { detectUserEmotionFromText } from '../utils/emotionDetection'; // Emotion detection (Step 1.3: Refactoring)
 import {
@@ -256,9 +257,14 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         : apiConfig.contextMessages
     ) as ApiMessage[];
 
+    // One model per reply, picked once: both requests of the look flow reuse it
+    const lastUserText =
+      [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+    const replyModel = config.modelType ? apiConfig.model : pickTurnModel(lastUserText);
+
     const baseBody = {
-      model: apiConfig.model,
-      thinking: getThinkingOff(apiConfig.model),
+      model: replyModel,
+      thinking: getThinkingOff(replyModel),
       system: apiConfig.systemMessage, // Four blocks; cache points on fixed and long-term
       stop_sequences: ['用户:', 'User:', '---'],
       stream: true, // Enable streaming

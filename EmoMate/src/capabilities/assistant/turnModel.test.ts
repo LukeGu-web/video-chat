@@ -1,0 +1,16 @@
+import { getClaudeModelFor } from '../../constants/ai';
+import { isAssistantUtterance, pickTurnModel } from './turnModel';
+
+describe('turnModel', () => {
+  test.each(['下周三下午和老王吃饭,帮我记一下', '明天有什么安排', '提醒我买牛奶', '把三点的会改到四点', '取消周五的约'])(
+    'assistant: %s',
+    (t) => expect(isAssistantUtterance(t)).toBe(true)
+  );
+  test.each(['今天好累啊', '你看我这件衣服怎么样', '哈哈哈'])('chat: %s', (t) =>
+    expect(isAssistantUtterance(t)).toBe(false)
+  );
+  test('pickTurnModel uses usage.assistant for assistant utterances', () => {
+    expect(pickTurnModel('明天有什么安排')).toBe(getClaudeModelFor('assistant'));
+    expect(pickTurnModel('今天好累')).toBe(getClaudeModelFor('chat'));
+  });
+});
