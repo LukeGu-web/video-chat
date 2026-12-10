@@ -13,6 +13,8 @@ export function buildTurnFrame(args: {
   lookOffered: boolean;
   /** Ask the main user's name in this reply */
   askName?: boolean;
+  /** Who is in view (fresh scene only): the main user, other faces and the recognized names among them */
+  people?: { meInView: boolean; meName: string | null; presentCount: number; recognizedNames: string[] };
 }): FrameInput {
   const { scene, photo } = args;
   // A photo taken this turn is a picture even when the live scene is stale (user decision)
@@ -26,5 +28,26 @@ export function buildTurnFrame(args: {
     photo,
     lookOffered: args.lookOffered,
     ...(args.askName ? { askName: true } : {}),
+    ...(scene && args.people ? peopleFacts(scene, args.people) : {}),
+  };
+}
+
+/**
+ * The main user's presence, and the likely speaker: with the main user out of view and exactly
+ * one face in view that is recognized, that person is talking. Voices cannot be told apart, so
+ * the voice is taken as coming from the person in view, on either camera (user decision 2026-12-10)
+ */
+function peopleFacts(
+  scene: { unrecognizedOthers: number },
+  people: NonNullable<Parameters<typeof buildTurnFrame>[0]['people']>
+): Pick<FrameInput, 'mainUser' | 'likelySpeaker'> {
+  const sole =
+    !people.meInView &&
+    scene.unrecognizedOthers === 0 &&
+    people.presentCount === 1 &&
+    people.recognizedNames.length === 1;
+  return {
+    mainUser: { inView: people.meInView, name: people.meName },
+    ...(sole ? { likelySpeaker: people.recognizedNames[0] } : {}),
   };
 }

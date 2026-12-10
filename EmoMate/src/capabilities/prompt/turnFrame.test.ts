@@ -32,3 +32,29 @@ describe('buildTurnFrame', () => {
     expect(buildTurnFrame({ scene, position: 'front', photo: null, lookOffered: false }).askName).toBeUndefined();
   });
 });
+
+describe('buildTurnFrame: main user and likely speaker', () => {
+  const front = { ...scene, camera: 'front' as const, unrecognizedOthers: 0 };
+  const people = { meInView: false, meName: 'Luke', presentCount: 1, recognizedNames: ['Tracy'] };
+  it('fresh scene: main user presence and the likely speaker', () => {
+    const f = buildTurnFrame({ scene: front, position: 'front', photo: null, lookOffered: false, people });
+    expect(f.mainUser).toEqual({ inView: false, name: 'Luke' });
+    expect(f.likelySpeaker).toBe('Tracy');
+  });
+  it('the voice is taken as coming from the person in view, on either camera (user decision 2026-12-10)', () => {
+    const f = buildTurnFrame({ scene: { ...front, camera: 'back' }, position: 'back', photo: null, lookOffered: false, people });
+    expect(f.likelySpeaker).toBe('Tracy');
+  });
+  it('no likely speaker when the main user is in view or with more faces', () => {
+    const base = { position: 'front' as const, photo: null, lookOffered: false };
+    expect(buildTurnFrame({ ...base, scene: front, people: { ...people, meInView: true } }).likelySpeaker).toBeUndefined();
+    expect(buildTurnFrame({ ...base, scene: front, people: { ...people, presentCount: 2, recognizedNames: ['Tracy', 'A'] } }).likelySpeaker).toBeUndefined();
+    expect(buildTurnFrame({ ...base, scene: { ...front, unrecognizedOthers: 1 }, people }).likelySpeaker).toBeUndefined();
+    expect(buildTurnFrame({ ...base, scene: front, people: { ...people, presentCount: 1, recognizedNames: [] } }).likelySpeaker).toBeUndefined();
+  });
+  it('stale scene: nothing about the main user', () => {
+    const f = buildTurnFrame({ scene: null, position: 'front', photo: 'kept-on-phone', lookOffered: false, people });
+    expect(f.mainUser).toBeUndefined();
+    expect(f.likelySpeaker).toBeUndefined();
+  });
+});
