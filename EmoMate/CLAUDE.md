@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working in the 
 
 EmoMate is a React Native (Expo) voice-first AI companion app. The user talks to **兰兰 (LanLan)**, a 3D VRM avatar rendered in a WebView (the `../character` project). She replies with Claude-generated text, Fish Audio TTS, emotion-driven expressions/motions and lip sync.
 
-**Direction (since 2026-12):** evolve from a chat companion into a personal-assistant agent (calendar + messages first, iOS only). See `docs/superpowers/specs/2026-12-01-assistant-v1-goals.md`. The design is `docs/superpowers/specs/2026-12-10-assistant-v1-design.md` (approved); task one (tool loop + calendar and reminders) is implemented on branch `feat/assistant-calendar` following `docs/superpowers/plans/2026-12-11-assistant-calendar.md` and awaits the device test (checklist in `docs/TODO.md`). Task two (Gmail drafts) has not started.
+**Direction (since 2026-12):** evolve from a chat companion into a personal-assistant agent (calendar + messages first, iOS only). See `docs/superpowers/specs/2026-12-01-assistant-v1-goals.md`. The design is `docs/superpowers/specs/2026-12-10-assistant-v1-design.md` (approved); task one (tool loop + calendar and reminders) is merged into main, built from `docs/superpowers/plans/2026-12-11-assistant-calendar.md`; part of its device test is still open (checklist in `docs/TODO.md`). Task two (Gmail drafts) has not started.
 
 ## Stack (verify against `package.json`)
 
