@@ -259,6 +259,7 @@ export const useAIConversationFlow = (
                 now: () => new Date(),
                 // Re-checked whenever a tool runs: someone may walk in mid-reply
                 canSharePrivate: () => canSharePrivate(perception.trackedFaces()?.faces ?? null),
+                userText: inputText,
                 look: {
                   offered: lookOffered,
                   peopleNote: lookPeopleNote(lookPeople),

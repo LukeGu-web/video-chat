@@ -6,6 +6,7 @@ function ctx(look: Partial<ToolContext['look']>, onLooked = jest.fn()): ToolCont
   return {
     now: () => new Date(),
     canSharePrivate: () => true,
+    userText: '',
     look: { offered: true, capture: jest.fn(), ...look },
     onLookedMoment: onLooked,
     pickCalendar: jest.fn(),

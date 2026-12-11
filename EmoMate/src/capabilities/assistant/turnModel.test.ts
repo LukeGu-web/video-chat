@@ -14,3 +14,7 @@ describe('turnModel', () => {
     expect(pickTurnModel('今天好累')).toBe(getClaudeModelFor('chat'));
   });
 });
+
+describe('turnModel email', () => {
+  test.each(['帮我看看邮件', 'Gmail 里有新的吗'])('assistant: %s', (t) => expect(isAssistantUtterance(t)).toBe(true));
+});

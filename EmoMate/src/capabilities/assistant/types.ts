@@ -43,6 +43,8 @@ export interface ToolRunResult {
 export interface ToolContext {
   now: () => Date;
   canSharePrivate: () => boolean;
+  /** The user's utterance this reply answers (used to check recipient addresses) */
+  userText: string;
   look: { offered: boolean; capture: () => Promise<AttachedMoment | null>; peopleNote?: string };
   /** Set by the look tool when it took a photo */
   onLookedMoment: (momentId: string) => void;

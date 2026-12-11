@@ -24,3 +24,29 @@ test('rules say text around tool calls is spoken: no plans or reasoning aloud', 
   expect(ASSISTANT_RULES).toContain('也会被读出来');
   expect(ASSISTANT_RULES).toContain('不要写你的计划');
 });
+
+describe('email rules follow gmailEnabled', () => {
+  const load = (enabled: boolean) => {
+    let mod!: typeof import('./assistantPrompt');
+    jest.isolateModules(() => {
+      jest.doMock('./gmail/gmailConfig', () => ({ gmailEnabled: () => enabled }));
+      mod = require('./assistantPrompt');
+    });
+    jest.dontMock('./gmail/gmailConfig');
+    return mod;
+  };
+
+  test('enabled: rules mention <email> and drafts only; capability line mentions mail', () => {
+    const m = load(true);
+    expect(m.ASSISTANT_RULES).toContain('<email>');
+    expect(m.ASSISTANT_RULES).toContain('发不了');
+    expect(m.assistantCapabilityLine).toContain('找、读邮件,在 Gmail 里存回复或新邮件草稿');
+  });
+
+  test('disabled: no email text', () => {
+    const m = load(false);
+    expect(m.ASSISTANT_RULES).not.toContain('<email>');
+    expect(m.ASSISTANT_RULES).not.toContain('发不了');
+    expect(m.assistantCapabilityLine).not.toContain('邮件');
+  });
+});
