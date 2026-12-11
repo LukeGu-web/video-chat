@@ -464,6 +464,10 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
             tools.ctx.onLookedMoment(momentId);
           },
           // A tool that reaches the picker after the user stopped gets no card
+          // A draft saved after the user stopped gets no card
+          showDraft: (card) => {
+            if (!abort.aborted) tools.ctx.showDraft(card);
+          },
           pickCalendar: (entity) => (abort.aborted ? Promise.resolve(null) : tools.ctx.pickCalendar(entity)),
         }
       : null;
