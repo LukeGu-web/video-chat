@@ -11,6 +11,7 @@ import {
 } from '../calendar/toolSupport';
 import { GmailApiError, gmailApi } from './gmailApi';
 import { GmailAuthError, useGmailAuth } from './gmailAuth';
+import { deviceTimeZone, formatDueTime } from '../calendar/times';
 import { isKnownAddress, rememberAddresses } from './knownAddresses';
 import {
   buildRawMessage,
@@ -65,7 +66,7 @@ const privateResult = (count: number, work: ToolRunResult['work']) =>
 // Never falls back to the Date header: it is sender-controlled text outside <email>
 function timeOf(internalDate: string): string {
   const ms = Number(internalDate);
-  return Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : '';
+  return Number.isFinite(ms) && ms > 0 ? formatDueTime(new Date(ms), deviceTimeZone()) : '';
 }
 
 export const EMAIL_SEARCH_TOOL: AssistantTool = {
@@ -92,11 +93,16 @@ export const EMAIL_SEARCH_TOOL: AssistantTool = {
       // Checked before the request and again before the details are returned
       const privateNow = !ctx.canSharePrivate();
       const found = await gmailApi.search(query, SEARCH_LIMIT);
-      const work = {
-        line: `查了邮件「${query}」(${found.length} 封)`,
-        privateLine: `查了邮件(${found.length} 封)`,
+      // Message ids are not private: they let a later "回他一下" find the mail again
+      const workOf = (ids: { id: string; threadId: string }[]) => {
+        const listed = ids.map((m, i) => `${i + 1}. ${m.id} thread ${m.threadId}`).join('; ');
+        const tail = listed ? `:${listed}` : '';
+        return {
+          line: `查了邮件「${query}」(${ids.length} 封)${tail}`,
+          privateLine: `查了邮件(${ids.length} 封)${tail}`,
+        };
       };
-      if (privateNow) return privateResult(found.length, work);
+      if (privateNow) return privateResult(found.length, workOf(found));
 
       // In parallel: latency matters in a voice chat. A message deleted since the list is skipped.
       const fetched = await Promise.all(
@@ -130,7 +136,8 @@ export const EMAIL_SEARCH_TOOL: AssistantTool = {
         });
       }
       // Remembered only after the second privacy check: a private result must not add addresses the model never saw
-      if (!ctx.canSharePrivate()) return privateResult(found.length, work);
+      const work = workOf(list.map((m) => ({ id: m.id, threadId: m.thread_id })));
+      if (!ctx.canSharePrivate()) return privateResult(list.length, work);
       rememberAddresses(addresses);
       return ok(JSON.stringify(list), work);
     } catch (e) {
@@ -162,12 +169,16 @@ export const EMAIL_READ_TOOL: AssistantTool = {
     if (gate) return gate;
     const id = str(input.message_id);
     if (!id) return fail('缺少 message_id。');
-    const work = { line: '读了一封邮件', privateLine: '读了一封邮件' };
-    if (!ctx.canSharePrivate()) return privateResult(1, work);
+    const workWith = (threadId: string | null) => {
+      const line = threadId ? `读了邮件 ${id}(thread ${threadId})` : `读了邮件 ${id}`;
+      return { line, privateLine: line };
+    };
+    if (!ctx.canSharePrivate()) return privateResult(1, workWith(null));
     try {
       const msg = await gmailApi.getMessage(id, 'full');
       const h = readHeaders(msg.payload.headers ?? []);
       const body = wrapEmail(truncate(extractBodyText(msg.payload), BODY_LIMIT));
+      const work = workWith(msg.threadId);
       if (!ctx.canSharePrivate()) return privateResult(1, work);
       rememberAddresses([
         ...parseAddresses(h.from),

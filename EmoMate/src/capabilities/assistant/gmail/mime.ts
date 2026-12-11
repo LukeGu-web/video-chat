@@ -145,12 +145,24 @@ export function readHeaders(headers: { name: string; value: string }[]): GmailHe
   };
 }
 
+const EMAIL_RE_SOURCE = "[a-z0-9._%+'-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)+";
+
+/** Strict addr-spec matches in lowercased text; anything else (sender-controlled prose) is dropped. */
+export function extractEmails(text: string): string[] {
+  return text.toLowerCase().match(new RegExp(EMAIL_RE_SOURCE, 'g')) ?? [];
+}
+
 export function parseAddresses(list: string): string[] {
   const out: string[] = [];
   for (const part of list.split(',')) {
     const angle = part.match(/<([^<>]+)>/);
-    const addr = (angle ? angle[1] : part).trim().replace(/^"+|"+$/g, '').toLowerCase();
-    if (addr.includes('@')) out.push(addr);
+    // A bracketed address is one address; an unbracketed part may hold prose around it
+    const found = extractEmails(angle ? angle[1] : part);
+    if (angle) {
+      if (found.length > 0) out.push(found[0]);
+    } else {
+      out.push(...found);
+    }
   }
   return out;
 }
