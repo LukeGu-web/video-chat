@@ -25,6 +25,10 @@ import { textToViseme } from '../../capabilities/speak/textToViseme';
 import { ChatMessage } from '../useChatAI';
 import { useTopicSeeds } from './useTopicSeeds';
 import { speakProactiveLine } from './proactiveSpeech';
+import { audioModeManager } from '../../utils/audioModeManager';
+
+// Longest wait for continuous listening to release the mic before a proactive line plays
+const MIC_OFF_WAIT_MS = 2000;
 
 /**
  * Proactive conversation hook configuration
@@ -82,6 +86,8 @@ export const useProactiveConversation = (
   const proactiveTimer = useRef<NodeJS.Timeout | null>(null);
   const hasShownProactiveMessage = useRef<boolean>(false);
   const proactiveTTSQueue = useRef<TTSQueue | null>(null);
+  // Bumped by stopTimer: a line still waiting for the mic must not play afterwards
+  const proactiveSpeechGen = useRef(0);
 
   /**
    * Clear the proactive conversation timer
@@ -104,6 +110,7 @@ export const useProactiveConversation = (
       await onProactiveMessage(content);
 
       // Play TTS for proactive message
+      const gen = proactiveSpeechGen.current;
       setTimeout(async () => {
         try {
           await speakProactiveLine(content, {
@@ -112,7 +119,9 @@ export const useProactiveConversation = (
               // A failed playback never reaches onItemEnd: close the mouth here too
               if (!speaking) motionCoordinator.onStopVisemes();
             },
+            waitMicOff: () => audioModeManager.whenNotRecording(MIC_OFF_WAIT_MS),
             speak: async () => {
+              if (gen !== proactiveSpeechGen.current) return; // stopped while waiting
               const voiceId = FISH_AUDIO_CONFIG.voices.lanlan;
               const ttsQueue = new TTSQueue({
                 onItemStart: (item) => {
@@ -212,6 +221,7 @@ export const useProactiveConversation = (
   const stopTimer = useCallback(() => {
     console.log('[ProactiveConversation] Stopping timer');
     clearTimer();
+    proactiveSpeechGen.current++;
 
     // Also stop any ongoing proactive TTS
     if (proactiveTTSQueue.current) {

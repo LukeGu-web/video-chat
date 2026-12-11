@@ -15,12 +15,43 @@ type AudioMode = 'playback' | 'recording' | 'idle';
 class AudioModeManager {
   private currentMode: AudioMode = 'idle';
   private isTransitioning: boolean = false;
+  // Waiters for the mic to stop recording (see whenNotRecording)
+  private notRecordingWaiters: Array<() => void> = [];
 
   /**
    * Get current audio mode
    */
   getCurrentMode(): AudioMode {
     return this.currentMode;
+  }
+
+  /**
+   * Resolves true once the mic no longer records (the speech recognizer switches to
+   * playback when it stops), false after timeoutMs. Playback started while it still records
+   * fails with OSStatus 561017449 ('!pri').
+   */
+  whenNotRecording(timeoutMs: number): Promise<boolean> {
+    if (this.currentMode !== 'recording') return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const waiter = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        this.notRecordingWaiters = this.notRecordingWaiters.filter((w) => w !== waiter);
+        resolve(false);
+      }, timeoutMs);
+      this.notRecordingWaiters.push(waiter);
+    });
+  }
+
+  private setMode(mode: AudioMode): void {
+    this.currentMode = mode;
+    if (mode !== 'recording' && this.notRecordingWaiters.length > 0) {
+      const waiters = this.notRecordingWaiters;
+      this.notRecordingWaiters = [];
+      waiters.forEach((w) => w());
+    }
   }
 
   /**
@@ -56,7 +87,7 @@ class AudioModeManager {
         interruptionModeAndroid: 'duckOthers',
         shouldRouteThroughEarpiece: false, // CRITICAL: Route to speaker, not earpiece
       } as any); // Type assertion to allow iOS-specific parameters if needed
-      this.currentMode = 'playback';
+      this.setMode('playback');
       console.log('[AudioModeManager] ✅ Switched to PLAYBACK mode (allowsRecording: false, speaker output)');
     } catch (error) {
       console.error('[AudioModeManager] ❌ Failed to set playback mode:', error);
@@ -85,7 +116,7 @@ class AudioModeManager {
         interruptionModeAndroid: 'duckOthers',
         shouldRouteThroughEarpiece: false,
       });
-      this.currentMode = 'recording';
+      this.setMode('recording');
       console.log('[AudioModeManager] ✅ Switched to RECORDING mode (allowsRecording: true)');
     } catch (error) {
       console.error('[AudioModeManager] ❌ Failed to set recording mode:', error);
@@ -114,7 +145,7 @@ class AudioModeManager {
         interruptionModeAndroid: 'duckOthers',
         shouldRouteThroughEarpiece: false,
       });
-      this.currentMode = 'idle';
+      this.setMode('idle');
       console.log('[AudioModeManager] ✅ Switched to IDLE mode (allowsRecording: true)');
     } catch (error) {
       console.error('[AudioModeManager] ❌ Failed to set idle mode:', error);
