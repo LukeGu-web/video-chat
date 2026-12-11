@@ -11,10 +11,13 @@ import {
   ChatHistoryScreen,
   ObservationTimelineScreen,
   AssistantLogScreen,
+  GmailScreen,
   PeopleScreen,
   PersonDetailScreen,
   ApiKeysScreen,
 } from './src/screens';
+import { gmailEnabled } from './src/capabilities/assistant/gmail/gmailConfig';
+import { useGmailAuth } from './src/capabilities/assistant/gmail/gmailAuth';
 import { hydrateApiKeys } from './src/capabilities/apiKeys';
 import { usePeopleStore } from './src/store/peopleStore';
 import { clearLegacyVisionStorage } from './src/capabilities/vision/moments/legacyCleanup';
@@ -106,6 +109,11 @@ export default function App() {
     return true;
   });
 
+  // Gmail: restore the signed-in state from the Keychain when Gmail is configured
+  useEffect(() => {
+    if (gmailEnabled()) useGmailAuth.getState().hydrate();
+  }, []);
+
   // Remove data left by the old scene/object recognition pipeline
   useEffect(() => {
     clearLegacyVisionStorage();
@@ -161,6 +169,7 @@ export default function App() {
           <Stack.Screen name='ChatHistory' component={ChatHistoryScreen} />
           <Stack.Screen name='ObservationTimeline' component={ObservationTimelineScreen} />
           <Stack.Screen name='AssistantLog' component={AssistantLogScreen} />
+          <Stack.Screen name='Gmail' component={GmailScreen} />
           <Stack.Screen name='People' component={PeopleScreen} />
           <Stack.Screen name='PersonDetail' component={PersonDetailScreen} />
           <Stack.Screen

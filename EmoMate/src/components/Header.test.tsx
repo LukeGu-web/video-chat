@@ -7,11 +7,16 @@ jest.mock('../store/listeningStore', () => ({
   useListeningStore: (sel: (s: object) => unknown) => sel({ isMicMuted: false, toggleMicMuted: jest.fn() }),
 }));
 jest.mock('../capabilities/account', () => ({ resetAllData: jest.fn() }));
+const mockGmailEnabled = jest.fn();
+jest.mock('../capabilities/assistant/gmail/gmailConfig', () => ({ gmailEnabled: () => mockGmailEnabled() }));
 
 import Header from './Header';
 
 describe('Header settings menu state (pauses the home screen)', () => {
-  beforeEach(() => mockNavigate.mockClear());
+  beforeEach(() => {
+    mockNavigate.mockClear();
+    mockGmailEnabled.mockReturnValue(false);
+  });
 
   it('reports open, then closed when the user closes the menu', async () => {
     const onMenuOpenChange = jest.fn();
@@ -29,5 +34,19 @@ describe('Header settings menu state (pauses the home screen)', () => {
     await fireEvent.press(getByText('助手记录'));
     expect(mockNavigate).toHaveBeenCalledWith('AssistantLog');
     expect(onMenuOpenChange.mock.calls).toEqual([[true]]);
+  });
+
+  it('hides the Gmail item when Gmail is not configured', async () => {
+    const { getByText, queryByText } = await render(<Header />);
+    await fireEvent.press(getByText('⚙️'));
+    expect(queryByText('Gmail')).toBeNull();
+  });
+
+  it('shows the Gmail item when configured and navigates to it', async () => {
+    mockGmailEnabled.mockReturnValue(true);
+    const { getByText } = await render(<Header />);
+    await fireEvent.press(getByText('⚙️'));
+    await fireEvent.press(getByText('Gmail'));
+    expect(mockNavigate).toHaveBeenCalledWith('Gmail');
   });
 });

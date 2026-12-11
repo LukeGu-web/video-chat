@@ -5,6 +5,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types/navigation';
 import { useListeningStore } from '../store/listeningStore';
 import { resetAllData } from '../capabilities/account';
+import { gmailEnabled } from '../capabilities/assistant/gmail/gmailConfig';
 
 interface MenuOption {
   id: string;
@@ -76,6 +77,19 @@ const Header: React.FC<HeaderProps> = ({ onMenuOpenChange }) => {
         navigation.navigate('AssistantLog');
       },
     },
+    ...(gmailEnabled()
+      ? [
+          {
+            id: 'gmail',
+            label: 'Gmail',
+            icon: '✉️',
+            onPress: () => {
+              setIsModalVisible(false);
+              navigation.navigate('Gmail');
+            },
+          },
+        ]
+      : []),
     {
       id: 'people',
       label: '人物',
