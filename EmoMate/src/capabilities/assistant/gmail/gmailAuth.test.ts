@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { loadTokens, saveTokens } from './tokenStore';
+import { __resetTokenCacheForTests, loadTokens, saveTokens } from './tokenStore';
 
 const mockPrompt = jest.fn();
 const mockExchange = jest.fn();
@@ -43,6 +43,8 @@ function seed(expiresInMs: number) {
 
 beforeEach(() => {
   mockStore.__reset();
+  __resetTokenCacheForTests();
+  jest.restoreAllMocks();
   jest.clearAllMocks();
   useGmailAuth.setState({ status: 'signedOut', email: null });
 });
@@ -138,6 +140,39 @@ describe('signIn', () => {
   it('fails on an error result', async () => {
     mockPrompt.mockResolvedValue({ type: 'error' });
     await expect(useGmailAuth.getState().signIn()).resolves.toBe('failed');
+  });
+});
+
+describe('stale Keychain reads', () => {
+  it('getAccessToken sees tokens saved by signIn when the async write never lands', async () => {
+    jest.spyOn(SecureStore, 'setItemAsync').mockReturnValue(new Promise(() => {}));
+    mockPrompt.mockResolvedValue({ type: 'success', params: { code: 'c' } });
+    mockExchange.mockResolvedValue({
+      accessToken: 'acc',
+      refreshToken: 'ref',
+      expiresIn: 3600,
+      issuedAt: nowSec(),
+    });
+    mockGetProfile.mockResolvedValue({ emailAddress: 'me@x.com' });
+    await expect(useGmailAuth.getState().signIn()).resolves.toBe('ok');
+    await expect(getAccessToken()).resolves.toBe('acc');
+  });
+
+  it('getAccessToken does not refresh twice after a refresh whose write has not landed', async () => {
+    seed(1000);
+    jest.spyOn(SecureStore, 'setItemAsync').mockReturnValue(new Promise(() => {}));
+    mockRefresh.mockResolvedValue({ accessToken: 'new', expiresIn: 3600, issuedAt: nowSec() });
+    await getAccessToken();
+    await expect(getAccessToken()).resolves.toBe('new');
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('getAccessToken reports signedOut right after signOut even if the delete has not landed', async () => {
+    seed(60_000);
+    mockRevoke.mockResolvedValue(true);
+    jest.spyOn(SecureStore, 'deleteItemAsync').mockReturnValue(new Promise(() => {}));
+    await useGmailAuth.getState().signOut();
+    await expect(getAccessToken()).rejects.toMatchObject({ reason: 'signedOut' });
   });
 });
 

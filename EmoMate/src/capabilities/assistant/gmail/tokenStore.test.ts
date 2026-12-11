@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { clearTokens, loadTokens, saveTokens } from './tokenStore';
+import { __resetTokenCacheForTests, clearTokens, loadTokens, saveTokens } from './tokenStore';
 
 const mockStore = SecureStore as unknown as {
   __reset(): void;
@@ -9,7 +9,11 @@ const mockStore = SecureStore as unknown as {
 
 const tokens = { accessToken: 'a', refreshToken: 'r', expiresAt: 123, email: 'me@x.com' };
 
-beforeEach(() => mockStore.__reset());
+beforeEach(() => {
+  mockStore.__reset();
+  __resetTokenCacheForTests();
+  jest.restoreAllMocks();
+});
 
 describe('tokenStore', () => {
   it('round-trips tokens in one Keychain item with device-only options', async () => {
@@ -25,6 +29,7 @@ describe('tokenStore', () => {
   it('returns null for corrupt or incomplete items', async () => {
     await SecureStore.setItemAsync('emomate.gmailTokens', '{not json');
     expect(loadTokens()).toBeNull();
+    __resetTokenCacheForTests();
     await SecureStore.setItemAsync('emomate.gmailTokens', JSON.stringify({ accessToken: 'a' }));
     expect(loadTokens()).toBeNull();
   });
@@ -34,5 +39,30 @@ describe('tokenStore', () => {
     clearTokens();
     await Promise.resolve();
     expect(loadTokens()).toBeNull();
+  });
+
+  it('sees new tokens right after save even when the async write never lands', () => {
+    jest.spyOn(SecureStore, 'setItemAsync').mockReturnValue(new Promise(() => {}));
+    saveTokens(tokens);
+    expect(loadTokens()).toEqual(tokens);
+  });
+
+  it('sees nothing right after clear even when the async delete never lands', async () => {
+    saveTokens(tokens);
+    await Promise.resolve();
+    jest.spyOn(SecureStore, 'deleteItemAsync').mockReturnValue(new Promise(() => {}));
+    clearTokens();
+    // Keychain still holds the stale item; the cache must win.
+    expect(loadTokens()).toBeNull();
+  });
+
+  it('warns with the error name only when persisting fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    jest.spyOn(SecureStore, 'setItemAsync').mockRejectedValue(new TypeError('secret-token-xyz'));
+    saveTokens(tokens);
+    await new Promise((r) => setImmediate(r));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('secret-token-xyz');
+    expect(loadTokens()).toEqual(tokens);
   });
 });
