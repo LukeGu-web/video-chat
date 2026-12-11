@@ -62,6 +62,15 @@ const Header: React.FC = () => {
       },
     },
     {
+      id: 'assistantLog',
+      label: '助手记录',
+      icon: '📋',
+      onPress: () => {
+        setIsModalVisible(false);
+        navigation.navigate('AssistantLog');
+      },
+    },
+    {
       id: 'people',
       label: '人物',
       icon: '👥',

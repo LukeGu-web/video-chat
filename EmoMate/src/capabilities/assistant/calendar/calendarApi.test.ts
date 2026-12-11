@@ -10,6 +10,13 @@ const D = (s: string) => new Date(s);
 
 beforeEach(() => mockCalendar.reset());
 
+test('hasAccess reads the permission without requesting it', async () => {
+  const req = jest.spyOn(Calendar, 'requestCalendarPermissions');
+  expect(await calendarApi.hasAccess('event')).toBe(true);
+  expect(req).not.toHaveBeenCalled();
+  req.mockRestore();
+});
+
 test('ensureAccess follows the granted/denied permission', async () => {
   expect(await calendarApi.ensureAccess('event')).toBe(true);
   mockCalendar.setPermissions({ event: false });

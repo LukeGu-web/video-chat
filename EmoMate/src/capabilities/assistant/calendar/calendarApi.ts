@@ -91,6 +91,17 @@ async function calendarTitles(entity: Entity): Promise<Map<string, string>> {
 }
 
 export const calendarApi = {
+  /** Current permission without prompting. */
+  async hasAccess(entity: Entity): Promise<boolean> {
+    try {
+      const res =
+        entity === 'event' ? await Calendar.getCalendarPermissions() : await Calendar.getRemindersPermissions();
+      return res.granted;
+    } catch {
+      return false;
+    }
+  },
+
   async ensureAccess(entity: Entity): Promise<boolean> {
     try {
       const res =
