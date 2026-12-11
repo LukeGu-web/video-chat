@@ -3,24 +3,13 @@ import type { AssistantTool, ToolRunResult } from '../types';
 import type { SerializedEventFields } from '../actionLog';
 import { calendarApi, type EventFields, type EventSnapshot } from './calendarApi';
 import { checkEditable, type EditRefusal, type EventFacts } from './editPolicy';
+import { fail, nullableString, ok, privateDone, PRIVATE_COUNT_NOTE, recordAction, resolveWriteCalendar, settings, str } from './toolSupport';
 import { deviceTimeZone, formatEventTime, parseToolTime } from './times';
-
-// The MMKV-backed stores are required lazily: the registry (and so the assistant barrel) imports
-// this file, and loading MMKV at import time breaks every Jest suite that touches the barrel.
-const settings = () =>
-  (require('../settingsStore') as typeof import('../settingsStore')).useAssistantSettings.getState();
-const resolveWriteCalendar = (...a: Parameters<typeof import('../settingsStore').resolveWriteCalendar>) =>
-  (require('../settingsStore') as typeof import('../settingsStore')).resolveWriteCalendar(...a);
-const recordAction = (...a: Parameters<typeof import('../actionLogStore').recordAction>) =>
-  (require('../actionLogStore') as typeof import('../actionLogStore')).recordAction(...a);
 
 const SEARCH_LIMIT = 20;
 const ACCESS_DENIED = '用户没有给日历权限。请用户到 设置 > Yume > 日历 打开"完全访问"。';
 const BAD_TIME =
   '时间格式不对:要带时区的 ISO 8601,比如 2026-12-16T15:00:00+08:00;全天日程可以只写日期 2026-12-16。';
-const PRIVATE_COUNT_NOTE = '有别人在场,具体内容不给你,只能说数量';
-const privateDone = (verb: '建' | '改' | '删') =>
-  `已经${verb}好了。有别人在场,只说办好了,不要念标题、时间和地点。`;
 
 const REFUSALS: Record<EditRefusal, (op: '改' | '删') => string> = {
   'read-only': (op) => `这个日程所在的日历是只读的,不能${op}。请用户自己在日历里${op}。`,
@@ -34,14 +23,6 @@ const REFUSALS: Record<EditRefusal, (op: '改' | '删') => string> = {
 
 const timeOf = (s: Pick<EventSnapshot, 'start' | 'end' | 'allDay'>) =>
   formatEventTime(s.start, s.end, s.allDay, deviceTimeZone());
-
-const ok = (text: string, work?: ToolRunResult['work']): ToolRunResult => ({
-  content: [{ type: 'text', text }],
-  ...(work ? { work } : {}),
-});
-const fail = (text: string): ToolRunResult => ({ isError: true, content: [{ type: 'text', text }] });
-
-const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 
 function serialize(s: EventFields): SerializedEventFields {
   return {
@@ -75,8 +56,6 @@ async function factsFor(id: string, occurrence: Date | null) {
 }
 
 const notFound = (id: string) => fail(`找不到这个日程(id ${id}),先用 calendar_search 查一下。`);
-
-const nullableString = (description: string) => ({ type: ['string', 'null'], description });
 
 export const CALENDAR_SEARCH_TOOL: AssistantTool = {
   definition: {

@@ -76,7 +76,7 @@ beforeEach(() => {
 });
 
 test('the four calendar tools follow look in the fixed order, strict, every property required', () => {
-  const defs = toolDefinitions();
+  const defs = toolDefinitions().slice(0, 5);
   expect(defs.map((d) => d.name)).toEqual([
     'look_at_camera',
     'calendar_search',

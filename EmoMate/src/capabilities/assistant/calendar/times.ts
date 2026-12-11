@@ -64,6 +64,12 @@ export function formatEventTime(start: Date, end: Date, allDay: boolean, timeZon
   return `${s.day} ${s.time}–${e.day} ${e.time}`;
 }
 
+/** A single point in time, like "12月16日 周三 18:00". */
+export function formatDueTime(due: Date, timeZone: string): string {
+  const p = parts(due, timeZone);
+  return `${p.day} ${p.time}`;
+}
+
 /** The device's IANA time zone (what times shown to the model are formatted in). */
 export function deviceTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
