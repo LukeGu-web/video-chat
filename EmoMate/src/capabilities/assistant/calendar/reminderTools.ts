@@ -4,12 +4,11 @@ import type { AssistantTool, ToolRunResult } from '../types';
 import type { SerializedReminderFields } from '../actionLog';
 import { calendarApi, type ReminderFields } from './calendarApi';
 import { deviceTimeZone, formatDueTime, parseToolTime } from './times';
-import { fail, nullableString, ok, PRIVATE_COUNT_NOTE, recordAction, resolveWriteCalendar, str } from './toolSupport';
+import { fail, nullableString, ok, PRIVATE_COUNT_NOTE, PRIVATE_REMINDER_DONE, recordAction, resolveWriteCalendar, str } from './toolSupport';
 
 const LIST_LIMIT = 20;
 const ACCESS_DENIED = '用户没有给提醒事项权限。请用户到 设置 > Yume > 提醒事项 打开"完全访问"。';
 const BAD_TIME = '时间格式不对:要带时区的 ISO 8601,比如 2026-12-16T15:00:00+08:00。';
-const PRIVATE_DONE = '已经办好了。有别人在场,只说办好了,不要念标题和时间。';
 
 const dueOf = (due: Date | null) => (due ? formatDueTime(due, deviceTimeZone()) : null);
 const notFound = (id: string) => fail(`找不到这个提醒(id ${id}),先用 reminder_list 查一下。`);
@@ -116,7 +115,7 @@ export const REMINDER_CREATE_TOOL: AssistantTool = {
       undo: { op: 'deleteReminder', id },
     });
     const work = { line: `建了提醒 ${id}「${title}」${when ?? ''}`, privateLine: `建了 1 个提醒 ${id}` };
-    if (!share) return ok(`${PRIVATE_DONE}\n提醒 id: ${id}`, work);
+    if (!share) return ok(`${PRIVATE_REMINDER_DONE}\n提醒 id: ${id}`, work);
     return ok(`已经建好了:提醒 ${id}「${title}」${when ? `,${when}` : ',没有到期时间'}。用户可以撤销。`, work);
   },
 };
@@ -155,7 +154,7 @@ export const REMINDER_COMPLETE_TOOL: AssistantTool = {
       undo: { op: 'uncompleteReminder', id },
     });
     const work = { line: `完成了提醒 ${id}「${before.title}」`, privateLine: `完成了 1 个提醒 ${id}` };
-    if (!share) return ok(PRIVATE_DONE, work);
+    if (!share) return ok(PRIVATE_REMINDER_DONE, work);
     return ok(`已经标记完成了:提醒「${before.title}」。用户可以撤销。`, work);
   },
 };
@@ -192,7 +191,7 @@ export const REMINDER_DELETE_TOOL: AssistantTool = {
       undo: { op: 'recreateReminder', listId: snapshot.listId, fields: serialize(snapshot) },
     });
     const work = { line: `删了提醒 ${id}「${snapshot.title}」`, privateLine: `删了 1 个提醒 ${id}` };
-    if (!share) return ok(PRIVATE_DONE, work);
+    if (!share) return ok(PRIVATE_REMINDER_DONE, work);
     return ok(`已经删好了:提醒「${snapshot.title}」。用户可以撤销。`, work);
   },
 };

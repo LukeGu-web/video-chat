@@ -215,7 +215,7 @@ test('calendar_create with others present writes but returns no title or time', 
   expect(r.isError).toBeUndefined();
   expect(mockCalendar.eventCount()).toBe(1);
   const t = text(r);
-  expect(t).toContain('已经建好了。有别人在场,只说办好了,不要念标题、时间和地点。');
+  expect(t).toContain('已经建好了。只说办好了,不要念标题、时间和地点。');
   expect(t).not.toContain('和老王吃饭');
   expect(t).not.toContain('海底捞');
   expect(t).not.toMatch(/18:00|12月16日/);
