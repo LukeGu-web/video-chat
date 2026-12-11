@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { createMMKV } from 'react-native-mmkv';
 import { pruneActions, canUndo, type ActionRecord } from './actionLog';
-import { executeUndo } from './calendar/undoExecutor';
+import { executeUndo } from './undo';
 import { useWorkStore } from './workStore';
 import type { WorkEntry } from './workingMemory';
 
@@ -22,7 +22,7 @@ const save = (records: ActionRecord[]) => storage.set(KEY, JSON.stringify(record
 
 /** Working memory line after an undo, so her next reply does not repeat the stale "done" line */
 function undoWorkEntry(record: ActionRecord, newId: string | undefined, at: number): WorkEntry {
-  const what = record.kind.startsWith('event.') ? '日程' : '提醒';
+  const what = record.kind.startsWith('event.') ? '日程' : record.kind.startsWith('draft.') ? '草稿' : '提醒';
   const recreated = newId ? `(${what}重新建好了,新 id ${newId})` : '';
   return {
     at,

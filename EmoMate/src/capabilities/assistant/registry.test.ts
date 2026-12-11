@@ -65,7 +65,7 @@ describe('email tools in the registry', () => {
     const on = names(load(true));
     expect(off.some((n) => n.startsWith('email_'))).toBe(false);
     expect(on.slice(0, off.length)).toEqual(off);
-    expect(on.slice(off.length)).toEqual(['email_search', 'email_read']);
+    expect(on.slice(off.length)).toEqual(['email_search', 'email_read', 'email_draft_reply', 'email_draft_new']);
   });
 
   test('no email tool schema has a null type', () => {

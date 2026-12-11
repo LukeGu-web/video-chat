@@ -271,6 +271,8 @@ export const useAIConversationFlow = (
                 },
                 // useChatAI returns the looked moment as lookedMomentId
                 onLookedMoment: () => {},
+                // The draft card is wired in the next task (Task 7 replaces this no-op)
+                showDraft: () => {},
                 // The picker card waits for the user: she stops talking before it opens
                 pickCalendar: (entity) => {
                   stopSmallTalk();

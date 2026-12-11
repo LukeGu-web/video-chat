@@ -10,10 +10,14 @@ export const resolveWriteCalendar = (...a: Parameters<typeof import('../settings
 export const recordAction = (...a: Parameters<typeof import('../actionLogStore').recordAction>) =>
   (require('../actionLogStore') as typeof import('../actionLogStore')).recordAction(...a);
 
+/** Id of the record written last, for the draft card's undo button */
+export const lastActionId = (): string =>
+  (require('../actionLogStore') as typeof import('../actionLogStore')).useActionLogStore.getState().lastAction?.id ?? '';
+
 // Withheld when any face in view is not matched to the user: another person, or the user
 // before being recognized again (turned away, left and came back). Give her the real reason
 // so she does not invent one ("别人发来的", "不在你的日历里").
-const PRIVATE_REASON =
+export const PRIVATE_REASON =
   '画面里有你认不出的脸(可能是别人,也可能是用户自己还没被认出来)。要说原因就照这个说;用户说只有自己一个人,就请用户正对镜头再问一次。不要说成是日历本身的原因';
 export const PRIVATE_COUNT_NOTE = `具体内容不给你,只能说数量。${PRIVATE_REASON}。`;
 export const privateDone = (verb: '建' | '改' | '删') =>

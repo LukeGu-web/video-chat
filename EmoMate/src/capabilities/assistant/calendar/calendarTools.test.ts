@@ -36,6 +36,7 @@ function testCtx(over: Partial<ToolContext> = {}): ToolContext {
     look: { offered: false, capture: jest.fn() },
     onLookedMoment: jest.fn(),
     pickCalendar: jest.fn().mockResolvedValue('cal-personal'),
+    showDraft: jest.fn(),
     ...over,
   };
 }

@@ -10,6 +10,7 @@ function ctx(look: Partial<ToolContext['look']>, onLooked = jest.fn()): ToolCont
     look: { offered: true, capture: jest.fn(), ...look },
     onLookedMoment: onLooked,
     pickCalendar: jest.fn(),
+    showDraft: jest.fn(),
   };
 }
 
