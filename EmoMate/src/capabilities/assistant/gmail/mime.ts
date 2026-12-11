@@ -115,7 +115,19 @@ export function decodeBase64Url(data: string): string {
 export function encodeHeaderWord(text: string): string {
   // eslint-disable-next-line no-control-regex
   if (/^[\x00-\x7f]*$/.test(text)) return text;
-  return `=?UTF-8?B?${base64Encode(utf8Bytes(text))}?=`;
+  // Each encoded-word is at most 75 chars: 12 of overhead + 60 base64 chars = 45 bytes.
+  const words: string[] = [];
+  let chunk: number[] = [];
+  for (const ch of Array.from(text)) {
+    const bytes = utf8Bytes(ch);
+    if (chunk.length + bytes.length > 45) {
+      words.push(`=?UTF-8?B?${base64Encode(chunk)}?=`);
+      chunk = [];
+    }
+    chunk.push(...bytes);
+  }
+  if (chunk.length > 0) words.push(`=?UTF-8?B?${base64Encode(chunk)}?=`);
+  return words.join('\r\n ');
 }
 
 export function readHeaders(headers: { name: string; value: string }[]): GmailHeaders {
@@ -180,11 +192,15 @@ export function buildRawMessage(m: {
   inReplyTo?: string;
   references?: string;
 }): string {
-  const lines: string[] = [`To: ${m.to.join(', ')}`];
-  if (m.cc.length > 0) lines.push(`Cc: ${m.cc.join(', ')}`);
-  lines.push(`Subject: ${encodeHeaderWord(m.subject)}`);
-  if (m.inReplyTo) lines.push(`In-Reply-To: ${m.inReplyTo}`);
-  if (m.references) lines.push(`References: ${m.references}`);
+  // Header values must never contain CR/LF (header injection)
+  const clean = (v: string): string => v.replace(/[\r\n]+/g, ' ');
+  const to = m.to.map(clean);
+  const cc = m.cc.map(clean);
+  const lines: string[] = [`To: ${to.join(', ')}`];
+  if (cc.length > 0) lines.push(`Cc: ${cc.join(', ')}`);
+  lines.push(`Subject: ${encodeHeaderWord(clean(m.subject))}`);
+  if (m.inReplyTo) lines.push(`In-Reply-To: ${clean(m.inReplyTo)}`);
+  if (m.references) lines.push(`References: ${clean(m.references)}`);
   lines.push(
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
@@ -237,5 +253,12 @@ export function wrapEmail(text: string): string {
 }
 
 export function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}…(后面省略了)` : text;
+  if (text.length <= max) return text;
+  let end = max;
+  // Do not leave a lone high surrogate at the cut
+  if (end > 0) {
+    const last = text.charCodeAt(end - 1);
+    if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  }
+  return `${text.slice(0, end)}…(后面省略了)`;
 }
