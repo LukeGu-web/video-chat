@@ -1,12 +1,17 @@
-import { resolveKeyExtra } from '../app.config';
+import { resolveKeyExtra, reversedClientId } from '../app.config';
 
-const keys = { CLAUDE_API_KEY: 'c-key', FISH_AUDIO_API_KEY: 'f-key' };
+const keys = {
+  CLAUDE_API_KEY: 'c-key',
+  FISH_AUDIO_API_KEY: 'f-key',
+  GOOGLE_IOS_CLIENT_ID: '123-abc.apps.googleusercontent.com',
+};
 
 describe('resolveKeyExtra', () => {
   test('returns both keys when no EAS profile is set (local expo start)', () => {
     expect(resolveKeyExtra({ ...keys })).toEqual({
       claudeApiKey: 'c-key',
       fishAudioApiKey: 'f-key',
+      googleIosClientId: '123-abc.apps.googleusercontent.com',
     });
   });
 
@@ -14,6 +19,7 @@ describe('resolveKeyExtra', () => {
     expect(resolveKeyExtra({ ...keys, EAS_BUILD_PROFILE: 'development' })).toEqual({
       claudeApiKey: 'c-key',
       fishAudioApiKey: 'f-key',
+      googleIosClientId: '123-abc.apps.googleusercontent.com',
     });
   });
 
@@ -29,6 +35,11 @@ describe('resolveKeyExtra', () => {
     expect(resolveKeyExtra({})).toEqual({
       claudeApiKey: undefined,
       fishAudioApiKey: undefined,
+      googleIosClientId: undefined,
     });
   });
+});
+
+test('reversedClientId flips the client id for the iOS URL scheme', () => {
+  expect(reversedClientId('123-abc.apps.googleusercontent.com')).toBe('com.googleusercontent.apps.123-abc');
 });

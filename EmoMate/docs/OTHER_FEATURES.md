@@ -89,3 +89,16 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 **debug 模式**(`SHOW_TEST_COMPONENTS=true`,即 `npm run debug`):和正常模式一样不间断监听，只多了观察工具：首页右上可拖动的测试面板(监听阶段、画面里的人脸和物体、上一轮有没有带照片 / 调用 look / 耗时 / 缓存 token,折叠的 VRMA 动作按钮)、相机叠加层和终端日志。`DEBUG_TAGS=FaceDiag,VisionTiming npm run debug` 只输出列出标签的日志;不设时输出全部，但每秒一条的 `FrameRec` 要写进 `DEBUG_TAGS` 才输出。
 
 **代码结构**:`listeningMachine.ts` 是纯 reducer(可单测),`useContinuousListening.ts` 负责执行副作用,`useSpeechToText` 通过 `lastSession` 暴露每次会话结束。
+
+## Gmail(只给自己用)
+
+Gmail 助手只在配置了 Google 客户端 id 时开启(`gmailEnabled()`)。权限只有 `gmail.readonly` 和 `gmail.compose`(读邮件、存草稿),没有发送权限。设置步骤:
+
+1. 在 Google Cloud Console 新建一个项目。
+2. 在"API 和服务"里启用 Gmail API。
+3. 配置 OAuth 同意屏幕:用户类型选 External,发布状态保持"测试"(Testing),把自己的 Gmail 加为测试用户,并添加上面两个权限范围。
+4. 创建 OAuth 客户端,类型选 **iOS**,Bundle ID 填 `com.lukeguexpo.emomate`。
+5. 把客户端 id(形如 `123-abc.apps.googleusercontent.com`)写进 `EmoMate/.env`:`GOOGLE_IOS_CLIENT_ID=...`。
+6. 运行 `npm run build:dev` 重新构建。登录回调用的 URL scheme(客户端 id 反过来写,如 `com.googleusercontent.apps.123-abc`)是原生配置,只有重新构建才会生效。
+
+注意:测试模式下刷新令牌大约 7 天过期,到期后要重新登录。预览和正式构建不带这个 id(`resolveKeyExtra` 只给本地和 development 构建)。
