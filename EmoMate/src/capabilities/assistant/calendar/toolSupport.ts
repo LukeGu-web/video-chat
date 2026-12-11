@@ -7,12 +7,8 @@ export const settings = () =>
   (require('../settingsStore') as typeof import('../settingsStore')).useAssistantSettings.getState();
 export const resolveWriteCalendar = (...a: Parameters<typeof import('../settingsStore').resolveWriteCalendar>) =>
   (require('../settingsStore') as typeof import('../settingsStore')).resolveWriteCalendar(...a);
-export const recordAction = (...a: Parameters<typeof import('../actionLogStore').recordAction>) =>
+export const recordAction = (...a: Parameters<typeof import('../actionLogStore').recordAction>): string =>
   (require('../actionLogStore') as typeof import('../actionLogStore')).recordAction(...a);
-
-/** Id of the record written last, for the draft card's undo button */
-export const lastActionId = (): string =>
-  (require('../actionLogStore') as typeof import('../actionLogStore')).useActionLogStore.getState().lastAction?.id ?? '';
 
 // Withheld when any face in view is not matched to the user: another person, or the user
 // before being recognized again (turned away, left and came back). Give her the real reason

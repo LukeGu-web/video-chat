@@ -3,7 +3,6 @@
 import type { AssistantTool, ToolContext, ToolRunResult } from '../types';
 import {
   fail,
-  lastActionId,
   ok,
   PRIVATE_COUNT_NOTE,
   PRIVATE_REASON,
@@ -202,6 +201,8 @@ interface DraftParts {
   subject: string;
   body: string;
   threadId: string | null;
+  /** The subject comes from a received mail (sender-controlled): keep it inside <email> for the model */
+  subjectFromMail?: boolean;
   inReplyTo?: string;
   references?: string;
 }
@@ -217,16 +218,17 @@ async function saveDraft(d: DraftParts, ctx: ToolContext): Promise<ToolRunResult
     references: d.references,
   });
   const { draftId, messageId } = await gmailApi.createDraft(raw, d.threadId);
-  const summary = `存了草稿「${d.subject}」给 ${d.to[0]}${d.to.length > 1 ? ' 等' : ''}`;
+  const more = d.to.length > 1 ? ' 等' : '';
+  const summary = `存了草稿「${d.subject}」给 ${d.to[0]}${more}`;
+  const subjectForModel = d.subjectFromMail ? wrapEmail(d.subject) : d.subject;
   const privateNow = !ctx.canSharePrivate();
-  recordAction({
+  const actionId = recordAction({
     at: ctx.now().getTime(),
     kind: 'draft.create',
     summary: privateNow ? '存了 1 份草稿' : summary,
     targetId: draftId,
     undo: { op: 'deleteDraft', draftId },
   });
-  const actionId = lastActionId();
   ctx.showDraft({
     actionId,
     messageId,
@@ -236,11 +238,11 @@ async function saveDraft(d: DraftParts, ctx: ToolContext): Promise<ToolRunResult
     preview: d.body.slice(0, PREVIEW_LIMIT),
     private: privateNow,
   });
-  const work = { line: `${summary} ${draftId}`, privateLine: '存了 1 份草稿' };
+  const work = { line: `存了草稿「${subjectForModel}」给 ${d.to[0]}${more} ${draftId}`, privateLine: '存了 1 份草稿' };
   return ok(
     privateNow
       ? `草稿存好了。只说存好了,不要念收件人、主题和内容。${PRIVATE_REASON}。`
-      : `草稿存好了:给 ${d.to.join('、')},主题「${d.subject}」。告诉用户去 Gmail 里看一下再发。`,
+      : `草稿存好了:给 ${d.to.join('、')},主题「${subjectForModel}」。告诉用户去 Gmail 里看一下再发。`,
     work
   );
 }
@@ -276,7 +278,7 @@ export const EMAIL_DRAFT_REPLY_TOOL: AssistantTool = {
       const h = readHeaders(msg.payload.headers ?? []);
       const r = replyHeaders(h, useGmailAuth.getState().email ?? '', input.reply_all === true);
       if (r.to.length === 0) return fail('这封是你自己发的,没有可以回复的人');
-      return await saveDraft({ ...r, body, threadId: msg.threadId || null }, ctx);
+      return await saveDraft({ ...r, body, threadId: msg.threadId || null, subjectFromMail: true }, ctx);
     } catch (e) {
       const r = gmailErrorResult(e);
       if (r) return r;
