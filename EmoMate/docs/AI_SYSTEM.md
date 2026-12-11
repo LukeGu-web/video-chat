@@ -152,7 +152,7 @@ AI（兰兰）需要知道自己具备哪些能力，才能在对话中自然地
 
 ### 工具循环、模型选择和隐私(助手任务一)
 
-- 回复走多轮工具循环(`capabilities/assistant/toolLoop.ts`):最多 5 轮,同一轮的调用并行,结果放在一条 user 消息里;第 6 次强制收尾请求才用 `tool_choice: none`。每个请求都带全部工具定义(固定顺序 `ASSISTANT_TOOLS`,strict schema),`max_tokens` 每次回复 +200(长度靠提示词引导)。
+- 回复走多轮工具循环(`capabilities/assistant/toolLoop.ts`):最多 5 轮,同一轮的调用并行,结果放在一条 user 消息里;第 6 次强制收尾请求才用 `tool_choice: none`。每个请求都带全部工具定义(固定顺序 `ASSISTANT_TOOLS`,strict schema),`max_tokens` 每次回复 +200(开了 Gmail 时 +1000,要装得下一封草稿正文,否则 tool_use 输入会被截断;长度靠提示词引导)。
 - 模型:`usage.assistant`(目前 Haiku)由 `turnModel.ts` 按用户话里的关键词正则在每次回复前选一次;切到 Sonnet 时用 thinking `between_tools`。
 - 隐私:每个私密工具执行时检查 `canSharePrivate`(返回详情前再查一次);画面里除识别出的主用户外还有别人时只给数量。
 - 垫话:这次回复里她还没说过话时(前面几轮说过也算说过,否则垫话会打断还在播的话),`look_at_camera` 保留原来的看图垫话(会接着说);其他工具每次回复只说一句(`toolFiller.ts`:"我看看日历~"、"我看看提醒事项~"、"稍等,我看一下~")。默认日历选择卡片打开前停掉垫话;同一轮两张卡片排队,一张关了再开下一张。

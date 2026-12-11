@@ -124,3 +124,12 @@ it('does not reject when opening Gmail fails', async () => {
   expect(warn).toHaveBeenCalled();
   warn.mockRestore();
 });
+
+it('a draft passed with private true hides details and has no delete button', async () => {
+  const { queryByText } = await render(
+    <DraftCard draft={{ ...draft, private: true }} onOpen={jest.fn()} onDelete={jest.fn()} onClose={jest.fn()} />
+  );
+  expect(queryByText('草稿已存好')).toBeTruthy();
+  expect(queryByText('周五的会')).toBeNull();
+  expect(queryByText('删掉草稿')).toBeNull();
+});
