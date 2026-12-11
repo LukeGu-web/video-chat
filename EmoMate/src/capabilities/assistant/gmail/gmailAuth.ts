@@ -2,6 +2,8 @@ import { AuthRequest, exchangeCodeAsync, refreshAsync, revokeAsync } from 'expo-
 import { create } from 'zustand';
 import { GMAIL_CLIENT_ID, GMAIL_SCOPES, GOOGLE_DISCOVERY, gmailRedirectUri } from './gmailConfig';
 import { gmailApi } from './gmailApi';
+import { debugLog } from '../../../utils/debug';
+import { clearKnownAddresses } from './knownAddresses';
 import { clearTokens, loadTokens, saveTokens, type GmailTokens } from './tokenStore';
 
 export type GmailAuthReason = 'signedOut' | 'expired' | 'network';
@@ -27,6 +29,14 @@ interface GmailAuthState {
 
 const REFRESH_MARGIN_MS = 60_000;
 
+// Bumped by signIn and signOut: a refresh that started under an older generation is dropped
+let generation = 0;
+let inFlight: Promise<string> | null = null;
+const bumpGeneration = () => {
+  generation++;
+  inFlight = null;
+};
+
 export const useGmailAuth = create<GmailAuthState>((set) => ({
   status: 'signedOut',
   email: null,
@@ -37,6 +47,7 @@ export const useGmailAuth = create<GmailAuthState>((set) => ({
   async signIn() {
     const clientId = GMAIL_CLIENT_ID;
     if (!clientId) return 'failed';
+    bumpGeneration();
     try {
       const redirectUri = gmailRedirectUri(clientId);
       const request = new AuthRequest({
@@ -69,11 +80,15 @@ export const useGmailAuth = create<GmailAuthState>((set) => ({
       saveTokens(tokens);
       set({ status: 'signedIn', email: tokens.email });
       return 'ok';
-    } catch {
+    } catch (e) {
+      // Never log the error object or message: they can carry tokens
+      const err = e as { name?: unknown; code?: unknown };
+      debugLog('Gmail', 'sign-in failed', { name: err?.name, code: err?.code });
       return 'failed';
     }
   },
   async signOut() {
+    bumpGeneration();
     const t = loadTokens();
     if (t && GMAIL_CLIENT_ID) {
       try {
@@ -83,6 +98,7 @@ export const useGmailAuth = create<GmailAuthState>((set) => ({
       }
     }
     clearTokens();
+    clearKnownAddresses();
     set({ status: 'signedOut', email: null });
   },
 }));
@@ -92,15 +108,15 @@ function expiresAtOf(r: { expiresIn?: number; issuedAt: number }): number {
   return (r.issuedAt + (r.expiresIn ?? 3600)) * 1000;
 }
 
-let inFlight: Promise<string> | null = null;
-
 async function refresh(t: GmailTokens): Promise<string> {
   if (!GMAIL_CLIENT_ID) throw new GmailAuthError('signedOut');
+  const startedIn = generation;
   try {
     const r = await refreshAsync(
       { clientId: GMAIL_CLIENT_ID, refreshToken: t.refreshToken },
       GOOGLE_DISCOVERY
     );
+    if (startedIn !== generation) throw new GmailAuthError('signedOut');
     saveTokens({
       ...t,
       accessToken: r.accessToken,
@@ -109,6 +125,9 @@ async function refresh(t: GmailTokens): Promise<string> {
     });
     return r.accessToken;
   } catch (e) {
+    if (e instanceof GmailAuthError) throw e;
+    // A result from before a sign-in or sign-out must not touch the new state
+    if (startedIn !== generation) throw new GmailAuthError('signedOut');
     // Token endpoint errors carry the OAuth error string as `code`.
     if ((e as { code?: unknown })?.code === 'invalid_grant') {
       useGmailAuth.setState({ status: 'expired' });
@@ -128,9 +147,10 @@ export async function getAccessToken(opts?: { force?: boolean }): Promise<string
   if (useGmailAuth.getState().status === 'expired') throw new GmailAuthError('expired');
   if (!opts?.force && t.expiresAt - Date.now() > REFRESH_MARGIN_MS) return t.accessToken;
   if (!inFlight) {
-    inFlight = refresh(t).finally(() => {
-      inFlight = null;
+    const p: Promise<string> = refresh(t).finally(() => {
+      if (inFlight === p) inFlight = null;
     });
+    inFlight = p;
   }
   return inFlight;
 }

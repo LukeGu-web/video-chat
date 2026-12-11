@@ -26,7 +26,11 @@ jest.mock('./gmailApi', () => ({
   gmailApi: { getProfile: (...a: unknown[]) => mockGetProfile(...a) },
 }));
 
+const mockDebugLog = jest.fn();
+jest.mock('../../../utils/debug', () => ({ debugLog: (...a: unknown[]) => mockDebugLog(...a) }));
+
 import { GmailAuthError, getAccessToken, useGmailAuth } from './gmailAuth';
+import { isKnownAddress, rememberAddresses } from './knownAddresses';
 
 const mockStore = SecureStore as unknown as { __reset(): void };
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -141,6 +145,14 @@ describe('signIn', () => {
     mockPrompt.mockResolvedValue({ type: 'error' });
     await expect(useGmailAuth.getState().signIn()).resolves.toBe('failed');
   });
+
+  it('a thrown error logs only its name and code, never tokens', async () => {
+    mockPrompt.mockResolvedValue(success);
+    mockExchange.mockRejectedValue(Object.assign(new Error('secret-token-123'), { code: 'invalid_request' }));
+    await expect(useGmailAuth.getState().signIn()).resolves.toBe('failed');
+    expect(mockDebugLog).toHaveBeenCalledWith('Gmail', expect.any(String), { name: 'Error', code: 'invalid_request' });
+    expect(JSON.stringify(mockDebugLog.mock.calls)).not.toContain('secret-token-123');
+  });
 });
 
 describe('stale Keychain reads', () => {
@@ -185,5 +197,41 @@ describe('signOut', () => {
     expect(loadTokens()).toBeNull();
     expect(useGmailAuth.getState()).toMatchObject({ status: 'signedOut', email: null });
     expect(mockRevoke.mock.calls[0][0]).toMatchObject({ token: 'refresh1' });
+  });
+});
+
+describe('signOut and refresh', () => {
+  it('signOut forgets the known addresses', async () => {
+    seed(60_000);
+    rememberAddresses(['a@b.com']);
+    mockRevoke.mockResolvedValue(true);
+    await useGmailAuth.getState().signOut();
+    expect(isKnownAddress('a@b.com', '')).toBe(false);
+  });
+
+  it('a refresh finishing after signOut writes nothing back', async () => {
+    seed(1000);
+    let resolveRefresh!: (v: unknown) => void;
+    mockRefresh.mockReturnValue(new Promise((r) => (resolveRefresh = r)));
+    mockRevoke.mockResolvedValue(true);
+    const pending = getAccessToken().catch((e) => e);
+    await useGmailAuth.getState().signOut();
+    resolveRefresh({ accessToken: 'new', expiresIn: 3600, issuedAt: nowSec() });
+    await expect(pending).resolves.toBeInstanceOf(GmailAuthError);
+    await Promise.resolve();
+    expect(loadTokens()).toBeNull();
+    expect(useGmailAuth.getState().status).toBe('signedOut');
+  });
+
+  it('an invalid_grant arriving after signOut does not set expired', async () => {
+    seed(1000);
+    let rejectRefresh!: (e: unknown) => void;
+    mockRefresh.mockReturnValue(new Promise((_, rej) => (rejectRefresh = rej)));
+    mockRevoke.mockResolvedValue(true);
+    const pending = getAccessToken().catch((e) => e);
+    await useGmailAuth.getState().signOut();
+    rejectRefresh(Object.assign(new Error('bad'), { code: 'invalid_grant' }));
+    await pending;
+    expect(useGmailAuth.getState().status).toBe('signedOut');
   });
 });
