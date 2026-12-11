@@ -18,3 +18,9 @@ test('rules and capability line say she can delete', () => {
   expect(ASSISTANT_RULES).toContain('calendar_search');
   expect(ASSISTANT_RULES).toContain('calendar_delete');
 });
+
+test('rules say text around tool calls is spoken: no plans or reasoning aloud', () => {
+  expect(ASSISTANT_RULES).toContain('调用工具前');
+  expect(ASSISTANT_RULES).toContain('也会被读出来');
+  expect(ASSISTANT_RULES).toContain('不要写你的计划');
+});
