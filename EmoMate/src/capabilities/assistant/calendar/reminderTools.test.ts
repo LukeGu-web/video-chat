@@ -167,6 +167,16 @@ test('reminder_complete marks it done and undo restores completed: false', async
   expect(useActionLogStore.getState().lastAction!.summary).toBe('完成了 1 个提醒');
 });
 
+test('reminder_complete on an already completed reminder writes nothing and logs nothing', async () => {
+  const id = mockCalendar.addReminder({ calendarId: 'list-a', title: '交电费', completed: true });
+  const r = await run('reminder_complete', { reminder_id: id });
+  expect(r.isError).toBeUndefined();
+  expect(text(r)).toBe('这个提醒已经是完成的了');
+  expect(mockCalendar.getReminder(id)!.completed).toBe(true);
+  expect(useActionLogStore.getState().records).toHaveLength(0);
+  expect(useActionLogStore.getState().lastAction).toBeNull();
+});
+
 test('reminder_delete removes it and undo recreates it in the same list with the same fields', async () => {
   const id = mockCalendar.addReminder({ calendarId: 'list-b', title: '交电费', dueDate: new Date(T('18:00')), notes: '户号' });
   const r = await run('reminder_delete', { reminder_id: id });

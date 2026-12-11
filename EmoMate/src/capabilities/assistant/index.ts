@@ -20,3 +20,6 @@ export { useWorkStore } from './workStore';
 export { ASSISTANT_RULES, assistantCapabilityLine } from './assistantPrompt';
 export { ACTION_KEEP_MS, pruneActions, canUndo } from './actionLog';
 export type { ActionKind, ActionRecord, UndoStep, ActionStatus } from './actionLog';
+export { toolFillerLine } from './toolFiller';
+export { createPickerQueue } from './pickerQueue';
+export type { PickerQueue } from './pickerQueue';

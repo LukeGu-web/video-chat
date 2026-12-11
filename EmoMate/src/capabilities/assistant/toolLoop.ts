@@ -23,12 +23,16 @@ export async function runToolLoop(args: {
   onToolsStart?: (names: string[], hadPreText: boolean) => void;
   /** Whether the request that just ended spoke a sentence */
   spokeInRound: () => boolean;
+  /** The user stopped the reply: no more tools and no more requests */
+  aborted?: () => boolean;
 }): Promise<{ rounds: number }> {
+  const aborted = () => args.aborted?.() ?? false;
   let messages = args.messages;
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+    if (aborted()) return { rounds: round };
     const lastRound = round === MAX_TOOL_ROUNDS;
     const turn = await args.request(messages, lastRound);
-    if (turn.stopReason !== 'tool_use' || turn.toolCalls.length === 0 || lastRound) {
+    if (turn.stopReason !== 'tool_use' || turn.toolCalls.length === 0 || lastRound || aborted()) {
       return { rounds: round };
     }
     args.onToolsStart?.(

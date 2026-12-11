@@ -19,7 +19,8 @@ interface Acc {
 function finalize(a: Acc): ContentBlock | null {
   switch (a.type) {
     case 'text':
-      return a.text ? { type: 'text', text: a.text } : null;
+      // The API rejects whitespace-only text blocks when they are sent back
+      return a.text.trim() ? { type: 'text', text: a.text } : null;
     case 'thinking':
       return { type: 'thinking', thinking: a.thinking, signature: a.signature };
     case 'redacted_thinking':

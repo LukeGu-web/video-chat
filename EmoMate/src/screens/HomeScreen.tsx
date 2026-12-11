@@ -33,6 +33,7 @@ import { CalendarPickerCard, type PickerCalendar } from '../components/assistant
 import { UndoToast } from '../components/assistant/UndoToast';
 import { calendarApi } from '../capabilities/assistant/calendar/calendarApi';
 import { useActionLogStore } from '../capabilities/assistant/actionLogStore';
+import { createPickerQueue, type PickerQueue } from '../capabilities/assistant/pickerQueue';
 import { isDebugMode } from '../utils/debug';
 import { useListeningStore } from '../store';
 
@@ -172,33 +173,38 @@ const HomeScreen: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Default calendar picker: the tool loop waits on this promise
-  const [picker, setPicker] = useState<{
-    entity: 'event' | 'reminder';
-    calendars: PickerCalendar[];
-    resolve: (id: string | null) => void;
-  } | null>(null);
-  const pickerRef = useRef(picker);
-  pickerRef.current = picker;
+  // Default calendar picker: the tool loop waits on this promise. One card at a time:
+  // a second request (event and reminder in one round) opens after the first closes
+  const [picker, setPicker] = useState<{ entity: 'event' | 'reminder'; calendars: PickerCalendar[] } | null>(null);
+  const pickerQueue = useRef<PickerQueue<{ entity: 'event' | 'reminder'; calendars: PickerCalendar[] }> | null>(null);
+  if (!pickerQueue.current) pickerQueue.current = createPickerQueue(setPicker);
+  // Bumped by cancelPicker: a request still loading its calendars then opens no card
+  const pickerEpoch = useRef(0);
 
   const pickCalendar = useCallback(async (entity: 'event' | 'reminder'): Promise<string | null> => {
+    const epoch = pickerEpoch.current;
     // Access was already checked by the tool before it resolves the calendar
     const calendars = await calendarApi.writableCalendars(entity);
-    if (calendars.length === 0) return null;
-    return new Promise<string | null>((resolve) => {
-      // A newer request replaces an open card: the older one counts as dismissed
-      pickerRef.current?.resolve(null);
-      setPicker({ entity, calendars, resolve });
-    });
+    if (calendars.length === 0 || epoch !== pickerEpoch.current) return null;
+    return pickerQueue.current!.request({ entity, calendars });
   }, []);
 
-  const finishPick = useCallback((id: string | null) => {
-    pickerRef.current?.resolve(id);
-    setPicker(null);
+  const finishPick = useCallback((id: string | null) => pickerQueue.current!.finish(id), []);
+
+  // Closes the open card and every queued one (stop button, screen going away)
+  const cancelPicker = useCallback(() => {
+    pickerEpoch.current++;
+    pickerQueue.current!.cancelAll();
   }, []);
 
   // Never leave the tool loop hanging when the screen goes away
-  useEffect(() => () => pickerRef.current?.resolve(null), []);
+  useEffect(() => cancelPicker, [cancelPicker]);
+
+  // Stop: aborts the reply's tool loop, and the picker it may be waiting on answers null
+  const handleStop = useCallback(() => {
+    stopSpeaking();
+    cancelPicker();
+  }, [stopSpeaking, cancelPicker]);
 
   const lastAction = useActionLogStore((s) => s.lastAction);
   const undoAction = useActionLogStore((s) => s.undo);
@@ -290,7 +296,7 @@ const HomeScreen: React.FC = () => {
         <UndoToast action={lastAction} onUndo={undoAction} onDismiss={clearLastAction} />
 
         {/* Stop chip only while the character speaks */}
-        <StopSpeakingOverlay visible={isSpeaking} onStop={stopSpeaking} />
+        <StopSpeakingOverlay visible={isSpeaking} onStop={handleStop} />
         <MicMutedIndicator visible={isMicMuted} />
 
         {/* Camera perception - only active when screen is focused */}

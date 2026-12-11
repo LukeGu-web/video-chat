@@ -50,7 +50,7 @@ import {
   type UseFaceRecognitionReturn,
 } from '../capabilities/people/recognition';
 import { mergePresentFaces, type UsePerceptionReturn } from '../capabilities/perception';
-import { canSharePrivate, formatWorkSection, selectWorkEntries, useWorkStore } from '../capabilities/assistant';
+import { canSharePrivate, formatWorkSection, selectWorkEntries, toolFillerLine, useWorkStore } from '../capabilities/assistant';
 import { buildShortTermBlock, buildTurnFrame, nameSectionIncluded } from '../capabilities/prompt';
 import { askedNameSession, markNameAsked } from '../capabilities/people/askNameState';
 
@@ -130,12 +130,15 @@ export const useAIConversationFlow = (
       try {
         const moment = await visualMoments.takeForUtterance({ text: inputText });
 
-        const startSmallTalk = () => {
+        // oneLine: say only that line once (non-look tools); without it the visual small talk loops
+        const startSmallTalk = (oneLine?: string) => {
           if (!smallTalkTTS) return;
           stopSmallTalk();
           const manager = createSmallTalkManager(
             (text) => smallTalkTTS.speak(text, { voiceId: FISH_AUDIO_CONFIG.voices.lanlan }),
-            () => smallTalkTTS.stop()
+            () => smallTalkTTS.stop(),
+            'zh',
+            oneLine ? { oneLine } : undefined
           );
           smallTalkManagerRef.current = manager;
           manager.start();
@@ -237,6 +240,8 @@ export const useAIConversationFlow = (
         let lookStartedAt: number | null = null;
         let lookPhotoReadyAt: number | null = null;
         let lookTimingLogged = false;
+        // The non-look filler line is said once per reply, not once per tool round
+        let toolFillerSaid = false;
 
         let result: SendMessageResult | undefined;
         try {
@@ -265,7 +270,11 @@ export const useAIConversationFlow = (
                 },
                 // useChatAI returns the looked moment as lookedMomentId
                 onLookedMoment: () => {},
-                pickCalendar,
+                // The picker card waits for the user: she stops talking before it opens
+                pickCalendar: (entity) => {
+                  stopSmallTalk();
+                  return pickCalendar(entity);
+                },
               },
               onToolsStart: (names, hadPreText) => {
                 // A refused look (not offered this turn) takes no photo: no looking state
@@ -274,8 +283,16 @@ export const useAIConversationFlow = (
                   if (isDebugMode()) useDebugPanelStore.getState().markLook();
                   setLooking?.(true);
                 }
-                // Nothing was said before the tool call: fill the silence while the tools run
-                if (!hadPreText) startSmallTalk();
+                // Nothing was said before the tool call: fill the silence while the tools run.
+                // Look keeps its visual small talk; other tools get one neutral line per reply
+                if (!hadPreText) {
+                  const line = toolFillerLine(names);
+                  if (line === null) startSmallTalk();
+                  else if (!toolFillerSaid) {
+                    toolFillerSaid = true;
+                    startSmallTalk(line);
+                  }
+                }
               },
             },
             // Called once per streaming request; a tool turn has several
@@ -358,7 +375,7 @@ export const useAIConversationFlow = (
         setToast(error instanceof Error ? error.message : '对话处理失败', 'error');
       }
     },
-    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk, recognition, perception]
+    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk, recognition, perception, pickCalendar]
   );
 
   return { startConversation };

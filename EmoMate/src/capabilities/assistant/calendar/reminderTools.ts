@@ -141,6 +141,8 @@ export const REMINDER_COMPLETE_TOOL: AssistantTool = {
     if (!id) return fail('缺少 reminder_id。');
     const before = await calendarApi.getReminder(id);
     if (!before) return notFound(id);
+    // Already done: no write and no undo record (undo would reopen what the user finished)
+    if (before.completed) return ok('这个提醒已经是完成的了');
 
     await calendarApi.setReminderCompleted(id, true);
 

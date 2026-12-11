@@ -13,7 +13,7 @@ const BAD_TIME =
 
 const REFUSALS: Record<EditRefusal, (op: '改' | '删') => string> = {
   'read-only': (op) => `这个日程所在的日历是只读的,不能${op}。请用户自己在日历里${op}。`,
-  'other-calendar': (op) => `这个日程不在兰兰管的日历里,不能${op}。请用户自己在日历里${op}。`,
+  'other-calendar': (op) => `这个日程不在兰兰管的日历里,不能${op}。请用户自己在日历里${op};也可以在「助手记录」里选默认日历。`,
   attendees: (op) => `这个日程有别人参加,不能${op}。请用户自己在日历里${op}。`,
   'from-others': (op) => `这个日程是别人发来的邀请,不能${op}。请用户自己在日历里${op}。`,
   'recurring-delete': () => '这是重复日程,不能删。请用户自己在日历里删。',

@@ -88,4 +88,17 @@ describe('parseToolTurn', () => {
       { type: 'text', text: 'b' },
     ]);
   });
+
+  test('drops whitespace-only text blocks (the API rejects them when sent back)', () => {
+    const t = parseToolTurn(sse([
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '\n\n ' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'tu1', name: 'calendar_search', input: {} } },
+      { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{}' } },
+      { type: 'content_block_stop', index: 1 },
+      { type: 'message_delta', delta: { stop_reason: 'tool_use' } },
+    ]));
+    expect(t.content).toEqual([{ type: 'tool_use', id: 'tu1', name: 'calendar_search', input: {} }]);
+  });
 });

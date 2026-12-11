@@ -21,6 +21,17 @@ function loadStore() {
   return m!;
 }
 
+// The action log store and the working memory store from the same module registry
+function loadWithWork() {
+  let m: typeof import('./actionLogStore');
+  let w: typeof import('./workStore');
+  jest.isolateModules(() => {
+    m = require('./actionLogStore');
+    w = require('./workStore');
+  });
+  return { ...m!, useWorkStore: w!.useWorkStore };
+}
+
 const input = (over = {}) => ({
   at: Date.now(),
   kind: 'event.create' as const,
@@ -121,5 +132,40 @@ describe('actionLogStore', () => {
     expect(useActionLogStore.getState().records).toEqual([]);
     expect(useActionLogStore.getState().lastAction).toBeNull();
     expect(mockData.size).toBe(0);
+  });
+
+  test('a successful undo adds a working memory line', async () => {
+    const { useActionLogStore, recordAction, useWorkStore } = loadWithWork();
+    recordAction(input({ summary: '建了日程「开会」' }));
+    const id = useActionLogStore.getState().records[0].id;
+    mockExecuteUndo.mockResolvedValueOnce(undefined);
+    await useActionLogStore.getState().undo(id);
+    const entries = useWorkStore.getState().entries;
+    expect(entries).toHaveLength(1);
+    expect(entries[0].line).toBe('撤销了:建了日程「开会」');
+    expect(entries[0].privateLine).toBe('撤销了 1 个日程');
+  });
+
+  test('undo of a deleted reminder names the recreated id', async () => {
+    const { useActionLogStore, recordAction, useWorkStore } = loadWithWork();
+    const fields = { title: 't', due: null, notes: null, completed: false };
+    recordAction(
+      input({ kind: 'reminder.delete', summary: '删了提醒「交电费」', undo: { op: 'recreateReminder', listId: 'l', fields } })
+    );
+    const id = useActionLogStore.getState().records[0].id;
+    mockExecuteUndo.mockResolvedValueOnce('rem-new');
+    await useActionLogStore.getState().undo(id);
+    const [entry] = useWorkStore.getState().entries;
+    expect(entry.line).toBe('撤销了:删了提醒「交电费」(提醒重新建好了,新 id rem-new)');
+    expect(entry.privateLine).toBe('撤销了 1 个提醒(新 id rem-new)');
+  });
+
+  test('a failed undo adds no working memory line', async () => {
+    const { useActionLogStore, recordAction, useWorkStore } = loadWithWork();
+    recordAction(input());
+    const id = useActionLogStore.getState().records[0].id;
+    mockExecuteUndo.mockRejectedValueOnce(new Error('gone'));
+    await useActionLogStore.getState().undo(id);
+    expect(useWorkStore.getState().entries).toEqual([]);
   });
 });

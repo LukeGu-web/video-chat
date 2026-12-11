@@ -92,3 +92,47 @@ test('buildToolResultMessage marks errors', () => {
   );
   expect((m.content as object[])[0]).toMatchObject({ is_error: true });
 });
+
+describe('aborted', () => {
+  test('stopped while the first request streams: no tools run, no further request', async () => {
+    let stopped = false;
+    const request = jest.fn().mockImplementation(async () => {
+      stopped = true;
+      return toolTurn('a');
+    });
+    const execute = jest.fn();
+    const onToolsStart = jest.fn();
+    const r = await runToolLoop({
+      messages: start,
+      request,
+      execute,
+      onToolsStart,
+      spokeInRound: () => false,
+      aborted: () => stopped,
+    });
+    expect(r.rounds).toBe(0);
+    expect(execute).not.toHaveBeenCalled();
+    expect(onToolsStart).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  test('stopped while tools run: the next request is never sent', async () => {
+    let stopped = false;
+    const request = jest.fn().mockResolvedValueOnce(toolTurn('a')).mockResolvedValueOnce(toolTurn('b'));
+    const execute = jest.fn().mockImplementation(async () => {
+      stopped = true;
+      return text('ok');
+    });
+    const r = await runToolLoop({ messages: start, request, execute, spokeInRound: () => false, aborted: () => stopped });
+    expect(r.rounds).toBe(1);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  test('stopped before the loop starts: no request at all', async () => {
+    const request = jest.fn();
+    const r = await runToolLoop({ messages: start, request, execute: jest.fn(), spokeInRound: () => false, aborted: () => true });
+    expect(r.rounds).toBe(0);
+    expect(request).not.toHaveBeenCalled();
+  });
+});

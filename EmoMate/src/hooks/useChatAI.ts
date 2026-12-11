@@ -96,6 +96,12 @@ export interface ChatAIConfig {
 }
 
 /** What a finished reply produced, including the hidden observation bookkeeping */
+/** One reply's stop switch: set by stopSpeaking, read by the tool loop and the streaming request */
+interface ReplyAbort {
+  aborted: boolean;
+  xhr: XMLHttpRequest | null;
+}
+
 export interface SendMessageResult {
   replyText: string;
   observation: string | null;
@@ -178,6 +184,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
   // Phase 3: Global TTS queue reference for user interruption
   const currentTTSQueue = useRef<TTSQueue | null>(null);
+  // The reply in progress: stopSpeaking marks it aborted and cancels its streaming request
+  const currentReply = useRef<ReplyAbort | null>(null);
 
   // Phase 3: Streaming TTS state tracking
   const [isStreamGenerating, setIsStreamGenerating] = useState(false); // Claude streaming
@@ -226,7 +234,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       | 'detailed'
       | 'storytelling' = 'normal',
     onSentence: (sentence: string, options?: TTSSynthesisOptions) => void,
-    extras: { rag?: string; textEmotion: string }
+    extras: { rag?: string; textEmotion: string },
+    abort: ReplyAbort = { aborted: false, xhr: null }
   ): Promise<{ text: string; hidden: HiddenTags; lookedMomentId: string | null }> => {
     // Get current language from user store
     const currentLanguage = useUserStore.getState().currentLanguage;
@@ -290,6 +299,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const sentenceEndings = ['。', '！', '？', '~', '…', '呢', '哦', '啊', '呀'];
 
     const emitSentence = (sentence: string, options?: TTSSynthesisOptions) => {
+      // Nothing more is spoken once the user stopped the reply
+      if (abort.aborted) return;
       // onFirstSentence fires once per streaming request (callers treat it idempotently)
       if (sentInRequest === 0) config.onFirstSentence?.();
       sentInRequest++;
@@ -377,6 +388,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const streamRequest = (body: object): Promise<string> =>
       new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
+        abort.xhr = xhr;
         xhr.open('POST', CLAUDE_API_CONFIG.baseURL, true);
         xhr.responseType = 'text'; // Important for streaming
 
@@ -430,6 +442,11 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           reject(new Error('Network request failed'));
         };
 
+        // Stopped by the user: what streamed so far is kept, the tool loop ends on its aborted check
+        xhr.onabort = () => {
+          resolve(xhr.responseText ?? '');
+        };
+
         xhr.send(JSON.stringify(body));
       });
 
@@ -443,6 +460,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
             lookedMomentId = momentId;
             tools.ctx.onLookedMoment(momentId);
           },
+          // A tool that reaches the picker after the user stopped gets no card
+          pickCalendar: (entity) => (abort.aborted ? Promise.resolve(null) : tools.ctx.pickCalendar(entity)),
         }
       : null;
 
@@ -457,7 +476,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         ...(lastRound ? { tool_choice: { type: 'none' } } : {}),
       });
       // Speak the text before a tool call (e.g. "我看看") even without an ending mark
-      flushPartial();
+      if (!abort.aborted) flushPartial();
       return parseToolTurn(responseText);
     };
 
@@ -465,11 +484,14 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       messages: firstMessages,
       request,
       execute: (call) =>
-        ctx
-          ? runToolCall(call, ctx)
-          : Promise.resolve({ isError: true, content: [{ type: 'text' as const, text: '工具出错了:现在用不了工具' }] }),
+        abort.aborted
+          ? Promise.resolve({ isError: true, content: [{ type: 'text' as const, text: '用户让停下了,没有执行' }] })
+          : ctx
+            ? runToolCall(call, ctx)
+            : Promise.resolve({ isError: true, content: [{ type: 'text' as const, text: '工具出错了:现在用不了工具' }] }),
       onToolsStart: tools?.onToolsStart,
       spokeInRound: () => sentInRequest > 0,
+      aborted: () => abort.aborted,
     });
 
     // Validate and optimize final response (Layer 3 safety check)
@@ -576,6 +598,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
       // Store current TTS queue for potential interruption
       currentTTSQueue.current = ttsQueue;
+      const replyAbort: ReplyAbort = { aborted: false, xhr: null };
+      currentReply.current = replyAbort;
 
       try {
         // Phase 3: Set generating state
@@ -598,7 +622,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
               });
             }
           },
-          { rag: ragResult.context || undefined, textEmotion: detectedEmotion }
+          { rag: ragResult.context || undefined, textEmotion: detectedEmotion },
+          replyAbort
         );
 
         // Add AI message with full response
@@ -615,11 +640,16 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           ...(enhancedConfig?.image || lookedMomentId ? { sawPicture: true as const } : {}),
         };
 
-        // Save to persistent storage
-        addChatMessage(aiMessage);
+        // Save to persistent storage (a reply stopped before any word leaves no message)
+        if (!replyAbort.aborted || aiResponse.trim()) addChatMessage(aiMessage);
 
-        // Wait for TTS queue to finish
-        if (enhancedConfig?.enableTTS !== false) {
+        if (replyAbort.aborted) {
+          // Stopped by the user: the queue was cancelled, nothing left to wait for
+          setIsStreamGenerating(false);
+          setIsStreamSpeaking(false);
+          motionCoordinator.reset();
+        } else if (enhancedConfig?.enableTTS !== false) {
+          // Wait for TTS queue to finish
           debugLog('ChatAI', 'Phase 2: 等待TTS队列完成');
           // Set speaking BEFORE clearing generating so both state updates batch
           // in the same React render → aiStatus goes Thinking→Speaking, never Idle
@@ -668,17 +698,20 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         motionCoordinator.onStopVisemes();
         motionCoordinator.reset();
 
-        // Add error message
-        const errorMessage: ChatMessage = {
-          id: generateMessageId(),
-          role: 'assistant',
-          content: '抱歉，我现在无法回复。请稍后重试。',
-          timestamp: Date.now(),
-        };
+        // Add error message (not when the user stopped the reply)
+        if (!replyAbort.aborted) {
+          const errorMessage: ChatMessage = {
+            id: generateMessageId(),
+            role: 'assistant',
+            content: '抱歉，我现在无法回复。请稍后重试。',
+            timestamp: Date.now(),
+          };
 
-        // Save to persistent storage
-        addChatMessage(errorMessage);
+          // Save to persistent storage
+          addChatMessage(errorMessage);
+        }
       } finally {
+        if (currentReply.current === replyAbort) currentReply.current = null;
         setIsLoading(false);
       }
     },
@@ -705,6 +738,14 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
    */
   const stopSpeaking = useCallback(async () => {
     console.log('[ChatAI] 🛑 User interruption - stopping all audio');
+
+    // 0. Abort the reply in progress: no more tools, no more requests
+    const reply = currentReply.current;
+    if (reply && !reply.aborted) {
+      reply.aborted = true;
+      reply.xhr?.abort();
+      currentReply.current = null;
+    }
 
     // Phase 3: Clear ALL states (including isLoading)
     setIsLoading(false); // CRITICAL: Clear loading state to allow new messages

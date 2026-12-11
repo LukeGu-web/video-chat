@@ -271,7 +271,7 @@ describe('calendar_update', () => {
     const id = mockCalendar.addEvent({ calendarId: 'cal-work', title: '工作的事' });
     const r = await run('calendar_update', updateInput({ event_id: id, title: '改名' }));
     expect(r.isError).toBe(true);
-    expect(text(r)).toBe('这个日程不在兰兰管的日历里,不能改。请用户自己在日历里改。');
+    expect(text(r)).toBe('这个日程不在兰兰管的日历里,不能改。请用户自己在日历里改;也可以在「助手记录」里选默认日历。');
     expect(mockCalendar.getEvent(id)!.title).toBe('工作的事');
   });
 
