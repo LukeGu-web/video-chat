@@ -276,16 +276,17 @@ export const useAIConversationFlow = (
                   return pickCalendar(entity);
                 },
               },
-              onToolsStart: (names, hadPreText) => {
+              onToolsStart: (names, hadSpoken) => {
                 // A refused look (not offered this turn) takes no photo: no looking state
                 if (names.includes(LOOK_TOOL_NAME) && lookOffered) {
                   lookStartedAt = Date.now();
                   if (isDebugMode()) useDebugPanelStore.getState().markLook();
                   setLooking?.(true);
                 }
-                // Nothing was said before the tool call: fill the silence while the tools run.
+                // Nothing was said in this reply yet: fill the silence while the tools run.
+                // (Once she spoke, a filler would cut into her speech: one shared audio player.)
                 // Look keeps its visual small talk; other tools get one neutral line per reply
-                if (!hadPreText) {
+                if (!hadSpoken) {
                   const line = toolFillerLine(names);
                   if (line === null) startSmallTalk();
                   else if (!toolFillerSaid) {

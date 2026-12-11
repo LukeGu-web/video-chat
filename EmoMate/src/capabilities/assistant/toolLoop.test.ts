@@ -72,7 +72,7 @@ test('forces the last round without tools', async () => {
   expect(r.rounds).toBe(5);
 });
 
-test('onToolsStart gets the names and hadPreText', async () => {
+test('onToolsStart gets the names and hadSpoken', async () => {
   const request = jest.fn().mockResolvedValueOnce(toolTurn('a', 'b')).mockResolvedValueOnce(endTurn);
   const onToolsStart = jest.fn();
   await runToolLoop({
@@ -83,6 +83,27 @@ test('onToolsStart gets the names and hadPreText', async () => {
     spokeInRound: () => true,
   });
   expect(onToolsStart).toHaveBeenCalledWith(['n_a', 'n_b'], true);
+});
+
+test('hadSpoken stays true after a round that spoke: no filler cuts into her speech', async () => {
+  const request = jest
+    .fn()
+    .mockResolvedValueOnce(toolTurn('a'))
+    .mockResolvedValueOnce(toolTurn('b'))
+    .mockResolvedValueOnce(endTurn);
+  const onToolsStart = jest.fn();
+  const spoke = [true, false];
+  await runToolLoop({
+    messages: start,
+    request,
+    execute: async () => text('ok'),
+    onToolsStart,
+    spokeInRound: () => spoke.shift() ?? false,
+  });
+  expect(onToolsStart.mock.calls).toEqual([
+    [['n_a'], true],
+    [['n_b'], true],
+  ]);
 });
 
 test('buildToolResultMessage marks errors', () => {

@@ -19,8 +19,8 @@ export async function runToolLoop(args: {
   /** Streams one request; lastRound = send tool_choice none */
   request: (messages: ApiMessage[], lastRound: boolean) => Promise<ParsedTurn>;
   execute: (call: ToolCall) => Promise<ToolRunResult>;
-  /** Before a round's tools run; hadPreText = the round spoke before calling */
-  onToolsStart?: (names: string[], hadPreText: boolean) => void;
+  /** Before a round's tools run; hadSpoken = she said something in this reply so far (this or an earlier round) */
+  onToolsStart?: (names: string[], hadSpoken: boolean) => void;
   /** Whether the request that just ended spoke a sentence */
   spokeInRound: () => boolean;
   /** The user stopped the reply: no more tools and no more requests */
@@ -28,6 +28,7 @@ export async function runToolLoop(args: {
 }): Promise<{ rounds: number }> {
   const aborted = () => args.aborted?.() ?? false;
   let messages = args.messages;
+  let hadSpoken = false;
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     if (aborted()) return { rounds: round };
     const lastRound = round === MAX_TOOL_ROUNDS;
@@ -35,9 +36,11 @@ export async function runToolLoop(args: {
     if (turn.stopReason !== 'tool_use' || turn.toolCalls.length === 0 || lastRound || aborted()) {
       return { rounds: round };
     }
+    // Earlier speech may still be playing: a filler now would cut into it
+    hadSpoken = args.spokeInRound() || hadSpoken;
     args.onToolsStart?.(
       turn.toolCalls.map((c) => c.name),
-      args.spokeInRound()
+      hadSpoken
     );
     const results = await Promise.all(turn.toolCalls.map((c) => args.execute(c)));
     messages = [

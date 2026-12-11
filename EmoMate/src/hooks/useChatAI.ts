@@ -90,8 +90,8 @@ export interface ChatAIConfig {
    */
   tools?: {
     ctx: ToolContext;
-    /** Before a round's tools run; hadPreText = that request already spoke something */
-    onToolsStart?: (names: string[], hadPreText: boolean) => void;
+    /** Before a round's tools run; hadSpoken = this reply already spoke something (any round so far) */
+    onToolsStart?: (names: string[], hadSpoken: boolean) => void;
   };
 }
 
