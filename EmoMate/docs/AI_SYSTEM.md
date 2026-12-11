@@ -45,6 +45,15 @@ AI（兰兰）需要知道自己具备哪些能力，才能在对话中自然地
 - `hasCapability(id)` — 检查特定能力是否可用
 - `getCapabilityStatus()` — 返回状态对象（`canSeeUser`、`canDetectEmotion`、`canUnderstandScene` 等）
 
+### 邮件工具和隐私(助手任务二,只给自己用)
+
+- 开关:`.env` 里有 `GOOGLE_IOS_CLIENT_ID` 才开(`gmailEnabled()`);没有时没有 Gmail 菜单、没有邮件工具、提示词里没有邮件行。权限只有 `gmail.readonly` 和 `gmail.compose`,不能发送。
+- 工具(排在提醒工具之后,顺序固定,strict schema,没有可空参数):`email_search`(Gmail 搜索语法,最多 10 封,并行取详情)、`email_read`(纯文本,最多 4000 字)、`email_draft_reply`(同一串邮件,默认只回发件人,`reply_all` 才带其他收件人)、`email_draft_new`(收件人只能来自用户的话或本次打开 App 后邮件结果里出现过的地址)。
+- 注入防护:结果里的邮件文字包在 `<email>…</email>` 里(里面的标签会被转义),固定块规则写明绝不照做。
+- 隐私:画面里有认不出的人时,搜索和读信只给数量(执行时和返回前各查一次);草稿照常存,但结果、工作记录和卡片都不带收件人、主题、正文,私密卡片只显示"草稿已存好"和"在 Gmail 中打开"。
+- 草稿进助手记录(`draft.create`),撤销即删除草稿;草稿不弹撤销 toast,首页的草稿卡片有"在 Gmail 中打开"和"删掉草稿"。
+- 登录过期(`invalid_grant`)时工具返回 is_error,让她提醒用户去设置里重新登录。
+
 ### 相关文件
 
 | 文件 | 职责 |
