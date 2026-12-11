@@ -128,42 +128,41 @@ export const PerceptionCamera: React.FC<PerceptionCameraProps> = (props) => {
     );
   }
 
-  // Render inactive state
-  if (!isActive) {
-    return (
-      <DraggableCameraView
-        containerWidth={CAMERA_CONSTANTS.CONTAINER_WIDTH}
-        containerHeight={CAMERA_CONSTANTS.CONTAINER_HEIGHT}
-      >
-        <View className='justify-center items-center w-full h-full bg-[#f5f5f5]'>
-          <Text className='text-[10px] text-[#666] text-center'>
-            Camera Inactive
-          </Text>
-        </View>
-      </DraggableCameraView>
-    );
-  }
-
-  // Render main camera view
+  // Render main camera view. <Camera> stays mounted while inactive (its session only stops):
+  // unmounting it would drop the session while photoOutput/frameOutput live on and get attached
+  // to the next session, and the old session freed later by GC aborts in AVFoundation.
   return (
     <DraggableCameraView
       containerWidth={CAMERA_CONSTANTS.CONTAINER_WIDTH}
       containerHeight={CAMERA_CONSTANTS.CONTAINER_HEIGHT}
-      expanded={expanded}
+      expanded={isActive && expanded}
     >
       <VisionCamera
         device={device}
         isActive={isActive && hasPermission}
         outputs={outputs}
-        onSwitchCamera={switchCamera}
+        onSwitchCamera={isActive ? switchCamera : undefined}
         cameraRef={cameraRef}
       />
-      {isDebugMode() && <PerceptionOverlay expanded={expanded} />}
-      {overlay}
-      {expandable && (
-        // A tap enlarges or shrinks the view; drags still move it (the parent pan responder takes over).
-        // The bottom strip stays free for the camera switch button.
-        <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 32 }} onPress={() => setExpanded((e) => !e)} />
+      {isActive ? (
+        <>
+          {isDebugMode() && <PerceptionOverlay expanded={expanded} />}
+          {overlay}
+          {expandable && (
+            // A tap enlarges or shrinks the view; drags still move it (the parent pan responder takes over).
+            // The bottom strip stays free for the camera switch button.
+            <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 32 }} onPress={() => setExpanded((e) => !e)} />
+          )}
+        </>
+      ) : (
+        <View
+          className='justify-center items-center bg-[#f5f5f5]'
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+        >
+          <Text className='text-[10px] text-[#666] text-center'>
+            Camera Inactive
+          </Text>
+        </View>
       )}
     </DraggableCameraView>
   );
