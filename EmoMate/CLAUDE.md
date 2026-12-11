@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working in the 
 
 EmoMate is a React Native (Expo) voice-first AI companion app. The user talks to **兰兰 (LanLan)**, a 3D VRM avatar rendered in a WebView (the `../character` project). She replies with Claude-generated text, Fish Audio TTS, emotion-driven expressions/motions and lip sync.
 
-**Direction (since 2026-12):** evolve from a chat companion into a personal-assistant agent (calendar + messages first, iOS only). See `docs/superpowers/specs/2026-12-01-assistant-v1-goals.md`. That spec is a goals document only — the design has not been approved, so do not implement it before the brainstorming/design step is done.
+**Direction (since 2026-12):** evolve from a chat companion into a personal-assistant agent (calendar + messages first, iOS only). See `docs/superpowers/specs/2026-12-01-assistant-v1-goals.md`. The design is `docs/superpowers/specs/2026-12-10-assistant-v1-design.md` (approved); task one (tool loop + calendar and reminders) is implemented on branch `feat/assistant-calendar` following `docs/superpowers/plans/2026-12-11-assistant-calendar.md` and awaits the device test (checklist in `docs/TODO.md`). Task two (Gmail drafts) has not started.
 
 ## Stack (verify against `package.json`)
 
@@ -50,6 +50,7 @@ Copy `.env.example` to `.env` (git-ignored). Variables read by `app.config.ts`:
 ```
 src/
 ├── capabilities/     # domain modules, each with an index.ts barrel
+│   ├── assistant/    # tool loop, tool registry, calendar + reminder tools, edit policy, action log with undo, working memory, privacy predicate, per-reply model choice
 │   ├── apiKeys/      # user-supplied API keys: Keychain store, validation, key-rejected event
 │   ├── people/       # people memory: profile + people tables, merge rules, avatars, follow-up questions
 │   ├── perception/   # local perception: one camera frame output, face tracking + object detection, pure reducers, passive events
@@ -71,6 +72,7 @@ src/
 ## Key systems
 
 - **Conversation:** `hooks/useChatAI.ts` streams Claude over SSE (via XHR), splits sentences, feeds `TTSQueue`, parses `<action>` tags. The system prompt is four blocks built by `capabilities/prompt/` (fixed, long-term memory + RAG, short-term memory, current frame) and assembled in `hooks/ai/buildAIContext.ts`; cache points only after the fixed block and the long-term memory block. The chat window is the last 30 minutes, at most 10 messages. `buildMemoryContext.ts` builds the long-term memory text (cached with block 2).
+- **Assistant (task one):** `capabilities/assistant/`. Chat replies run through a multi-round tool loop (`toolLoop.ts`, at most 5 rounds, calls of a round run in parallel; the forced 6th request uses `tool_choice: none`). Every request carries all tool definitions in the fixed `ASSISTANT_TOOLS` order (strict schemas); `max_tokens` is +200 on every reply (length is steered by the prompt). Tools: `look_at_camera`, calendar (`calendar/`: read, create, update, delete with a default event calendar) and reminders. Event edits are limited: only events in the user's default event calendar or calendars she has written to (expo-calendar cannot tell shared calendars apart), no attendees, not from other organizers, writable calendar; recurring events: one occurrence only, with confirmation; deleting a recurring event is refused. Date-only reminder due times are rejected. Every write goes into the action log (MMKV, 30 days) with undo (undo toast + "助手记录" screen; undoing a moved recurring occurrence looks it up by its new start). The model (`usage.assistant`, Haiku by default) is chosen once per reply by a keyword regex on the utterance (`turnModel.ts`); Sonnet uses thinking `between_tools`. Privacy: `canSharePrivate` is checked when each private tool runs (and again before details are returned); anyone besides the recognized main user in view means counts only. Working memory (last 30 minutes, 10 entries) goes into the short-term block and never into memory extraction. The frame block carries a "现在是…" line. The "助手记录" screen asks for calendar permission only when the user taps a default calendar row.
 - **Memory:** people memory (the main user + people around them, notes, avatars) and episodes/facts in SQLite, preferences in MMKV; extraction keeps a persisted "analyzed up to" cursor; users view and correct people on the "人物" screen (`capabilities/people/`). Extraction runs before messages leave the chat window (9 unanalyzed messages or the oldest 25 minutes old), on silence, background and startup. Short-term memory (people seen earlier, recent changes, follow-up questions) covers the last 30 minutes. Details: `docs/MEMORY_SYSTEM.md`.
 - **TTS:** `TTSQueue` synthesises up to 2 sentences in parallel and plays them in order. Provider is Fish Audio; config in `FISH_AUDIO_CONFIG` (`constants/ai.ts`). Details: `docs/TTS_FEATURES.md`.
 - **Avatar control:** `CharacterWebView` sends `VRMCommand`s (see `types/vrm.ts`) to the WebView. `MotionCoordinator` decides which expression/preset/VRMA clip to play based on TTS, thinking and camera-emotion state. The AI requests motions with `<action>{"emotion":"laugh"}` or a VRMA clip name, parsed by `utils/parseVRMAction.ts`. Details: `docs/VRMA_ANIMATION_GUIDE.md`, `../character/CLAUDE.md`.
@@ -93,7 +95,7 @@ src/
 
 - iOS builds must go through EAS (local Xcode 16.1 is too old for Expo SDK 55+). The SDK 58 upgrade is code-complete (type check, `expo-doctor` and a JS export pass) but has not been run on a device yet.
 - MotionCoordinator has not had a full manual smoke test yet.
-- Unit tests cover pure logic only (parseVRMAction, model config, API key store/validation, key screen); no linter, no CI.
+- Unit tests (jest) cover pure logic and stores (prompt blocks, perception reducers, listening machine, API keys, assistant tool loop / calendar tools / edit policy / action log, ...); no linter, no CI. The assistant tools (calendar, reminders, undo) have not been tried on a device yet.
 - Hand-written keyframe presets look mechanical; VRMA clips are the preferred direction.
 - Diagrams in `docs/diagrams/` do not yet show MotionCoordinator.
 

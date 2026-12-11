@@ -17,6 +17,7 @@ The **Video Chat** repository contains a multi-project ecosystem for VRM charact
 - **Perception Module**: ✅ Local face tracking + object detection, passive events in the observation log; Claude sees a photo only when the user asks
 - **Visual Moments**: ✅ On-request photos (phrases or `look_at_camera`), sent with that turn (Claude Vision) + observation timeline
 - **RAG System**: ✅ Retrieval-Augmented Generation for context-aware responses
+- **Assistant (task one)**: ✅ implemented on `feat/assistant-calendar` (tool loop, calendar + reminders with undo, action log); awaiting device test
 - **Capabilities-Based Architecture**: ✅ Modular capability modules (speak/listen/vision/motion/emotion/retrieval)
 - **Cross-Platform Compatibility**: ✅ Mobile and web integration
 

@@ -141,10 +141,18 @@ AI（兰兰）需要知道自己具备哪些能力，才能在对话中自然地
 
 `src/utils/cacheMetrics.ts` 提供完整的缓存指标追踪：命中率、节省 token 数、节省成本（USD）。在 `useChatAI.ts` 中通过 `getCacheStats()` 可读取当前统计数据。
 
+### 工具循环、模型选择和隐私(助手任务一)
+
+- 回复走多轮工具循环(`capabilities/assistant/toolLoop.ts`):最多 5 轮,同一轮的调用并行,结果放在一条 user 消息里;第 6 次强制收尾请求才用 `tool_choice: none`。每个请求都带全部工具定义(固定顺序 `ASSISTANT_TOOLS`,strict schema),`max_tokens` 每次回复 +200(长度靠提示词引导)。
+- 模型:`usage.assistant`(目前 Haiku)由 `turnModel.ts` 按用户话里的关键词正则在每次回复前选一次;切到 Sonnet 时用 thinking `between_tools`。
+- 隐私:每个私密工具执行时检查 `canSharePrivate`(返回详情前再查一次);画面里除识别出的主用户外还有别人时只给数量。
+- 工作记忆(30 分钟、10 条)放进短期记忆块,不进记忆提取。
+
 ### 相关文件
 
 | 文件 | 职责 |
 |------|------|
+| `capabilities/assistant/` | 工具循环、工具注册、日历和提醒工具、编辑限制、操作记录与撤销、工作记忆、隐私判断、选模型 |
 | `hooks/ai/buildAIContext.ts` | 取数据、组装四块系统提示和聊天窗口 |
 | `capabilities/prompt/` | 四个块的纯函数、`buildSystemBlocks`、`selectChatWindow`、`promptConfig` |
 | `hooks/useChatAI.ts` | 添加 `anthropic-beta` 请求头，集成缓存追踪 |
