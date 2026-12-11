@@ -480,7 +480,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       return parseToolTurn(responseText);
     };
 
-    await runToolLoop({
+    const loop = await runToolLoop({
       messages: firstMessages,
       request,
       execute: (call) =>
@@ -493,6 +493,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       spokeInRound: () => sentInRequest > 0,
       aborted: () => abort.aborted,
     });
+    debugLog('Assistant', 'tool loop ended', { rounds: loop.rounds });
 
     // Validate and optimize final response (Layer 3 safety check)
     const optimizedResponse = validateAndOptimizeResponse(fullText, conversationType);

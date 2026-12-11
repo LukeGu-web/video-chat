@@ -7,5 +7,14 @@ test('rules cover confirming inferred details, privacy wording and refusals', ()
 });
 
 test('capability line points at the assistant rules', () => {
-  expect(assistantCapabilityLine).toBe('- 你能帮用户查、记、改日历和提醒事项(见"助手"规则)。');
+  expect(assistantCapabilityLine).toBe('- 你能帮用户查、记、改、删日历和提醒事项(见"助手"规则)。');
+});
+
+test('rules and capability line say she can delete', () => {
+  expect(assistantCapabilityLine).toContain('删');
+  expect(ASSISTANT_RULES).toContain('删');
+  expect(ASSISTANT_RULES).toContain('取消');
+  expect(ASSISTANT_RULES).toContain('完成');
+  expect(ASSISTANT_RULES).toContain('calendar_search');
+  expect(ASSISTANT_RULES).toContain('calendar_delete');
 });
