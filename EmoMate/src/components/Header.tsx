@@ -15,7 +15,13 @@ interface MenuOption {
   value?: boolean;
 }
 
-const Header: React.FC = () => {
+interface HeaderProps {
+  /** true when the settings menu opens; false only when the user closes it on the home screen.
+   *  Opening a page from the menu reports nothing: the home screen loses focus instead */
+  onMenuOpenChange?: (open: boolean) => void;
+}
+
+const Header: React.FC<HeaderProps> = ({ onMenuOpenChange }) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [isModalVisible, setIsModalVisible] = useState(false);
   const isMicMuted = useListeningStore((state) => state.isMicMuted);
@@ -27,7 +33,7 @@ const Header: React.FC = () => {
       '重置账户',
       '会清空所有聊天记录、记忆、人物和头像、观察记录，回到第一次使用的状态。API key 会保留。此操作无法撤销。',
       [
-        { text: '取消', style: 'cancel' },
+        { text: '取消', style: 'cancel', onPress: () => onMenuOpenChange?.(false) },
         {
           text: '重置',
           style: 'destructive',
@@ -106,10 +112,12 @@ const Header: React.FC = () => {
 
   const handleSettingsPress = () => {
     setIsModalVisible(true);
+    onMenuOpenChange?.(true);
   };
 
   const hideModal = () => {
     setIsModalVisible(false);
+    onMenuOpenChange?.(false);
   };
 
   return (

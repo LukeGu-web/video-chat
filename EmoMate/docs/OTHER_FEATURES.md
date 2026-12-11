@@ -78,7 +78,7 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 
 **自动续听**:STT 会话结束但没有有效话语时，分两种:会话跑满 1 秒且没出错(用户没说话、话被过滤)算正常结束,300ms 后重开;不到 1 秒或报了非致命错误(如 `audio-capture`、`busy`、`interrupted`)算失败，按 0.5s、1s、2s、4s、8s、10s(上限)退避后重启。一次正常结束或有效话语后重置。权限被拒等致命错误不重试，直到状态变化。常量 `MIN_HEALTHY_SESSION_MS`、`QUICK_RESTART_MS`。
 
-**停止监听的情形**:静音、App 进后台、首页失焦。静音开关在设置菜单里,状态持久化在 `listeningStore`,静音时首页左上显示 🔇。
+**停止监听的情形**:静音、App 进后台、用户在设置里(设置菜单打开,或从菜单进了别的页面)。用户在设置里时,摄像头、感知和主动开口也一起暂停;正在进行的回复照常说完。回到首页后主动开口从那一刻重新计时(`HomeScreen` 的 `isActive`、`useProactiveConversation` 的 `paused`)。静音开关在设置菜单里,状态持久化在 `listeningStore`,静音时首页左上显示 🔇。
 
 **重置账户**:设置菜单里的“重置账户”(所有模式可见)确认后调用 `capabilities/account` 的 `resetAllData()`,清空全部 MMKV、SQLite、Documents 下的头像/观察照片/TTS 缓存和内存状态,回到欢迎页;钥匙串里的 API key 保留。
 

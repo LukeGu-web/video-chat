@@ -82,6 +82,7 @@ src/
 - **Vision (visual moments):** Claude sees a photo only when the user asks ("what is this" / "你看看…" phrases, or the `look_at_camera` tool, offered on either camera when the scene is fresh and shows one face at most, recognized or not; not offered with two or more faces when one of them is not the user). Introduce photos only save an avatar. The photo goes into that turn's Claude request. Observation timeline screen with deletion; photos kept 7 days. Code in `capabilities/vision/moments/`. Details: `docs/EMOTION_VISION.md`.
 - **Continuous listening:** in normal mode the home screen listens automatically (half-duplex: no listening during the AI's turn). Pure state machine `capabilities/listen/listeningMachine.ts` + `speechFilter.ts`, wired by `useContinuousListening`. Mic mute switch lives in the settings menu (`listeningStore`). Debug mode listens the same way. Details: `docs/OTHER_FEATURES.md`.
 - **Proactive talk:** 1/2/3 minute silence stages, falling back to memory-based topic seeds. It only works while the app is in the foreground.
+- **Settings pause:** while the settings menu is open or a page opened from it is showing, the home screen pauses listening, camera, perception and proactive talk (`HomeScreen` `isActive`; `Header` `onMenuOpenChange`; `useProactiveConversation` `paused`). A reply already under way finishes; back on the home screen the silence timer starts over.
 - **Language:** auto-detected zh/en (`utils/languageDetection.ts`).
 
 ## Conventions

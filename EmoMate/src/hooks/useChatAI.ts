@@ -69,6 +69,8 @@ export interface ChatAIConfig {
   modelType?: 'haiku' | 'sonnet';
   apiKey?: string;
   enableTTS?: boolean; // 是否启用语音合成
+  /** The user is away from the home screen: no proactive lines (see useProactiveConversation) */
+  proactivePaused?: boolean;
   voiceId?: string; // TTS provider voice ID
   backgroundStory?: string; // Background story, part of the fixed (cached) block
   isVoiceMessage?: boolean; // 是否为语音消息
@@ -203,6 +205,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
   // Step 1.2: Use extracted proactive conversation hook
   const proactiveConversation = useProactiveConversation({
     enabled: isProactiveModeEnabled,
+    paused: initialConfig?.proactivePaused ?? false,
     messages,
     isLoading,
     isSpeaking: isStreamSpeaking,

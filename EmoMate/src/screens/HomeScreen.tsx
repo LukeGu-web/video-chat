@@ -40,6 +40,15 @@ import { useListeningStore } from '../store';
 // HomeScreen内容组件
 const HomeScreen: React.FC = () => {
   const isFocused = useIsFocused(); // Monitor screen focus state
+  // Settings menu open (pages opened from it make the screen lose focus instead)
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Back on the home screen after a page opened from the menu: the menu is closed
+  useEffect(() => {
+    if (isFocused) setMenuOpen(false);
+  }, [isFocused]);
+  // While the user is in settings everything pauses: listening, camera, proactive lines
+  // (a reply already under way finishes)
+  const isActive = isFocused && !menuOpen;
   const isMicMuted = useListeningStore((state) => state.isMicMuted);
   // Debug mode only adds observation tools (test panel, overlay, logs)
   const debug = isDebugMode();
@@ -76,7 +85,11 @@ const HomeScreen: React.FC = () => {
     stopSpeaking,
     currentSegment,
     sayProactively,
-  } = useChatAI({ personality: PERSONALITY_PROMPTS.gentle, enableTTS: true });
+  } = useChatAI({
+    personality: PERSONALITY_PROMPTS.gentle,
+    enableTTS: true,
+    proactivePaused: !isActive,
+  });
 
   // Memory trigger system: message count, silence, background, and startup checks
   useMemoryTriggers({
@@ -135,7 +148,7 @@ const HomeScreen: React.FC = () => {
   const perception = usePerception({
     recognition: faceRecognition,
     onUserEmotion: setFacialEmotion,
-    isActive: isFocused,
+    isActive,
   });
   presentLabelsRef.current = () => perception.presentFaces().map((f) => f.faceLabel);
   trackedFacesRef.current = perception.trackedFaces;
@@ -228,7 +241,7 @@ const HomeScreen: React.FC = () => {
     // Wait for the async support check; starting earlier fails with "not supported"
     enabled: isSupported,
     isMuted: isMicMuted,
-    isFocused,
+    isFocused: isActive,
     busy: isAILoading || isGenerating || isSpeaking,
     transcript,
     lastSession,
@@ -264,7 +277,7 @@ const HomeScreen: React.FC = () => {
           type={toastState.type}
         />
 
-        <Header />
+        <Header onMenuOpenChange={setMenuOpen} />
 
         {/* Main Content Area - Full screen with character at bottom */}
         <View className='justify-end flex-1'>
@@ -304,7 +317,7 @@ const HomeScreen: React.FC = () => {
           onSnapshot={perception.onSnapshot}
           captureNowRef={captureNowRef}
           onCameraPositionChange={perception.onCameraPositionChange}
-          isActive={isFocused} // Stop processing when screen loses focus
+          isActive={isActive} // Paused while the user is in settings
         />
 
         {/* Debug mode: test panel for on-device testing */}

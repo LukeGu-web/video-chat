@@ -35,6 +35,9 @@ const MIC_OFF_WAIT_MS = 2000;
  */
 export interface ProactiveConversationConfig {
   enabled: boolean;
+  /** The user is away from the home screen (settings menu or a page opened from it):
+   *  no timer and no new lines; a line already playing finishes. Back: silence counts from then */
+  paused?: boolean;
   messages: ChatMessage[];
   isLoading: boolean;
   isSpeaking: boolean;
@@ -72,6 +75,7 @@ export const useProactiveConversation = (
 ): UseProactiveConversationReturn => {
   const {
     enabled,
+    paused = false,
     messages,
     isLoading,
     isSpeaking,
@@ -88,6 +92,9 @@ export const useProactiveConversation = (
   const proactiveTTSQueue = useRef<TTSQueue | null>(null);
   // Bumped by stopTimer: a line still waiting for the mic must not play afterwards
   const proactiveSpeechGen = useRef(0);
+  // Read inside timer callbacks, which keep the values of the render that started them
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   /**
    * Clear the proactive conversation timer
@@ -104,7 +111,7 @@ export const useProactiveConversation = (
    */
   const sendProactiveMessageInternal = useCallback(
     async (content: string) => {
-      if (!content.trim() || !enabled) return;
+      if (!content.trim() || !enabled || pausedRef.current) return;
 
       // Call the parent's message handler
       await onProactiveMessage(content);
@@ -163,9 +170,10 @@ export const useProactiveConversation = (
    * Implements graduated silence detection
    */
   const startTimer = useCallback(() => {
-    if (!enabled || isLoading || isSpeaking) {
+    if (!enabled || pausedRef.current || isLoading || isSpeaking) {
       console.log('[ProactiveConversation] Timer not started:', {
         enabled,
+        paused: pausedRef.current,
         isLoading,
         isSpeaking,
       });
@@ -245,6 +253,22 @@ export const useProactiveConversation = (
       }, 1000);
     }
   }, [enabled, isLoading, isSpeaking, startTimer, stopTimer]);
+
+  // Away from the home screen: drop the silence timer (a playing line finishes).
+  // Back: count the silence from now
+  const startTimerRef = useRef(startTimer);
+  startTimerRef.current = startTimer;
+  const wasPaused = useRef(paused);
+  useEffect(() => {
+    if (paused === wasPaused.current) return;
+    wasPaused.current = paused;
+    if (paused) {
+      clearTimer();
+    } else {
+      lastUserMessageTime.current = Date.now();
+      startTimerRef.current();
+    }
+  }, [paused, clearTimer]);
 
   // Cleanup on unmount
   useEffect(() => {
