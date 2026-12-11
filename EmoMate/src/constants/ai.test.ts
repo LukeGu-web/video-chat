@@ -70,3 +70,21 @@ describe('lengthGuidance', () => {
     expect(lengthGuidance('storytelling')).toBe('可以详细讲述');
   });
 });
+
+describe('toolInputOverhead follows gmailEnabled', () => {
+  const load = (enabled: boolean) => {
+    let mod!: typeof import('./ai');
+    jest.isolateModules(() => {
+      jest.doMock('../capabilities/assistant/gmail/gmailConfig', () => ({ gmailEnabled: () => enabled }));
+      mod = require('./ai');
+    });
+    jest.dontMock('../capabilities/assistant/gmail/gmailConfig');
+    return mod;
+  };
+  test('Gmail on: room for a draft body inside the tool input', () => {
+    expect(load(true).CLAUDE_API_CONFIG.toolInputOverhead).toBe(1000);
+  });
+  test('Gmail off: task one value unchanged', () => {
+    expect(load(false).CLAUDE_API_CONFIG.toolInputOverhead).toBe(200);
+  });
+});

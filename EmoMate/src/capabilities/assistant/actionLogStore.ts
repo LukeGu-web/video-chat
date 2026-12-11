@@ -26,7 +26,7 @@ function undoWorkEntry(record: ActionRecord, newId: string | undefined, at: numb
   if (record.kind.startsWith('draft.')) {
     return { at, line: '撤销了 1 份草稿', privateLine: '撤销了 1 份草稿' };
   }
-  const what = record.kind.startsWith('event.') ? '日程' : record.kind.startsWith('draft.') ? '草稿' : '提醒';
+  const what = record.kind.startsWith('event.') ? '日程' : '提醒';
   const recreated = newId ? `(${what}重新建好了,新 id ${newId})` : '';
   return {
     at,

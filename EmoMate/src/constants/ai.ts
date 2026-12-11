@@ -1,4 +1,5 @@
 import { getClaudeApiKey, getFishAudioApiKey } from '../capabilities/apiKeys/keyStore';
+import { gmailEnabled } from '../capabilities/assistant/gmail/gmailConfig';
 import { AI_PERSONALITY } from './personality';
 import aiModelConfig from './ai-model-config.json';
 
@@ -38,8 +39,10 @@ export const CLAUDE_API_CONFIG = {
   visionTagOverhead: 60,
   // Room for the hidden <profile>/<asked> tags so a short reply does not cut them off
   profileTagOverhead: 60,
-  // Room for tool_use inputs (calendar calls are short) on every request that carries tools
-  toolInputOverhead: 200,
+  // Room for tool_use inputs on every request that carries tools. Calendar calls are short (200);
+  // with Gmail on, the input must fit a 3-4 sentence Chinese draft body plus JSON, or the
+  // tool_use input is cut off and arrives empty (1000).
+  toolInputOverhead: gmailEnabled() ? 1000 : 200,
 };
 
 /**

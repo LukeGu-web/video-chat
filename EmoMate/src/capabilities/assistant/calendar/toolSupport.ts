@@ -14,7 +14,7 @@ export const recordAction = (...a: Parameters<typeof import('../actionLogStore')
 // before being recognized again (turned away, left and came back). Give her the real reason
 // so she does not invent one ("别人发来的", "不在你的日历里").
 export const PRIVATE_REASON =
-  '画面里有你认不出的脸(可能是别人,也可能是用户自己还没被认出来)。要说原因就照这个说;用户说只有自己一个人,就请用户正对镜头再问一次。不要说成是日历本身的原因';
+  '画面里有你认不出的脸(可能是别人,也可能是用户自己还没被认出来)。要说原因就照这个说;用户说只有自己一个人,就请用户正对镜头再问一次。不要说成是日历或邮件本身的原因';
 export const PRIVATE_COUNT_NOTE = `具体内容不给你,只能说数量。${PRIVATE_REASON}。`;
 export const privateDone = (verb: '建' | '改' | '删') =>
   `已经${verb}好了。只说办好了,不要念标题、时间和地点。${PRIVATE_REASON}。`;

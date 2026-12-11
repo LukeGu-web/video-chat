@@ -16,5 +16,5 @@ describe('turnModel', () => {
 });
 
 describe('turnModel email', () => {
-  test.each(['帮我看看邮件', 'Gmail 里有新的吗'])('assistant: %s', (t) => expect(isAssistantUtterance(t)).toBe(true));
+  test.each(['帮我看看邮件', 'Gmail 里有新的吗', '帮我回他说周六可以', '回复一下老王', '回她一句'])('assistant: %s', (t) => expect(isAssistantUtterance(t)).toBe(true));
 });
