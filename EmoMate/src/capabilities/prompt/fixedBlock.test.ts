@@ -23,4 +23,13 @@ describe('fixed block', () => {
     }
     expect(REPLY_FORMAT).not.toContain('# 记下资料');
   });
+  it('fixed block contains the assistant rules once', () => {
+    const t = buildFixedBlock({ personality: 'P', canSpeak: true });
+    expect(t).toContain('# 助手');
+    expect(t).toContain('calendar_delete');
+    expect(t.match(/# 助手/g)).toHaveLength(1);
+  });
+  it('capability list mentions calendar and reminders', () => {
+    expect(formatCapabilities({ canSpeak: true })).toContain('- 你能帮用户查、记、改、删日历和提醒事项(见"助手"规则)。');
+  });
 });

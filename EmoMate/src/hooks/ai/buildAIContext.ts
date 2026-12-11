@@ -33,19 +33,25 @@ import {
   type FrameInput,
 } from '../../capabilities/prompt';
 
+import { formatNowLine } from '../../capabilities/assistant';
+
 export type { CacheableSystemBlock };
 
 export type ConversationType = 'simple' | 'normal' | 'detailed' | 'storytelling';
 
-/** Frame used when the turn has no frame facts (e.g. a turn not started by the conversation flow) */
-const NO_FRAME: FrameInput = {
+/**
+ * Frame used when the turn has no frame facts (e.g. a turn not started by the conversation flow).
+ * A function so the now line is the time of the request, not of module load.
+ */
+const noFrame = (): FrameInput => ({
+  nowLine: formatNowLine(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone),
   camera: null,
   unrecognizedOthers: 0,
   faceEmotion: null,
   objects: [],
   photo: null,
   lookOffered: false,
-};
+});
 
 /**
  * API request configuration of one turn
@@ -102,7 +108,7 @@ export function buildCacheableAPIRequestConfig(
     longTerm: memoryBlock ? buildLongTermBlock(memoryBlock) : undefined,
     rag: extras.rag ? formatRagSection(extras.rag) : undefined,
     shortTerm: config.turn?.shortTerm,
-    frame: buildFrameBlock(config.turn?.frame ?? NO_FRAME, extras.textEmotion, lengthGuidance(conversationType)),
+    frame: buildFrameBlock(config.turn?.frame ?? noFrame(), extras.textEmotion, lengthGuidance(conversationType)),
   });
 
   // Chat window: last 30 minutes, at most 10 messages; no cache point on the history

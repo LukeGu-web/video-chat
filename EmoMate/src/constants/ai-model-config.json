@@ -8,7 +8,8 @@
       "chat": "haiku",
       "memoryExtraction": "haiku",
       "emotionAnalysis": "haiku",
-      "vision": "haiku"
+      "vision": "haiku",
+      "assistant": "haiku"
     }
   },
   "fishAudio": {

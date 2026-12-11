@@ -14,6 +14,9 @@ import { useAIStatus } from '../../store/useAIStatus';
 import { usePerceptionDebugStore } from '../../store/perceptionDebugStore';
 import { usePeopleStore } from '../../store/peopleStore';
 import { clearAllTables } from '../../store/memoryDatabase';
+import { useWorkStore } from '../assistant/workStore';
+import { useActionLogStore } from '../assistant/actionLogStore';
+import { useAssistantSettings } from '../assistant/settingsStore';
 import { clearAskedName } from '../people/askNameState';
 import { clearKV } from '../people/peopleKV';
 import { clearFeedbackStorage } from '../retrieval/userFeedback';
@@ -48,6 +51,9 @@ export async function resetAllData(): Promise<void> {
     ['emotion store', () => useEmotionStore.getState().reset()],
     ['debug panel', () => useDebugPanelStore.getState().reset()],
     ['ai status', () => useAIStatus.getState().reset()],
+    ['assistant work', () => useWorkStore.getState().reset()],
+    ['assistant actions', () => useActionLogStore.getState().reset()],
+    ['assistant settings', () => useAssistantSettings.getState().reset()],
     ['perception debug', () => usePerceptionDebugStore.getState().set(null)],
     // Recognition: gallery cache and session faces
     ['gallery cache', () => resetGalleryCache()],

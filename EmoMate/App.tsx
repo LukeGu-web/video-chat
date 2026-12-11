@@ -10,6 +10,7 @@ import {
   HomeScreen,
   ChatHistoryScreen,
   ObservationTimelineScreen,
+  AssistantLogScreen,
   PeopleScreen,
   PersonDetailScreen,
   ApiKeysScreen,
@@ -159,6 +160,7 @@ export default function App() {
           <Stack.Screen name='Home' component={HomeScreen} />
           <Stack.Screen name='ChatHistory' component={ChatHistoryScreen} />
           <Stack.Screen name='ObservationTimeline' component={ObservationTimelineScreen} />
+          <Stack.Screen name='AssistantLog' component={AssistantLogScreen} />
           <Stack.Screen name='People' component={PeopleScreen} />
           <Stack.Screen name='PersonDetail' component={PersonDetailScreen} />
           <Stack.Screen

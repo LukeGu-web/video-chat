@@ -27,7 +27,7 @@ describe('getThinkingOff', () => {
 describe('model config', () => {
   test('getClaudeModelFor resolves every usage to a configured model id', () => {
     const configured = Object.values(CLAUDE_API_CONFIG.models);
-    for (const usage of ['chat', 'memoryExtraction', 'emotionAnalysis', 'vision'] as const) {
+    for (const usage of ['chat', 'memoryExtraction', 'emotionAnalysis', 'vision', 'assistant'] as const) {
       expect(configured).toContain(getClaudeModelFor(usage));
     }
   });

@@ -18,3 +18,13 @@ describe('buildShortTermBlock', () => {
     expect(t).toContain('me.age(你的年龄)');
   });
 });
+
+describe('assistant work section', () => {
+  it('is appended last', () => {
+    const t = buildShortTermBlock({ observations: 'O', followUp: 'F', assistantWork: '## 刚才帮用户做过的事\n- 15:02 x' })!;
+    expect(t.indexOf('## 你还不知道的事')).toBeLessThan(t.indexOf('## 刚才帮用户做过的事'));
+  });
+  it('alone still makes a block', () => {
+    expect(buildShortTermBlock({ observations: '', assistantWork: '## 刚才帮用户做过的事\n- x' })).toContain('- x');
+  });
+});

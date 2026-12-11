@@ -19,6 +19,16 @@ import { buildMemoryContext } from './ai/buildMemoryContext'; // Memory block in
 import { useMemoryStore } from '../store/memoryStore'; // Memory store for profile and preferences
 import { usePeopleStore } from '../store/peopleStore';
 import { formatPeopleBlock } from '../capabilities/people';
+import {
+  pickTurnModel,
+  toolDefinitions,
+  runToolCall,
+  runToolLoop,
+  parseToolTurn,
+  type ApiMessage,
+  type ParsedTurn,
+  type ToolContext,
+} from '../capabilities/assistant';
 import { useProactiveConversation } from './ai/useProactiveConversation'; // Proactive conversation system (Step 1.2: Refactoring)
 import { detectUserEmotionFromText } from '../utils/emotionDetection'; // Emotion detection (Step 1.3: Refactoring)
 import {
@@ -49,13 +59,6 @@ import { useChatStore, ChatMessage } from '../store/chatStore'; // Chat history 
 import { useUserStore } from '../store/userStore'; // User preferences and language state
 import { detectLanguage } from '../utils/languageDetection'; // Language detection
 import { reportKeyRejected } from '../capabilities/apiKeys/keyRejection'; // Key rejected (401) notification
-import {
-  LOOK_TOOL,
-  buildLookFollowUpMessages,
-  parseStreamOutcome,
-  type ApiMessage,
-  type AttachedMoment,
-} from '../capabilities/vision/moments';
 import type { FrameInput } from '../capabilities/prompt';
 
 // Re-export ChatMessage for convenience
@@ -66,6 +69,8 @@ export interface ChatAIConfig {
   modelType?: 'haiku' | 'sonnet';
   apiKey?: string;
   enableTTS?: boolean; // 是否启用语音合成
+  /** The user is away from the home screen: no proactive lines (see useProactiveConversation) */
+  proactivePaused?: boolean;
   voiceId?: string; // TTS provider voice ID
   backgroundStory?: string; // Background story, part of the fixed (cached) block
   isVoiceMessage?: boolean; // 是否为语音消息
@@ -77,25 +82,28 @@ export interface ChatAIConfig {
   turn?: { frame: FrameInput; shortTerm?: string };
   /**
    * Called when the first sentence of each streaming request is ready (e.g. to stop
-   * filler speech). A reply that uses the look tool spans two requests, so this may
-   * fire twice; callers must treat it idempotently.
+   * filler speech). A reply that uses tools spans several requests, so this may
+   * fire more than once; callers must treat it idempotently.
    */
   onFirstSentence?: () => void;
   /**
-   * look_at_camera tool. Present = the tool definition is sent (keeps the cache prefix
-   * stable); offer decides tool_choice auto/none for the first request.
+   * Assistant tools. Every request sends all tool definitions (stable cache prefix);
+   * ctx is what the tools run with.
    */
-  look?: {
-    offer: boolean;
-    capture: () => Promise<AttachedMoment | null>;
-    /** hadPreText: the reply already spoke something before calling the tool */
-    onLookStart?: (hadPreText: boolean) => void;
-    /** Who in the picture is already recognized (lookPeopleNote); goes next to the photo */
-    peopleNote?: string;
+  tools?: {
+    ctx: ToolContext;
+    /** Before a round's tools run; hadSpoken = this reply already spoke something (any round so far) */
+    onToolsStart?: (names: string[], hadSpoken: boolean) => void;
   };
 }
 
 /** What a finished reply produced, including the hidden observation bookkeeping */
+/** One reply's stop switch: set by stopSpeaking, read by the tool loop and the streaming request */
+interface ReplyAbort {
+  aborted: boolean;
+  xhr: XMLHttpRequest | null;
+}
+
 export interface SendMessageResult {
   replyText: string;
   observation: string | null;
@@ -178,6 +186,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
   // Phase 3: Global TTS queue reference for user interruption
   const currentTTSQueue = useRef<TTSQueue | null>(null);
+  // The reply in progress: stopSpeaking marks it aborted and cancels its streaming request
+  const currentReply = useRef<ReplyAbort | null>(null);
 
   // Phase 3: Streaming TTS state tracking
   const [isStreamGenerating, setIsStreamGenerating] = useState(false); // Claude streaming
@@ -195,6 +205,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
   // Step 1.2: Use extracted proactive conversation hook
   const proactiveConversation = useProactiveConversation({
     enabled: isProactiveModeEnabled,
+    paused: initialConfig?.proactivePaused ?? false,
     messages,
     isLoading,
     isSpeaking: isStreamSpeaking,
@@ -226,7 +237,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       | 'detailed'
       | 'storytelling' = 'normal',
     onSentence: (sentence: string, options?: TTSSynthesisOptions) => void,
-    extras: { rag?: string; textEmotion: string }
+    extras: { rag?: string; textEmotion: string },
+    abort: ReplyAbort = { aborted: false, xhr: null }
   ): Promise<{ text: string; hidden: HiddenTags; lookedMomentId: string | null }> => {
     // Get current language from user store
     const currentLanguage = useUserStore.getState().currentLanguage;
@@ -247,7 +259,6 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const hasVision = !!config.image || !!config.turn;
     // The <profile>/<asked> tag rules are in the fixed block on every turn
     const tagOverhead = CLAUDE_API_CONFIG.profileTagOverhead;
-    const look = config.look;
 
     // Only the current turn carries the photo; history stays text
     const firstMessages = (
@@ -256,32 +267,33 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         : apiConfig.contextMessages
     ) as ApiMessage[];
 
+    // One model per reply, picked once: every request of the tool loop reuses it
+    const lastUserText =
+      [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+    const replyModel = config.modelType ? apiConfig.model : pickTurnModel(lastUserText);
+
     const baseBody = {
-      model: apiConfig.model,
-      thinking: getThinkingOff(apiConfig.model),
+      model: replyModel,
+      thinking: getThinkingOff(replyModel),
       system: apiConfig.systemMessage, // Four blocks; cache points on fixed and long-term
       stop_sequences: ['用户:', 'User:', '---'],
       stream: true, // Enable streaming
-      // The tool definition rides on every user turn so the cache prefix stays stable;
-      // only tool_choice changes between turns
-      ...(look ? { tools: [LOOK_TOOL] } : {}),
+      // All tool definitions ride on every request in a fixed order so the cache prefix stays stable
+      tools: toolDefinitions(),
     };
 
-    const requestBody = {
-      ...baseBody,
-      max_tokens:
-        apiConfig.lengthConfig.maxTokens +
-        (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0) +
-        tagOverhead,
-      messages: firstMessages,
-      ...(look ? { tool_choice: { type: look.offer ? 'auto' : 'none' } } : {}),
-    };
+    // Tools are always sent, so every request has room for tool inputs
+    const maxTokens =
+      apiConfig.lengthConfig.maxTokens +
+      (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0) +
+      tagOverhead +
+      CLAUDE_API_CONFIG.toolInputOverhead;
 
-    // Sentence state shared by both requests of one reply
+    // Sentence state shared by all requests of one reply
     let fullText = '';
     let partialSentence = '';
     let rawBuffer = ''; // accumulates raw text to handle cross-chunk <action> blocks
-    let allRaw = ''; // the whole raw reply (both requests), for the hidden observation tags
+    let allRaw = ''; // the whole raw reply (all requests), for the hidden observation tags
     let prevCleanCommitted = 0; // tracks cleanText length from previous iteration
     let pendingHint: string | null = null; // attached to the next enqueued sentence
     let sentInRequest = 0; // sentences emitted by the current request
@@ -290,6 +302,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const sentenceEndings = ['。', '！', '？', '~', '…', '呢', '哦', '啊', '呀'];
 
     const emitSentence = (sentence: string, options?: TTSSynthesisOptions) => {
+      // Nothing more is spoken once the user stopped the reply
+      if (abort.aborted) return;
       // onFirstSentence fires once per streaming request (callers treat it idempotently)
       if (sentInRequest === 0) config.onFirstSentence?.();
       sentInRequest++;
@@ -377,6 +391,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const streamRequest = (body: object): Promise<string> =>
       new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
+        abort.xhr = xhr;
         xhr.open('POST', CLAUDE_API_CONFIG.baseURL, true);
         xhr.responseType = 'text'; // Important for streaming
 
@@ -430,49 +445,58 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           reject(new Error('Network request failed'));
         };
 
+        // Stopped by the user: what streamed so far is kept, the tool loop ends on its aborted check
+        xhr.onabort = () => {
+          resolve(xhr.responseText ?? '');
+        };
+
         xhr.send(JSON.stringify(body));
       });
 
-    // First request
-    const firstResponse = await streamRequest(requestBody);
-    const firstRaw = allRaw;
-    const outcome = parseStreamOutcome(firstResponse);
-    // Speak the text before the tool call (e.g. "我看看") even without an ending mark
-    flushPartial();
-
+    // The look tool reports the photo it took; it becomes the reply's lookedMomentId
     let lookedMomentId: string | null = null;
-    if (
-      look?.offer &&
-      outcome.stopReason === 'tool_use' &&
-      outcome.toolUse?.name === LOOK_TOOL.name
-    ) {
-      const hadPreText = sentInRequest > 0;
-      look.onLookStart?.(hadPreText);
+    const tools = config.tools;
+    const ctx: ToolContext | null = tools
+      ? {
+          ...tools.ctx,
+          onLookedMoment: (momentId) => {
+            lookedMomentId = momentId;
+            tools.ctx.onLookedMoment(momentId);
+          },
+          // A tool that reaches the picker after the user stopped gets no card
+          pickCalendar: (entity) => (abort.aborted ? Promise.resolve(null) : tools.ctx.pickCalendar(entity)),
+        }
+      : null;
 
-      let moment: AttachedMoment | null = null;
-      try {
-        moment = await look.capture();
-      } catch (err) {
-        console.warn('[ChatAI] look capture failed:', err);
-      }
-      lookedMomentId = moment?.momentId ?? null;
-
-      // Second request: same prefix, the tool result with the photo, and no further looks
+    // One request of the loop: streams speech, then hands back the whole parsed turn
+    const request = async (messages: ApiMessage[], lastRound: boolean): Promise<ParsedTurn> => {
       sentInRequest = 0;
-      await streamRequest({
+      const responseText = await streamRequest({
         ...baseBody,
-        max_tokens: apiConfig.lengthConfig.maxTokens + CLAUDE_API_CONFIG.visionTagOverhead + tagOverhead,
-        tool_choice: { type: 'none' },
-        messages: buildLookFollowUpMessages(
-          firstMessages,
-          firstRaw,
-          outcome.toolUse.id,
-          moment?.base64 ?? null,
-          look.peopleNote
-        ),
+        max_tokens: maxTokens,
+        messages,
+        // Only the forced last round turns tools off
+        ...(lastRound ? { tool_choice: { type: 'none' } } : {}),
       });
-      flushPartial();
-    }
+      // Speak the text before a tool call (e.g. "我看看") even without an ending mark
+      if (!abort.aborted) flushPartial();
+      return parseToolTurn(responseText);
+    };
+
+    const loop = await runToolLoop({
+      messages: firstMessages,
+      request,
+      execute: (call) =>
+        abort.aborted
+          ? Promise.resolve({ isError: true, content: [{ type: 'text' as const, text: '用户让停下了,没有执行' }] })
+          : ctx
+            ? runToolCall(call, ctx)
+            : Promise.resolve({ isError: true, content: [{ type: 'text' as const, text: '工具出错了:现在用不了工具' }] }),
+      onToolsStart: tools?.onToolsStart,
+      spokeInRound: () => sentInRequest > 0,
+      aborted: () => abort.aborted,
+    });
+    debugLog('Assistant', 'tool loop ended', { rounds: loop.rounds });
 
     // Validate and optimize final response (Layer 3 safety check)
     const optimizedResponse = validateAndOptimizeResponse(fullText, conversationType);
@@ -578,6 +602,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
       // Store current TTS queue for potential interruption
       currentTTSQueue.current = ttsQueue;
+      const replyAbort: ReplyAbort = { aborted: false, xhr: null };
+      currentReply.current = replyAbort;
 
       try {
         // Phase 3: Set generating state
@@ -600,7 +626,8 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
               });
             }
           },
-          { rag: ragResult.context || undefined, textEmotion: detectedEmotion }
+          { rag: ragResult.context || undefined, textEmotion: detectedEmotion },
+          replyAbort
         );
 
         // Add AI message with full response
@@ -617,11 +644,16 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           ...(enhancedConfig?.image || lookedMomentId ? { sawPicture: true as const } : {}),
         };
 
-        // Save to persistent storage
-        addChatMessage(aiMessage);
+        // Save to persistent storage (a reply stopped before any word leaves no message)
+        if (!replyAbort.aborted || aiResponse.trim()) addChatMessage(aiMessage);
 
-        // Wait for TTS queue to finish
-        if (enhancedConfig?.enableTTS !== false) {
+        if (replyAbort.aborted) {
+          // Stopped by the user: the queue was cancelled, nothing left to wait for
+          setIsStreamGenerating(false);
+          setIsStreamSpeaking(false);
+          motionCoordinator.reset();
+        } else if (enhancedConfig?.enableTTS !== false) {
+          // Wait for TTS queue to finish
           debugLog('ChatAI', 'Phase 2: 等待TTS队列完成');
           // Set speaking BEFORE clearing generating so both state updates batch
           // in the same React render → aiStatus goes Thinking→Speaking, never Idle
@@ -670,17 +702,20 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         motionCoordinator.onStopVisemes();
         motionCoordinator.reset();
 
-        // Add error message
-        const errorMessage: ChatMessage = {
-          id: generateMessageId(),
-          role: 'assistant',
-          content: '抱歉，我现在无法回复。请稍后重试。',
-          timestamp: Date.now(),
-        };
+        // Add error message (not when the user stopped the reply)
+        if (!replyAbort.aborted) {
+          const errorMessage: ChatMessage = {
+            id: generateMessageId(),
+            role: 'assistant',
+            content: '抱歉，我现在无法回复。请稍后重试。',
+            timestamp: Date.now(),
+          };
 
-        // Save to persistent storage
-        addChatMessage(errorMessage);
+          // Save to persistent storage
+          addChatMessage(errorMessage);
+        }
       } finally {
+        if (currentReply.current === replyAbort) currentReply.current = null;
         setIsLoading(false);
       }
     },
@@ -707,6 +742,14 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
    */
   const stopSpeaking = useCallback(async () => {
     console.log('[ChatAI] 🛑 User interruption - stopping all audio');
+
+    // 0. Abort the reply in progress: no more tools, no more requests
+    const reply = currentReply.current;
+    if (reply && !reply.aborted) {
+      reply.aborted = true;
+      reply.xhr?.abort();
+      currentReply.current = null;
+    }
 
     // Phase 3: Clear ALL states (including isLoading)
     setIsLoading(false); // CRITICAL: Clear loading state to allow new messages

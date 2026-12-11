@@ -13,6 +13,8 @@ export function buildTurnFrame(args: {
   lookOffered: boolean;
   /** Ask the main user's name in this reply */
   askName?: boolean;
+  /** Current date and time line, see formatNowLine */
+  nowLine?: string;
   /** Who is in view (fresh scene only): the main user, other faces and the recognized names among them */
   people?: { meInView: boolean; meName: string | null; presentCount: number; recognizedNames: string[] };
 }): FrameInput {
@@ -28,6 +30,7 @@ export function buildTurnFrame(args: {
     photo,
     lookOffered: args.lookOffered,
     ...(args.askName ? { askName: true } : {}),
+    ...(args.nowLine ? { nowLine: args.nowLine } : {}),
     ...(scene && args.people ? peopleFacts(scene, args.people) : {}),
   };
 }

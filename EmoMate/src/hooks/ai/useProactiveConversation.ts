@@ -24,12 +24,20 @@ import { motionCoordinator } from '../../capabilities/motion';
 import { textToViseme } from '../../capabilities/speak/textToViseme';
 import { ChatMessage } from '../useChatAI';
 import { useTopicSeeds } from './useTopicSeeds';
+import { speakProactiveLine } from './proactiveSpeech';
+import { audioModeManager } from '../../utils/audioModeManager';
+
+// Longest wait for continuous listening to release the mic before a proactive line plays
+const MIC_OFF_WAIT_MS = 2000;
 
 /**
  * Proactive conversation hook configuration
  */
 export interface ProactiveConversationConfig {
   enabled: boolean;
+  /** The user is away from the home screen (settings menu or a page opened from it):
+   *  no timer and no new lines; a line already playing finishes. Back: silence counts from then */
+  paused?: boolean;
   messages: ChatMessage[];
   isLoading: boolean;
   isSpeaking: boolean;
@@ -67,6 +75,7 @@ export const useProactiveConversation = (
 ): UseProactiveConversationReturn => {
   const {
     enabled,
+    paused = false,
     messages,
     isLoading,
     isSpeaking,
@@ -81,6 +90,11 @@ export const useProactiveConversation = (
   const proactiveTimer = useRef<NodeJS.Timeout | null>(null);
   const hasShownProactiveMessage = useRef<boolean>(false);
   const proactiveTTSQueue = useRef<TTSQueue | null>(null);
+  // Bumped by stopTimer: a line still waiting for the mic must not play afterwards
+  const proactiveSpeechGen = useRef(0);
+  // Read inside timer callbacks, which keep the values of the render that started them
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   /**
    * Clear the proactive conversation timer
@@ -97,37 +111,49 @@ export const useProactiveConversation = (
    */
   const sendProactiveMessageInternal = useCallback(
     async (content: string) => {
-      if (!content.trim() || !enabled) return;
+      if (!content.trim() || !enabled || pausedRef.current) return;
 
       // Call the parent's message handler
       await onProactiveMessage(content);
 
       // Play TTS for proactive message
+      const gen = proactiveSpeechGen.current;
       setTimeout(async () => {
         try {
-          const voiceId = FISH_AUDIO_CONFIG.voices.lanlan;
-          const ttsQueue = new TTSQueue({
-            onItemStart: (item) => {
-              onSpeakingStateChange?.(true, item.text);
-              const { visemes, totalDuration } = textToViseme(item.text);
-              motionCoordinator.onVisemes({ visemes, totalDuration });
+          await speakProactiveLine(content, {
+            onSpeaking: (speaking, segment) => {
+              onSpeakingStateChange?.(speaking, segment);
+              // A failed playback never reaches onItemEnd: close the mouth here too
+              if (!speaking) motionCoordinator.onStopVisemes();
             },
-            onItemEnd: () => {
-              const status = ttsQueue.getStatus();
-              const isLastItem =
-                status.pending === 0 &&
-                status.ready === 0 &&
-                status.synthesizing === 0;
-              if (isLastItem) {
-                onSpeakingStateChange?.(false, '');
-                motionCoordinator.onStopVisemes();
-              }
+            waitMicOff: () => audioModeManager.whenNotRecording(MIC_OFF_WAIT_MS),
+            speak: async () => {
+              if (gen !== proactiveSpeechGen.current) return; // stopped while waiting
+              const voiceId = FISH_AUDIO_CONFIG.voices.lanlan;
+              const ttsQueue = new TTSQueue({
+                onItemStart: (item) => {
+                  onSpeakingStateChange?.(true, item.text);
+                  const { visemes, totalDuration } = textToViseme(item.text);
+                  motionCoordinator.onVisemes({ visemes, totalDuration });
+                },
+                onItemEnd: () => {
+                  const status = ttsQueue.getStatus();
+                  const isLastItem =
+                    status.pending === 0 &&
+                    status.ready === 0 &&
+                    status.synthesizing === 0;
+                  if (isLastItem) {
+                    onSpeakingStateChange?.(false, '');
+                    motionCoordinator.onStopVisemes();
+                  }
+                },
+              });
+              proactiveTTSQueue.current = ttsQueue;
+
+              await ttsQueue.enqueue(content, { voiceId, emotion: 'caring' });
+              await ttsQueue.waitForCompletion();
             },
           });
-          proactiveTTSQueue.current = ttsQueue;
-
-          await ttsQueue.enqueue(content, { voiceId, emotion: 'caring' });
-          await ttsQueue.waitForCompletion();
         } catch (error) {
           // TTS error handled silently
           console.warn('[ProactiveConversation] TTS error:', error);
@@ -144,9 +170,10 @@ export const useProactiveConversation = (
    * Implements graduated silence detection
    */
   const startTimer = useCallback(() => {
-    if (!enabled || isLoading || isSpeaking) {
+    if (!enabled || pausedRef.current || isLoading || isSpeaking) {
       console.log('[ProactiveConversation] Timer not started:', {
         enabled,
+        paused: pausedRef.current,
         isLoading,
         isSpeaking,
       });
@@ -202,6 +229,7 @@ export const useProactiveConversation = (
   const stopTimer = useCallback(() => {
     console.log('[ProactiveConversation] Stopping timer');
     clearTimer();
+    proactiveSpeechGen.current++;
 
     // Also stop any ongoing proactive TTS
     if (proactiveTTSQueue.current) {
@@ -225,6 +253,22 @@ export const useProactiveConversation = (
       }, 1000);
     }
   }, [enabled, isLoading, isSpeaking, startTimer, stopTimer]);
+
+  // Away from the home screen: drop the silence timer (a playing line finishes).
+  // Back: count the silence from now
+  const startTimerRef = useRef(startTimer);
+  startTimerRef.current = startTimer;
+  const wasPaused = useRef(paused);
+  useEffect(() => {
+    if (paused === wasPaused.current) return;
+    wasPaused.current = paused;
+    if (paused) {
+      clearTimer();
+    } else {
+      lastUserMessageTime.current = Date.now();
+      startTimerRef.current();
+    }
+  }, [paused, clearTimer]);
 
   // Cleanup on unmount
   useEffect(() => {

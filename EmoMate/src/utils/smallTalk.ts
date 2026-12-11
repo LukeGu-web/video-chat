@@ -119,6 +119,11 @@ function selectPhrase(
   return phrases[randomIndex];
 }
 
+export interface SmallTalkOptions {
+  /** Say only this line, once (non-visual waits such as calendar tools) */
+  oneLine?: string;
+}
+
 /**
  * Small Talk Manager
  * Manages dynamic small talk playback during object recognition
@@ -134,15 +139,19 @@ export class SmallTalkManager {
   private consecutiveFailures: number = 0;
   private readonly MAX_CONSECUTIVE_FAILURES = 2;
   private language: 'zh' | 'en' = 'zh';
+  /** A single line said once, without moving through the tiers */
+  private oneLine: string | null = null;
 
   constructor(
     onSpeak: (text: string) => Promise<void>,
     onStop?: () => void,
-    language: 'zh' | 'en' = 'zh'
+    language: 'zh' | 'en' = 'zh',
+    options?: SmallTalkOptions
   ) {
     this.onSpeakCallback = onSpeak;
     this.onStopCallback = onStop;
     this.language = language;
+    this.oneLine = options?.oneLine ?? null;
   }
 
   /**
@@ -173,7 +182,9 @@ export class SmallTalkManager {
       return;
     }
 
-    const phrase = selectPhrase(this.currentTier, this.language);
+    const phrase = this.oneLine
+      ? { text: this.oneLine, tier: this.currentTier, estimatedDuration: 0 }
+      : selectPhrase(this.currentTier, this.language);
 
     debugLog('SmallTalkManager', `Playing ${this.currentTier} tier`, {
       text: phrase.text,
@@ -210,8 +221,8 @@ export class SmallTalkManager {
       }
     }
 
-    // If still active after playing, schedule next tier
-    if (this.isActive && !this.aborted) {
+    // If still active after playing, schedule next tier (a single line never loops)
+    if (this.isActive && !this.aborted && !this.oneLine) {
       this.scheduleNextTier(phrase.estimatedDuration);
     }
   }
@@ -289,7 +300,8 @@ export class SmallTalkManager {
 export function createSmallTalkManager(
   onSpeak: (text: string) => Promise<void>,
   onStop?: () => void,
-  language: 'zh' | 'en' = 'zh'
+  language: 'zh' | 'en' = 'zh',
+  options?: SmallTalkOptions
 ): SmallTalkManager {
-  return new SmallTalkManager(onSpeak, onStop, language);
+  return new SmallTalkManager(onSpeak, onStop, language, options);
 }

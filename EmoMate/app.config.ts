@@ -50,6 +50,18 @@ export default ({ config }: ConfigContext): any => ({
         'Yume uses the photos you pick from your library as avatars of you and the people around you.',
       NSLocationWhenInUseUsageDescription:
         'Yume may use your location to provide contextual and personalized experiences with your AI companion.',
+      // Assistant: calendar and reminders (expo-calendar). iOS 17+ asks for
+      // full access; the older keys cover iOS 16 (deployment target 16.4).
+      NSCalendarsFullAccessUsageDescription:
+        'Yume reads and adds events in your calendars when you ask, like checking your schedule or noting down a plan.',
+      NSCalendarsUsageDescription:
+        'Yume reads and adds events in your calendars when you ask, like checking your schedule or noting down a plan.',
+      NSRemindersFullAccessUsageDescription:
+        'Yume reads and adds reminders when you ask, like noting down something you need to do.',
+      NSRemindersUsageDescription:
+        'Yume reads and adds reminders when you ask, like noting down something you need to do.',
+      // Assistant: check whether the Gmail app is installed before opening a draft in it
+      LSApplicationQueriesSchemes: ['googlegmail'],
     },
   },
   android: {
@@ -83,6 +95,8 @@ export default ({ config }: ConfigContext): any => ({
     'react-native-fast-tflite',
     // Library picker (PHPicker); keeps the permission strings from ios.infoPlist above
     'expo-image-picker',
+    // In-app browser sheet for the Google OAuth sign-in (expo-auth-session)
+    'expo-web-browser',
   ],
   extra: {
     eas: {

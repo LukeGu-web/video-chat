@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useRef } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { View, Text, ImageBackground, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
@@ -29,12 +29,26 @@ import {
   TestPanel,
 } from '../components';
 import { PerceptionCamera } from '../components/vision';
+import { CalendarPickerCard, type PickerCalendar } from '../components/assistant/CalendarPickerCard';
+import { UndoToast } from '../components/assistant/UndoToast';
+import { calendarApi } from '../capabilities/assistant/calendar/calendarApi';
+import { useActionLogStore } from '../capabilities/assistant/actionLogStore';
+import { createPickerQueue, type PickerQueue } from '../capabilities/assistant/pickerQueue';
 import { isDebugMode } from '../utils/debug';
 import { useListeningStore } from '../store';
 
 // HomeScreen内容组件
 const HomeScreen: React.FC = () => {
   const isFocused = useIsFocused(); // Monitor screen focus state
+  // Settings menu open (pages opened from it make the screen lose focus instead)
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Back on the home screen after a page opened from the menu: the menu is closed
+  useEffect(() => {
+    if (isFocused) setMenuOpen(false);
+  }, [isFocused]);
+  // While the user is in settings everything pauses: listening, camera, proactive lines
+  // (a reply already under way finishes)
+  const isActive = isFocused && !menuOpen;
   const isMicMuted = useListeningStore((state) => state.isMicMuted);
   // Debug mode only adds observation tools (test panel, overlay, logs)
   const debug = isDebugMode();
@@ -71,7 +85,11 @@ const HomeScreen: React.FC = () => {
     stopSpeaking,
     currentSegment,
     sayProactively,
-  } = useChatAI({ personality: PERSONALITY_PROMPTS.gentle, enableTTS: true });
+  } = useChatAI({
+    personality: PERSONALITY_PROMPTS.gentle,
+    enableTTS: true,
+    proactivePaused: !isActive,
+  });
 
   // Memory trigger system: message count, silence, background, and startup checks
   useMemoryTriggers({
@@ -130,7 +148,7 @@ const HomeScreen: React.FC = () => {
   const perception = usePerception({
     recognition: faceRecognition,
     onUserEmotion: setFacialEmotion,
-    isActive: isFocused,
+    isActive,
   });
   presentLabelsRef.current = () => perception.presentFaces().map((f) => f.faceLabel);
   trackedFacesRef.current = perception.trackedFaces;
@@ -168,6 +186,43 @@ const HomeScreen: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Default calendar picker: the tool loop waits on this promise. One card at a time:
+  // a second request (event and reminder in one round) opens after the first closes
+  const [picker, setPicker] = useState<{ entity: 'event' | 'reminder'; calendars: PickerCalendar[] } | null>(null);
+  const pickerQueue = useRef<PickerQueue<{ entity: 'event' | 'reminder'; calendars: PickerCalendar[] }> | null>(null);
+  if (!pickerQueue.current) pickerQueue.current = createPickerQueue(setPicker);
+  // Bumped by cancelPicker: a request still loading its calendars then opens no card
+  const pickerEpoch = useRef(0);
+
+  const pickCalendar = useCallback(async (entity: 'event' | 'reminder'): Promise<string | null> => {
+    const epoch = pickerEpoch.current;
+    // Access was already checked by the tool before it resolves the calendar
+    const calendars = await calendarApi.writableCalendars(entity);
+    if (calendars.length === 0 || epoch !== pickerEpoch.current) return null;
+    return pickerQueue.current!.request({ entity, calendars });
+  }, []);
+
+  const finishPick = useCallback((id: string | null) => pickerQueue.current!.finish(id), []);
+
+  // Closes the open card and every queued one (stop button, screen going away)
+  const cancelPicker = useCallback(() => {
+    pickerEpoch.current++;
+    pickerQueue.current!.cancelAll();
+  }, []);
+
+  // Never leave the tool loop hanging when the screen goes away
+  useEffect(() => cancelPicker, [cancelPicker]);
+
+  // Stop: aborts the reply's tool loop, and the picker it may be waiting on answers null
+  const handleStop = useCallback(() => {
+    stopSpeaking();
+    cancelPicker();
+  }, [stopSpeaking, cancelPicker]);
+
+  const lastAction = useActionLogStore((s) => s.lastAction);
+  const undoAction = useActionLogStore((s) => s.undo);
+  const clearLastAction = useActionLogStore((s) => s.clearLast);
+
   // One conversation turn, with the photo that belongs to it
   const { startConversation } = useAIConversationFlow({
     sendMessage,
@@ -176,6 +231,7 @@ const HomeScreen: React.FC = () => {
     setToast,
     smallTalkTTS,
     setLooking,
+    pickCalendar,
     recognition: faceRecognition,
     perception,
   });
@@ -185,7 +241,7 @@ const HomeScreen: React.FC = () => {
     // Wait for the async support check; starting earlier fails with "not supported"
     enabled: isSupported,
     isMuted: isMicMuted,
-    isFocused,
+    isFocused: isActive,
     busy: isAILoading || isGenerating || isSpeaking,
     transcript,
     lastSession,
@@ -221,7 +277,7 @@ const HomeScreen: React.FC = () => {
           type={toastState.type}
         />
 
-        <Header />
+        <Header onMenuOpenChange={setMenuOpen} />
 
         {/* Main Content Area - Full screen with character at bottom */}
         <View className='justify-end flex-1'>
@@ -242,8 +298,18 @@ const HomeScreen: React.FC = () => {
           </View>
         </View>
 
+        {picker && (
+          <CalendarPickerCard
+            entity={picker.entity}
+            calendars={picker.calendars}
+            onPick={finishPick}
+            onCancel={() => finishPick(null)}
+          />
+        )}
+        <UndoToast action={lastAction} onUndo={undoAction} onDismiss={clearLastAction} />
+
         {/* Stop chip only while the character speaks */}
-        <StopSpeakingOverlay visible={isSpeaking} onStop={stopSpeaking} />
+        <StopSpeakingOverlay visible={isSpeaking} onStop={handleStop} />
         <MicMutedIndicator visible={isMicMuted} />
 
         {/* Camera perception - only active when screen is focused */}
@@ -251,7 +317,7 @@ const HomeScreen: React.FC = () => {
           onSnapshot={perception.onSnapshot}
           captureNowRef={captureNowRef}
           onCameraPositionChange={perception.onCameraPositionChange}
-          isActive={isFocused} // Stop processing when screen loses focus
+          isActive={isActive} // Paused while the user is in settings
         />
 
         {/* Debug mode: test panel for on-device testing */}

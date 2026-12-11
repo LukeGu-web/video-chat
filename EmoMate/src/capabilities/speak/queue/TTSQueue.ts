@@ -287,6 +287,23 @@ export class TTSQueue implements ITTSQueue {
 
     // Play audio
     if (item.audioUri && !this.isCancelled) {
+      // A provider may report one failure several times (error callback and a rejected
+      // promise): the item must advance the queue exactly once, or later sentences are skipped
+      let settled = false;
+      const failItem = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        console.error(`[TTSQueue] ❌ Playback error for ${item.id}:`, error);
+        item.status = 'failed';
+        item.error = error.message;
+
+        if (this.config.onItemError) {
+          this.config.onItemError(item, error);
+        }
+
+        this.currentIndex++;
+        this.playNext();
+      };
       try {
         console.log(`[TTSQueue] 🔊 Playing ${item.id}: "${item.text}"`);
         item.status = 'playing';
@@ -302,6 +319,8 @@ export class TTSQueue implements ITTSQueue {
             console.log(`[TTSQueue] ▶️ Started playing ${item.id}`);
           },
           onEnd: async () => {
+            if (settled) return;
+            settled = true;
             // Check if cancelled during playback
             if (this.isCancelled) {
               console.log(`[TTSQueue] ⚠️ Playback completed but queue is cancelled, skipping cleanup`);
@@ -328,30 +347,10 @@ export class TTSQueue implements ITTSQueue {
               this.playNext();
             }
           },
-          onError: (error) => {
-            console.error(`[TTSQueue] ❌ Playback error for ${item.id}:`, error);
-            item.status = 'failed';
-            item.error = error.message;
-
-            if (this.config.onItemError) {
-              this.config.onItemError(item, error);
-            }
-
-            this.currentIndex++;
-            this.playNext();
-          },
+          onError: failItem,
         });
       } catch (error) {
-        console.error(`[TTSQueue] ❌ Playback error for ${item.id}:`, error);
-        item.status = 'failed';
-        item.error = error instanceof Error ? error.message : 'Unknown error';
-
-        if (this.config.onItemError) {
-          this.config.onItemError(item, error instanceof Error ? error : new Error(String(error)));
-        }
-
-        this.currentIndex++;
-        this.playNext();
+        failItem(error instanceof Error ? error : new Error(String(error)));
       }
     }
   }

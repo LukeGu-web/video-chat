@@ -38,6 +38,8 @@ export const CLAUDE_API_CONFIG = {
   visionTagOverhead: 60,
   // Room for the hidden <profile>/<asked> tags so a short reply does not cut them off
   profileTagOverhead: 60,
+  // Room for tool_use inputs (calendar calls are short) on every request that carries tools
+  toolInputOverhead: 200,
 };
 
 /**

@@ -20,6 +20,7 @@ export type RootStackParamList = {
   Home: undefined;
   ChatHistory: undefined;
   ObservationTimeline: undefined;
+  AssistantLog: undefined;
   People: undefined;
   PersonDetail: { personId: string };
   ApiKeys: { mode: 'setup' | 'edit' };
@@ -47,6 +48,8 @@ export type ObservationTimelineScreenNavigationProp = NativeStackNavigationProp<
   RootStackParamList,
   'ObservationTimeline'
 >;
+
+export type AssistantLogScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'AssistantLog'>;
 
 export type PeopleScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'People'>;
 

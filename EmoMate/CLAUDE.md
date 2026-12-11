@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working in the 
 
 EmoMate is a React Native (Expo) voice-first AI companion app. The user talks to **兰兰 (LanLan)**, a 3D VRM avatar rendered in a WebView (the `../character` project). She replies with Claude-generated text, Fish Audio TTS, emotion-driven expressions/motions and lip sync.
 
-**Direction (since 2026-12):** evolve from a chat companion into a personal-assistant agent (calendar + messages first, iOS only). See `docs/superpowers/specs/2026-12-01-assistant-v1-goals.md`. That spec is a goals document only — the design has not been approved, so do not implement it before the brainstorming/design step is done.
+**Direction (since 2026-12):** evolve from a chat companion into a personal-assistant agent (calendar + messages first, iOS only). See `docs/superpowers/specs/2026-12-01-assistant-v1-goals.md`. The design is `docs/superpowers/specs/2026-12-10-assistant-v1-design.md` (approved); task one (tool loop + calendar and reminders) is merged into main, built from `docs/superpowers/plans/2026-12-11-assistant-calendar.md`; part of its device test is still open (checklist in `docs/TODO.md`). Task two (Gmail drafts) has not started.
 
 ## Stack (verify against `package.json`)
 
@@ -50,6 +50,7 @@ Copy `.env.example` to `.env` (git-ignored). Variables read by `app.config.ts`:
 ```
 src/
 ├── capabilities/     # domain modules, each with an index.ts barrel
+│   ├── assistant/    # tool loop, tool registry, calendar + reminder tools, edit policy, action log with undo, working memory, privacy predicate, per-reply model choice
 │   ├── apiKeys/      # user-supplied API keys: Keychain store, validation, key-rejected event
 │   ├── people/       # people memory: profile + people tables, merge rules, avatars, follow-up questions
 │   ├── perception/   # local perception: one camera frame output, face tracking + object detection, pure reducers, passive events
@@ -71,6 +72,7 @@ src/
 ## Key systems
 
 - **Conversation:** `hooks/useChatAI.ts` streams Claude over SSE (via XHR), splits sentences, feeds `TTSQueue`, parses `<action>` tags. The system prompt is four blocks built by `capabilities/prompt/` (fixed, long-term memory + RAG, short-term memory, current frame) and assembled in `hooks/ai/buildAIContext.ts`; cache points only after the fixed block and the long-term memory block. The chat window is the last 30 minutes, at most 10 messages. `buildMemoryContext.ts` builds the long-term memory text (cached with block 2).
+- **Assistant (task one):** `capabilities/assistant/`. Chat replies run through a multi-round tool loop (`toolLoop.ts`, at most 5 rounds, calls of a round run in parallel; the forced 6th request uses `tool_choice: none`). Every request carries all tool definitions in the fixed `ASSISTANT_TOOLS` order (strict schemas); `max_tokens` is +200 on every reply (length is steered by the prompt). Tools: `look_at_camera`, calendar (`calendar/`: read, create, update, delete with a default event calendar) and reminders. Event edits are limited: only events in the user's default event calendar or calendars she has written to (expo-calendar cannot tell shared calendars apart), no attendees, not from other organizers, writable calendar; recurring events: one occurrence only, with confirmation; deleting a recurring event is refused. Date-only reminder due times are rejected. Every write goes into the action log (MMKV, 30 days) with undo (undo toast + "助手记录" screen; undoing a moved recurring occurrence looks it up by its new start). The model (`usage.assistant`, Haiku by default) is chosen once per reply by a keyword regex on the utterance (`turnModel.ts`); Sonnet uses thinking `between_tools`. Privacy: `canSharePrivate` is checked when each private tool runs (and again before details are returned); anyone besides the recognized main user in view means counts only. Working memory (last 30 minutes, 10 entries, plus a line after each successful undo) goes into the short-term block and never into memory extraction. Filler speech (only while she has said nothing yet in the reply; a filler would cut into her speech, one shared audio player): `look_at_camera` keeps its looping visual small talk; other tools get one line per reply (`toolFiller.ts`), stopped before the default-calendar picker card opens (picker cards queue, one at a time). The stop button aborts the reply's tool loop (cancels the streaming request, no further tools or requests) and closes any picker card with no choice. The frame block carries a "现在是…" line. The "助手记录" screen asks for calendar permission only when the user taps a default calendar row.
 - **Memory:** people memory (the main user + people around them, notes, avatars) and episodes/facts in SQLite, preferences in MMKV; extraction keeps a persisted "analyzed up to" cursor; users view and correct people on the "人物" screen (`capabilities/people/`). Extraction runs before messages leave the chat window (9 unanalyzed messages or the oldest 25 minutes old), on silence, background and startup. Short-term memory (people seen earlier, recent changes, follow-up questions) covers the last 30 minutes. Details: `docs/MEMORY_SYSTEM.md`.
 - **TTS:** `TTSQueue` synthesises up to 2 sentences in parallel and plays them in order. Provider is Fish Audio; config in `FISH_AUDIO_CONFIG` (`constants/ai.ts`). Details: `docs/TTS_FEATURES.md`.
 - **Avatar control:** `CharacterWebView` sends `VRMCommand`s (see `types/vrm.ts`) to the WebView. `MotionCoordinator` decides which expression/preset/VRMA clip to play based on TTS, thinking and camera-emotion state. The AI requests motions with `<action>{"emotion":"laugh"}` or a VRMA clip name, parsed by `utils/parseVRMAction.ts`. Details: `docs/VRMA_ANIMATION_GUIDE.md`, `../character/CLAUDE.md`.
@@ -80,6 +82,7 @@ src/
 - **Vision (visual moments):** Claude sees a photo only when the user asks ("what is this" / "你看看…" phrases, or the `look_at_camera` tool, offered on either camera when the scene is fresh and shows one face at most, recognized or not; not offered with two or more faces when one of them is not the user). Introduce photos only save an avatar. The photo goes into that turn's Claude request. Observation timeline screen with deletion; photos kept 7 days. Code in `capabilities/vision/moments/`. Details: `docs/EMOTION_VISION.md`.
 - **Continuous listening:** in normal mode the home screen listens automatically (half-duplex: no listening during the AI's turn). Pure state machine `capabilities/listen/listeningMachine.ts` + `speechFilter.ts`, wired by `useContinuousListening`. Mic mute switch lives in the settings menu (`listeningStore`). Debug mode listens the same way. Details: `docs/OTHER_FEATURES.md`.
 - **Proactive talk:** 1/2/3 minute silence stages, falling back to memory-based topic seeds. It only works while the app is in the foreground.
+- **Settings pause:** while the settings menu is open or a page opened from it is showing, the home screen pauses listening, camera, perception and proactive talk (`HomeScreen` `isActive`; `Header` `onMenuOpenChange`; `useProactiveConversation` `paused`). A reply already under way finishes; back on the home screen the silence timer starts over.
 - **Language:** auto-detected zh/en (`utils/languageDetection.ts`).
 
 ## Conventions
@@ -93,7 +96,7 @@ src/
 
 - iOS builds must go through EAS (local Xcode 16.1 is too old for Expo SDK 55+). The SDK 58 upgrade is code-complete (type check, `expo-doctor` and a JS export pass) but has not been run on a device yet.
 - MotionCoordinator has not had a full manual smoke test yet.
-- Unit tests cover pure logic only (parseVRMAction, model config, API key store/validation, key screen); no linter, no CI.
+- Unit tests (jest) cover pure logic and stores (prompt blocks, perception reducers, listening machine, API keys, assistant tool loop / calendar tools / edit policy / action log, ...); no linter, no CI. The assistant tools (calendar, reminders, undo) have not been tried on a device yet.
 - Hand-written keyframe presets look mechanical; VRMA clips are the preferred direction.
 - Diagrams in `docs/diagrams/` do not yet show MotionCoordinator.
 

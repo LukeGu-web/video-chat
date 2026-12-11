@@ -17,6 +17,7 @@ The **Video Chat** repository contains a multi-project ecosystem for VRM charact
 - **Perception Module**: ✅ Local face tracking + object detection, passive events in the observation log; Claude sees a photo only when the user asks
 - **Visual Moments**: ✅ On-request photos (phrases or `look_at_camera`), sent with that turn (Claude Vision) + observation timeline
 - **RAG System**: ✅ Retrieval-Augmented Generation for context-aware responses
+- **Assistant (task one)**: ✅ merged (tool loop, calendar + reminders with undo, action log); part of the device test still open (`EmoMate/docs/TODO.md` §6)
 - **Capabilities-Based Architecture**: ✅ Modular capability modules (speak/listen/vision/motion/emotion/retrieval)
 - **Cross-Platform Compatibility**: ✅ Mobile and web integration
 
@@ -179,6 +180,7 @@ video-chat/
 - 3-stage silence detection: 1min / 2min / 3min
 - Memory-based topic seeds as fallback (via `useTopicSeeds`)
 - Context-aware topic selection from conversation history
+- Paused while the user is in settings (menu open or a page opened from it), together with listening and the camera; a reply under way finishes
 
 #### VRM / Motion System
 

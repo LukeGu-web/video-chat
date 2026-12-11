@@ -20,6 +20,7 @@ import { FISH_AUDIO_CONFIG } from '../constants/ai';
 import type { ChatAIConfig, SendMessageResult } from './useChatAI';
 import {
   formatObservationsForPrompt,
+  LOOK_TOOL_NAME,
   lookPeopleNote,
   shouldOfferLookTool,
   type AttachedMoment,
@@ -38,6 +39,7 @@ import {
   shouldAskName,
   type FollowUpState,
 } from '../capabilities/people';
+import { formatNowLine } from '../capabilities/assistant';
 import { loadKV, saveKV } from '../capabilities/people/peopleKV';
 import { usePeopleStore } from '../store/peopleStore';
 import { debugLog, isDebugMode } from '../utils/debug';
@@ -48,6 +50,7 @@ import {
   type UseFaceRecognitionReturn,
 } from '../capabilities/people/recognition';
 import { mergePresentFaces, type UsePerceptionReturn } from '../capabilities/perception';
+import { canSharePrivate, formatWorkSection, selectWorkEntries, toolFillerLine, useWorkStore } from '../capabilities/assistant';
 import { buildShortTermBlock, buildTurnFrame, nameSectionIncluded } from '../capabilities/prompt';
 import { askedNameSession, markNameAsked } from '../capabilities/people/askNameState';
 
@@ -74,6 +77,9 @@ export interface AIConversationFlowConfig {
 
   setLooking?: (value: boolean) => void;
 
+  /** Asks the user for a default calendar / reminder list; null = dismissed */
+  pickCalendar: (entity: 'event' | 'reminder') => Promise<string | null>;
+
   /** Face recognition: who is in this turn's photo and in view */
   recognition?: Pick<
     UseFaceRecognitionReturn,
@@ -88,7 +94,7 @@ export interface AIConversationFlowConfig {
   /** Live camera perception: the scene right now and who is in view */
   perception: Pick<
     UsePerceptionReturn,
-    'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneFacts' | 'meAlone' | 'meEmbedding' | 'meInView'
+    'getPosition' | 'isFresh' | 'lookBlockedByPeople' | 'presentFaces' | 'sceneFacts' | 'meAlone' | 'meEmbedding' | 'meInView' | 'trackedFaces'
   >;
 }
 
@@ -99,7 +105,7 @@ export interface UseAIConversationFlowReturn {
 export const useAIConversationFlow = (
   config: AIConversationFlowConfig
 ): UseAIConversationFlowReturn => {
-  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, recognition, perception } =
+  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, recognition, perception, pickCalendar } =
     config;
 
   const smallTalkManagerRef = useRef<SmallTalkManager | null>(null);
@@ -124,12 +130,15 @@ export const useAIConversationFlow = (
       try {
         const moment = await visualMoments.takeForUtterance({ text: inputText });
 
-        const startSmallTalk = () => {
+        // oneLine: say only that line once (non-look tools); without it the visual small talk loops
+        const startSmallTalk = (oneLine?: string) => {
           if (!smallTalkTTS) return;
           stopSmallTalk();
           const manager = createSmallTalkManager(
             (text) => smallTalkTTS.speak(text, { voiceId: FISH_AUDIO_CONFIG.voices.lanlan }),
-            () => smallTalkTTS.stop()
+            () => smallTalkTTS.stop(),
+            'zh',
+            oneLine ? { oneLine } : undefined
           );
           smallTalkManagerRef.current = manager;
           manager.start();
@@ -200,6 +209,7 @@ export const useAIConversationFlow = (
           photo: sendImage ? 'sent' : moment ? 'kept-on-phone' : null,
           lookOffered,
           askName,
+          nowLine: formatNowLine(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone),
           // Main user presence and the likely speaker (identity claims follow recognition)
           people: {
             meInView,
@@ -220,12 +230,18 @@ export const useAIConversationFlow = (
           recentLines: peopleParts?.recentLines,
           observations: formatObservationsForPrompt(entries, session.sessionId, Date.now()),
           followUp,
+          assistantWork: formatWorkSection(
+            selectWorkEntries(useWorkStore.getState().entries, Date.now()),
+            canSharePrivate(perception.trackedFaces()?.faces ?? null)
+          ),
         });
 
         // Look tool timing, measured from the end of the utterance
         let lookStartedAt: number | null = null;
         let lookPhotoReadyAt: number | null = null;
         let lookTimingLogged = false;
+        // The non-look filler line is said once per reply, not once per tool round
+        let toolFillerSaid = false;
 
         let result: SendMessageResult | undefined;
         try {
@@ -236,24 +252,51 @@ export const useAIConversationFlow = (
             image: sendImage && moment ? { base64: moment.base64 } : undefined,
             momentId: moment?.momentId,
             turn: { frame, shortTerm },
-            // Always sent so the tool definition keeps the cache prefix stable
-            look: {
-              offer: lookOffered,
-              peopleNote: lookPeopleNote(lookPeople),
-              capture: async () => {
-                const looked = await visualMoments.captureForLook();
-                lookPhotoReadyAt = Date.now();
-                return looked;
+            // Tool definitions are always sent (stable cache prefix); the frame block says
+            // whether look is allowed this turn, and the look tool refuses when it is not
+            tools: {
+              ctx: {
+                now: () => new Date(),
+                // Re-checked whenever a tool runs: someone may walk in mid-reply
+                canSharePrivate: () => canSharePrivate(perception.trackedFaces()?.faces ?? null),
+                look: {
+                  offered: lookOffered,
+                  peopleNote: lookPeopleNote(lookPeople),
+                  capture: async () => {
+                    const looked = await visualMoments.captureForLook();
+                    lookPhotoReadyAt = Date.now();
+                    return looked;
+                  },
+                },
+                // useChatAI returns the looked moment as lookedMomentId
+                onLookedMoment: () => {},
+                // The picker card waits for the user: she stops talking before it opens
+                pickCalendar: (entity) => {
+                  stopSmallTalk();
+                  return pickCalendar(entity);
+                },
               },
-              onLookStart: (hadPreText) => {
-                lookStartedAt = Date.now();
-                if (isDebugMode()) useDebugPanelStore.getState().markLook();
-                setLooking?.(true);
-                // Nothing was said before the tool call: fill the silence while she looks
-                if (!hadPreText) startSmallTalk();
+              onToolsStart: (names, hadSpoken) => {
+                // A refused look (not offered this turn) takes no photo: no looking state
+                if (names.includes(LOOK_TOOL_NAME) && lookOffered) {
+                  lookStartedAt = Date.now();
+                  if (isDebugMode()) useDebugPanelStore.getState().markLook();
+                  setLooking?.(true);
+                }
+                // Nothing was said in this reply yet: fill the silence while the tools run.
+                // (Once she spoke, a filler would cut into her speech: one shared audio player.)
+                // Look keeps its visual small talk; other tools get one neutral line per reply
+                if (!hadSpoken) {
+                  const line = toolFillerLine(names);
+                  if (line === null) startSmallTalk();
+                  else if (!toolFillerSaid) {
+                    toolFillerSaid = true;
+                    startSmallTalk(line);
+                  }
+                }
               },
             },
-            // Called once per streaming request; a look turn has two
+            // Called once per streaming request; a tool turn has several
             onFirstSentence: () => {
               stopSmallTalk();
               const now = Date.now();
@@ -333,7 +376,7 @@ export const useAIConversationFlow = (
         setToast(error instanceof Error ? error.message : '对话处理失败', 'error');
       }
     },
-    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk, recognition, perception]
+    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk, recognition, perception, pickCalendar]
   );
 
   return { startConversation };
