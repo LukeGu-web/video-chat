@@ -77,6 +77,9 @@ export interface AIConversationFlowConfig {
 
   setLooking?: (value: boolean) => void;
 
+  /** Asks the user for a default calendar / reminder list; null = dismissed */
+  pickCalendar: (entity: 'event' | 'reminder') => Promise<string | null>;
+
   /** Face recognition: who is in this turn's photo and in view */
   recognition?: Pick<
     UseFaceRecognitionReturn,
@@ -102,7 +105,7 @@ export interface UseAIConversationFlowReturn {
 export const useAIConversationFlow = (
   config: AIConversationFlowConfig
 ): UseAIConversationFlowReturn => {
-  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, recognition, perception } =
+  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, recognition, perception, pickCalendar } =
     config;
 
   const smallTalkManagerRef = useRef<SmallTalkManager | null>(null);
@@ -262,8 +265,7 @@ export const useAIConversationFlow = (
                 },
                 // useChatAI returns the looked moment as lookedMomentId
                 onLookedMoment: () => {},
-                // The default calendar card comes later; until then there is no calendar to pick
-                pickCalendar: () => Promise.reject(new Error('还没选默认日历')),
+                pickCalendar,
               },
               onToolsStart: (names, hadPreText) => {
                 // A refused look (not offered this turn) takes no photo: no looking state

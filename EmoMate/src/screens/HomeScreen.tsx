@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useRef } from 'react';
+import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { View, Text, ImageBackground, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from '@react-navigation/native';
@@ -29,6 +29,10 @@ import {
   TestPanel,
 } from '../components';
 import { PerceptionCamera } from '../components/vision';
+import { CalendarPickerCard, type PickerCalendar } from '../components/assistant/CalendarPickerCard';
+import { UndoToast } from '../components/assistant/UndoToast';
+import { calendarApi } from '../capabilities/assistant/calendar/calendarApi';
+import { useActionLogStore } from '../capabilities/assistant/actionLogStore';
 import { isDebugMode } from '../utils/debug';
 import { useListeningStore } from '../store';
 
@@ -168,6 +172,38 @@ const HomeScreen: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Default calendar picker: the tool loop waits on this promise
+  const [picker, setPicker] = useState<{
+    entity: 'event' | 'reminder';
+    calendars: PickerCalendar[];
+    resolve: (id: string | null) => void;
+  } | null>(null);
+  const pickerRef = useRef(picker);
+  pickerRef.current = picker;
+
+  const pickCalendar = useCallback(async (entity: 'event' | 'reminder'): Promise<string | null> => {
+    // Access was already checked by the tool before it resolves the calendar
+    const calendars = await calendarApi.writableCalendars(entity);
+    if (calendars.length === 0) return null;
+    return new Promise<string | null>((resolve) => {
+      // A newer request replaces an open card: the older one counts as dismissed
+      pickerRef.current?.resolve(null);
+      setPicker({ entity, calendars, resolve });
+    });
+  }, []);
+
+  const finishPick = useCallback((id: string | null) => {
+    pickerRef.current?.resolve(id);
+    setPicker(null);
+  }, []);
+
+  // Never leave the tool loop hanging when the screen goes away
+  useEffect(() => () => pickerRef.current?.resolve(null), []);
+
+  const lastAction = useActionLogStore((s) => s.lastAction);
+  const undoAction = useActionLogStore((s) => s.undo);
+  const clearLastAction = useActionLogStore((s) => s.clearLast);
+
   // One conversation turn, with the photo that belongs to it
   const { startConversation } = useAIConversationFlow({
     sendMessage,
@@ -176,6 +212,7 @@ const HomeScreen: React.FC = () => {
     setToast,
     smallTalkTTS,
     setLooking,
+    pickCalendar,
     recognition: faceRecognition,
     perception,
   });
@@ -241,6 +278,16 @@ const HomeScreen: React.FC = () => {
             />
           </View>
         </View>
+
+        {picker && (
+          <CalendarPickerCard
+            entity={picker.entity}
+            calendars={picker.calendars}
+            onPick={finishPick}
+            onCancel={() => finishPick(null)}
+          />
+        )}
+        <UndoToast action={lastAction} onUndo={undoAction} onDismiss={clearLastAction} />
 
         {/* Stop chip only while the character speaks */}
         <StopSpeakingOverlay visible={isSpeaking} onStop={stopSpeaking} />
