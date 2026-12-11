@@ -110,6 +110,40 @@ test('reminders: create, list with filters, complete, delete', async () => {
   expect(await calendarApi.getReminder(a)).toBeNull();
 });
 
+test('an occurrence start that only matches another event is not found and edits nothing', async () => {
+  const cal = mockCalendar.addCalendar({ id: 'a' });
+  const series = mockCalendar.addEvent({
+    calendarId: cal,
+    title: '周会',
+    startDate: D('2026-12-16T07:00:00Z'),
+    endDate: D('2026-12-16T08:00:00Z'),
+    recurrenceRule: { frequency: 'weekly' },
+  });
+  // iOS getOccurrenceSync would return this event for 12-20 07:00 (same calendar, same start)
+  const other = mockCalendar.addEvent({ calendarId: cal, title: '别的', startDate: D('2026-12-20T07:00:00Z') });
+  expect(await calendarApi.getEvent(series, D('2026-12-20T07:00:00Z'))).toBeNull();
+  await expect(calendarApi.updateEvent(series, D('2026-12-20T07:00:00Z'), { title: 'x' })).rejects.toThrow(/occurrence/);
+  expect(mockCalendar.getEvent(other)?.title).toBe('别的');
+  // No event at all at that time
+  expect(await calendarApi.getEvent(series, D('2026-12-21T07:00:00Z'))).toBeNull();
+});
+
+test('a moved occurrence is found by its new start, not its old one', async () => {
+  const cal = mockCalendar.addCalendar({ id: 'a' });
+  const id = mockCalendar.addEvent({
+    calendarId: cal,
+    startDate: D('2026-12-16T07:00:00Z'),
+    endDate: D('2026-12-16T08:00:00Z'),
+    recurrenceRule: { frequency: 'weekly' },
+  });
+  await calendarApi.updateEvent(id, D('2026-12-23T07:00:00Z'), {
+    start: D('2026-12-23T09:00:00Z'),
+    end: D('2026-12-23T10:00:00Z'),
+  });
+  expect(await calendarApi.getEvent(id, D('2026-12-23T07:00:00Z'))).toBeNull();
+  expect((await calendarApi.getEvent(id, D('2026-12-23T09:00:00Z')))?.snapshot.start).toEqual(D('2026-12-23T09:00:00Z'));
+});
+
 test('updateEvent refuses a recurring event without an occurrence start', async () => {
   const cal = mockCalendar.addCalendar({ id: 'a' });
   const id = mockCalendar.addEvent({ calendarId: cal, title: '周会', recurrenceRule: { frequency: 'weekly' } });

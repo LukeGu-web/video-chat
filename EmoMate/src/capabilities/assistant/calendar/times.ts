@@ -63,3 +63,8 @@ export function formatEventTime(start: Date, end: Date, allDay: boolean, timeZon
   if (e.day === s.day) return `${s.day} ${s.time}–${e.time}`;
   return `${s.day} ${s.time}–${e.day} ${e.time}`;
 }
+
+/** The device's IANA time zone (what times shown to the model are formatted in). */
+export function deviceTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}

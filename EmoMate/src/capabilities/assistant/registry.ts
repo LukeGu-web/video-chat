@@ -1,9 +1,10 @@
 import { useWorkStore } from './workStore';
 import { LOOK_ASSISTANT_TOOL } from './lookAssistantTool';
+import { CALENDAR_TOOLS } from './calendar/calendarTools';
 import type { AssistantTool, ToolCall, ToolContext, ToolDefinition, ToolRunResult } from './types';
 
 /** Fixed order: every user turn sends all definitions in this order (stable cache prefix) */
-export const ASSISTANT_TOOLS: AssistantTool[] = [LOOK_ASSISTANT_TOOL];
+export const ASSISTANT_TOOLS: AssistantTool[] = [LOOK_ASSISTANT_TOOL, ...CALENDAR_TOOLS];
 
 export function toolDefinitions(): ToolDefinition[] {
   return ASSISTANT_TOOLS.map((t) => t.definition);

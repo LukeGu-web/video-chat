@@ -23,6 +23,7 @@ jest.mock('../people/askNameState', () => ({ clearAskedName: (...a: unknown[]) =
 jest.mock('./clearFiles', () => ({ clearAppFiles: (...a: unknown[]) => mockFns.files(...a) }));
 jest.mock('../assistant/workStore', () => ({ useWorkStore: { getState: () => ({ reset: mockFns.work }) } }));
 jest.mock('../assistant/actionLogStore', () => ({ useActionLogStore: { getState: () => ({ reset: mockFns.actions }) } }));
+jest.mock('../assistant/settingsStore', () => ({ useAssistantSettings: { getState: () => ({ reset: mockFns.settings }) } }));
 jest.mock('../apiKeys', () => ({
   clearApiKeys: jest.fn(),
   setApiKeys: jest.fn(),
@@ -30,7 +31,7 @@ jest.mock('../apiKeys', () => ({
 }));
 
 const mockFns: Record<string, jest.Mock> = {};
-for (const n of ['chat', 'memory', 'observation', 'listening', 'background', 'user', 'emotion', 'debugPanel', 'aiStatus', 'debug', 'peopleLoad', 'sqlite', 'kv', 'feedback', 'legacy', 'gallery', 'recognition', 'audioCache', 'files', 'askedName', 'work', 'actions']) {
+for (const n of ['chat', 'memory', 'observation', 'listening', 'background', 'user', 'emotion', 'debugPanel', 'aiStatus', 'debug', 'peopleLoad', 'sqlite', 'kv', 'feedback', 'legacy', 'gallery', 'recognition', 'audioCache', 'files', 'askedName', 'work', 'actions', 'settings']) {
   mockFns[n] = track(n);
 }
 

@@ -4,8 +4,12 @@
 // Recurrence: listEvents expands {frequency: 'daily'|'weekly', interval?} rules into one object
 //   per occurrence (same id, shifted dates). Not modelled: monthly/yearly, endDate/occurrence
 //   limits, daysOfTheWeek, exceptions, detached instances, time zones, absolute alarms.
-// Occurrence objects: update() is recorded (series untouched); delete() records the deleted
-//   instance and leaves the series intact (futureEvents: true is not supported and throws).
+// Occurrence objects: update() is recorded and kept as a per-instance override (series untouched),
+//   so a moved occurrence shows up at its new time; delete() records the deleted instance and
+//   leaves the series intact (futureEvents: true is not supported and throws).
+// getOccurrenceSync({instanceStartDate}) copies iOS (ExpoCalendarEvent.swift getOccurrence): the
+//   series itself when its start equals the date, otherwise the first event in the SAME calendar
+//   within 30 days whose CURRENT start equals the date, whatever its id; none → throws.
 // Mirrors the named exports of the real module (ExpoCalendar, ExpoCalendarEvent,
 // ExpoCalendarReminder, getCalendars, listEvents, permission requests).
 // Tests seed and inspect state through `mockCalendar`.
@@ -70,6 +74,8 @@ const state = {
   occurrenceDeletes: [] as { id: string; instanceStartDate: Date }[],
   occurrenceUpdates: [] as { id: string; instanceStartDate: Date; details: Record<string, unknown> }[],
   occurrenceRequests: [] as { id: string; instanceStartDate: unknown; futureEvents: unknown }[],
+  /** Per-occurrence changes keyed by `${id}|${original start ms}` */
+  occurrenceOverrides: new Map<string, Record<string, unknown>>(),
   nextId: 1,
 };
 
@@ -99,8 +105,9 @@ export class ExpoCalendarEvent {
   recurrenceRule: object | null;
   organizer?: { isCurrentUser: boolean; name?: string };
   // Set on objects returned by getOccurrenceSync: updates then only record an occurrence change
-  private occurrenceStart: Date | null = null;
-  private futureEvents = false;
+  // Mock-internal (not part of the real API): original instance start of an occurrence object
+  occurrenceStart: Date | null = null;
+  futureEvents = false;
 
   constructor(id: string) {
     const r = state.events.get(id);
@@ -128,15 +135,24 @@ export class ExpoCalendarEvent {
       instanceStartDate: options?.instanceStartDate,
       futureEvents: options?.futureEvents,
     });
-    const occ = new ExpoCalendarEvent(this.id);
-    // Without instanceStartDate the first instance is returned, like the real API
-    const start = options?.instanceStartDate ? toDate(options.instanceStartDate) : this.startDate;
-    const duration = this.endDate.getTime() - this.startDate.getTime();
-    occ.startDate = start;
-    occ.endDate = new Date(start.getTime() + duration);
-    occ.occurrenceStart = start;
-    occ.futureEvents = options?.futureEvents ?? false;
-    return occ;
+    const futureEvents = options?.futureEvents ?? false;
+    const record = state.events.get(this.id);
+    if (!record) throw new Error(`Event ${this.id} not found`);
+    const asOccurrence = (e: ExpoCalendarEvent) => {
+      // Plain events found by the lookup are returned as themselves (iOS does the same)
+      if (e.recurrenceRule && !e.occurrenceStart) e.occurrenceStart = e.startDate;
+      e.futureEvents = futureEvents;
+      return e;
+    };
+    // Without instanceStartDate (or when it equals the series start) the first instance is returned
+    if (!options?.instanceStartDate || toDate(options.instanceStartDate).getTime() === record.startDate.getTime()) {
+      return asOccurrence(occurrenceOf(record, record.startDate.getTime()));
+    }
+    const date = toDate(options.instanceStartDate);
+    const candidates = listEventsSync([record.calendarId], date, new Date(date.getTime() + 2_592_000_000));
+    const hit = candidates.find((e) => e.startDate.getTime() === date.getTime());
+    if (!hit) throw new Error(`Occurrence at ${date.toISOString()} not found`);
+    return asOccurrence(hit);
   }
 
   async getAttendees(): Promise<ExpoCalendarAttendee[]> {
@@ -146,6 +162,8 @@ export class ExpoCalendarEvent {
   async update(details: Record<string, unknown>): Promise<void> {
     if (this.occurrenceStart) {
       state.occurrenceUpdates.push({ id: this.id, instanceStartDate: this.occurrenceStart, details });
+      const key = overrideKey(this.id, this.occurrenceStart.getTime());
+      state.occurrenceOverrides.set(key, { ...state.occurrenceOverrides.get(key), ...details });
       return;
     }
     const r = state.events.get(this.id);
@@ -257,11 +275,26 @@ export function getDefaultCalendarSync(): ExpoCalendar {
   return new ExpoCalendar(state.defaultCalendarId);
 }
 
-export async function listEvents(
-  calendars: (string | { id: string })[],
-  start: Date,
-  end: Date
-): Promise<ExpoCalendarEvent[]> {
+const overrideKey = (id: string, originalStart: number) => `${id}|${originalStart}`;
+
+/** One instance of a recurring event (original start `t`), with its per-occurrence changes applied. */
+function occurrenceOf(e: EventRecord, t: number): ExpoCalendarEvent {
+  const occ = new ExpoCalendarEvent(e.id);
+  const duration = e.endDate.getTime() - e.startDate.getTime();
+  occ.startDate = new Date(t);
+  occ.endDate = new Date(t + duration);
+  const o = state.occurrenceOverrides.get(overrideKey(e.id, t));
+  if (o) {
+    const { startDate, endDate, ...rest } = o;
+    Object.assign(occ, rest);
+    if (startDate) occ.startDate = toDate(startDate as Date | string);
+    if (endDate) occ.endDate = toDate(endDate as Date | string);
+  }
+  if (e.recurrenceRule) occ.occurrenceStart = new Date(t);
+  return occ;
+}
+
+function listEventsSync(calendars: (string | { id: string })[], start: Date, end: Date): ExpoCalendarEvent[] {
   const ids = new Set(calendars.map(asCalendarId));
   const out: ExpoCalendarEvent[] = [];
   for (const e of state.events.values()) {
@@ -269,21 +302,28 @@ export async function listEvents(
     const rule = e.recurrenceRule as { frequency?: string; interval?: number } | null;
     const step =
       rule?.frequency === 'daily' ? 86_400_000 : rule?.frequency === 'weekly' ? 7 * 86_400_000 : 0;
-    const duration = e.endDate.getTime() - e.startDate.getTime();
     if (!rule || !step) {
       if (e.startDate < end && e.endDate > start) out.push(new ExpoCalendarEvent(e.id));
       continue;
     }
     const stride = step * Math.max(1, rule.interval ?? 1);
-    for (let t = e.startDate.getTime(); t < end.getTime() && out.length < 1000; t += stride) {
-      if (t + duration <= start.getTime()) continue;
-      const occ = new ExpoCalendarEvent(e.id);
-      occ.startDate = new Date(t);
-      occ.endDate = new Date(t + duration);
-      out.push(occ);
+    // Look 30 days past the range so occurrences moved into it are still found
+    const limit = end.getTime() + 2_592_000_000;
+    let n = 0;
+    for (let t = e.startDate.getTime(); t < limit && n < 1000; t += stride, n++) {
+      const occ = occurrenceOf(e, t);
+      if (occ.startDate < end && occ.endDate > start) out.push(occ);
     }
   }
   return out.sort((a, b) => (a.startDate as Date).getTime() - (b.startDate as Date).getTime());
+}
+
+export async function listEvents(
+  calendars: (string | { id: string })[],
+  start: Date,
+  end: Date
+): Promise<ExpoCalendarEvent[]> {
+  return listEventsSync(calendars, start, end);
 }
 
 const permissionResponse = (granted: boolean) => ({
@@ -313,6 +353,7 @@ export const mockCalendar = {
     state.occurrenceUpdates = [];
     state.occurrenceDeletes = [];
     state.occurrenceRequests = [];
+    state.occurrenceOverrides.clear();
     state.nextId = 1;
   },
   setPermissions(p: Partial<{ event: boolean; reminder: boolean }>): void {

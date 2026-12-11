@@ -68,6 +68,23 @@ function reminderSnapshot(r: Calendar.ExpoCalendarReminder, listTitle: string): 
   };
 }
 
+/**
+ * The occurrence of `event` that currently starts at `start`, or null.
+ * iOS getOccurrenceSync returns the first event in the same calendar starting at that time,
+ * whatever its id (and throws when there is none), so the id and start are checked here:
+ * a wrong start must never let an edit land on a different event.
+ */
+function occurrenceOf(event: Calendar.ExpoCalendarEvent, start: Date): Calendar.ExpoCalendarEvent | null {
+  let occurrence: Calendar.ExpoCalendarEvent;
+  try {
+    occurrence = event.getOccurrenceSync({ instanceStartDate: start, futureEvents: false });
+  } catch {
+    return null;
+  }
+  const occStart = toDate(occurrence.startDate);
+  return occurrence.id === event.id && occStart?.getTime() === start.getTime() ? occurrence : null;
+}
+
 async function calendarTitles(entity: Entity): Promise<Map<string, string>> {
   const cals = await Calendar.getCalendars(entityType(entity));
   return new Map(cals.map((c) => [c.id, c.title]));
@@ -113,10 +130,8 @@ export const calendarApi = {
     const isRecurring = !!event.recurrenceRule;
     // The series carries attendees and organizer; the occurrence carries the instance times
     const attendees = await event.getAttendees();
-    const target =
-      isRecurring && occurrenceStart
-        ? event.getOccurrenceSync({ instanceStartDate: occurrenceStart, futureEvents: false })
-        : event;
+    const target = isRecurring && occurrenceStart ? occurrenceOf(event, occurrenceStart) : event;
+    if (!target) return null;
     return {
       snapshot: eventSnapshot(target, calendar.title),
       facts: {
@@ -150,7 +165,9 @@ export const calendarApi = {
       throw new Error('Refusing to update a whole recurring series: occurrenceStart is required');
     }
     if (occurrenceStart && event.recurrenceRule) {
-      event = event.getOccurrenceSync({ instanceStartDate: occurrenceStart, futureEvents: false });
+      const occurrence = occurrenceOf(event, occurrenceStart);
+      if (!occurrence) throw new Error('No occurrence of this event starts at occurrenceStart');
+      event = occurrence;
     }
     const details: Partial<Calendar.ModifiableEventProperties> = {};
     if (fields.title !== undefined) details.title = fields.title;
