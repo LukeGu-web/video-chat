@@ -24,6 +24,7 @@ import { motionCoordinator } from '../../capabilities/motion';
 import { textToViseme } from '../../capabilities/speak/textToViseme';
 import { ChatMessage } from '../useChatAI';
 import { useTopicSeeds } from './useTopicSeeds';
+import { speakProactiveLine } from './proactiveSpeech';
 
 /**
  * Proactive conversation hook configuration
@@ -105,29 +106,38 @@ export const useProactiveConversation = (
       // Play TTS for proactive message
       setTimeout(async () => {
         try {
-          const voiceId = FISH_AUDIO_CONFIG.voices.lanlan;
-          const ttsQueue = new TTSQueue({
-            onItemStart: (item) => {
-              onSpeakingStateChange?.(true, item.text);
-              const { visemes, totalDuration } = textToViseme(item.text);
-              motionCoordinator.onVisemes({ visemes, totalDuration });
+          await speakProactiveLine(content, {
+            onSpeaking: (speaking, segment) => {
+              onSpeakingStateChange?.(speaking, segment);
+              // A failed playback never reaches onItemEnd: close the mouth here too
+              if (!speaking) motionCoordinator.onStopVisemes();
             },
-            onItemEnd: () => {
-              const status = ttsQueue.getStatus();
-              const isLastItem =
-                status.pending === 0 &&
-                status.ready === 0 &&
-                status.synthesizing === 0;
-              if (isLastItem) {
-                onSpeakingStateChange?.(false, '');
-                motionCoordinator.onStopVisemes();
-              }
+            speak: async () => {
+              const voiceId = FISH_AUDIO_CONFIG.voices.lanlan;
+              const ttsQueue = new TTSQueue({
+                onItemStart: (item) => {
+                  onSpeakingStateChange?.(true, item.text);
+                  const { visemes, totalDuration } = textToViseme(item.text);
+                  motionCoordinator.onVisemes({ visemes, totalDuration });
+                },
+                onItemEnd: () => {
+                  const status = ttsQueue.getStatus();
+                  const isLastItem =
+                    status.pending === 0 &&
+                    status.ready === 0 &&
+                    status.synthesizing === 0;
+                  if (isLastItem) {
+                    onSpeakingStateChange?.(false, '');
+                    motionCoordinator.onStopVisemes();
+                  }
+                },
+              });
+              proactiveTTSQueue.current = ttsQueue;
+
+              await ttsQueue.enqueue(content, { voiceId, emotion: 'caring' });
+              await ttsQueue.waitForCompletion();
             },
           });
-          proactiveTTSQueue.current = ttsQueue;
-
-          await ttsQueue.enqueue(content, { voiceId, emotion: 'caring' });
-          await ttsQueue.waitForCompletion();
         } catch (error) {
           // TTS error handled silently
           console.warn('[ProactiveConversation] TTS error:', error);
