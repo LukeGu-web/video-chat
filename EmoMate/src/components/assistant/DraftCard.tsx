@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import type { DraftCardData } from '../../capabilities/assistant/types';
 import { openDraftInGmail } from '../../capabilities/assistant/gmail/openGmail';
@@ -17,10 +17,14 @@ const FAILED = '没删掉,可能已经发出去或删过了';
 export const DraftCard: React.FC<DraftCardProps> = ({ draft, onOpen, onDelete, onClose }) => {
   const [result, setResult] = useState<'undone' | 'undo-failed' | null>(null);
   const key = draft?.actionId;
+  const deleting = useRef(false);
+  const currentKey = useRef(key);
+  currentKey.current = key;
 
   // A new draft replaces the card and clears the last result
   useEffect(() => {
     setResult(null);
+    deleting.current = false;
   }, [key]);
 
   // After a successful delete the card closes by itself
@@ -33,10 +37,21 @@ export const DraftCard: React.FC<DraftCardProps> = ({ draft, onOpen, onDelete, o
   if (!draft) return null;
 
   const open = () => {
-    void openDraftInGmail({ threadId: draft.threadId, messageId: draft.messageId });
+    openDraftInGmail({ threadId: draft.threadId, messageId: draft.messageId }).catch((e) =>
+      console.warn('[DraftCard] open Gmail failed', e)
+    );
     onOpen();
   };
-  const remove = async () => setResult(await onDelete(draft.actionId));
+  const remove = async () => {
+    // Ignore taps while a delete is in flight
+    if (deleting.current) return;
+    deleting.current = true;
+    const id = draft.actionId;
+    const outcome = await onDelete(id);
+    deleting.current = false;
+    // Ignore a result that arrives after a newer draft replaced this card
+    if (currentKey.current === id) setResult(outcome);
+  };
 
   return (
     <View className='absolute z-50 left-4 right-4 top-24'>
@@ -64,9 +79,11 @@ export const DraftCard: React.FC<DraftCardProps> = ({ draft, onOpen, onDelete, o
             <TouchableOpacity onPress={open} className='py-2'>
               <Text className='font-bold text-blue-500'>在 Gmail 中打开</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => void remove()} className='py-2'>
-              <Text className='text-red-500'>删掉草稿</Text>
-            </TouchableOpacity>
+            {!draft.private && (
+              <TouchableOpacity onPress={() => void remove()} className='py-2'>
+                <Text className='text-red-500'>删掉草稿</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </View>
