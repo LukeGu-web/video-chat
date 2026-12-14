@@ -23,3 +23,5 @@ export type { ActionKind, ActionRecord, UndoStep, ActionStatus } from './actionL
 export { toolFillerLine } from './toolFiller';
 export { createPickerQueue } from './pickerQueue';
 export type { PickerQueue } from './pickerQueue';
+export { buildToolTrace, expandAssistantMessage } from './toolHistory';
+export type { ToolTrace, StoredToolCall } from './toolHistory';

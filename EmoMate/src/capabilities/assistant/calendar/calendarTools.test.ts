@@ -171,7 +171,13 @@ describe('calendar_search', () => {
     expect(list[1]).toMatchObject({ calendar: '个人', recurring: false, editable: true });
     expect(list[1].time).toContain('12月16日');
     expect(list[0].editable).toBe(false);
-    expect(useWorkStore.getState().entries[0].line).toBe('查了 12/16 的日程(2 个)');
+    // A refused event says why, so she can tell the user
+    expect(list[0].not_editable_reason).toContain('不在兰兰管的日历里');
+    expect(list[1].not_editable_reason).toBeUndefined();
+    // Ids stay in working memory: a later "改到9点" needs no second search
+    const ids = list.map((e: { id: string }) => e.id);
+    expect(useWorkStore.getState().entries[0].line).toBe(`查了 12/16 的日程(2 个):1. ${ids[0]}; 2. ${ids[1]}`);
+    expect(useWorkStore.getState().entries[0].privateLine).toBe(`查了日程(2 个):1. ${ids[0]}; 2. ${ids[1]}`);
   });
 
   test('query filters by title', async () => {

@@ -69,6 +69,8 @@ function timeOf(internalDate: string): string {
   return Number.isFinite(ms) && ms > 0 ? formatDueTime(new Date(ms), deviceTimeZone()) : '';
 }
 
+const WORK_IDS = 5;
+
 export const EMAIL_SEARCH_TOOL: AssistantTool = {
   definition: {
     name: 'email_search',
@@ -95,7 +97,12 @@ export const EMAIL_SEARCH_TOOL: AssistantTool = {
       const found = await gmailApi.search(query, SEARCH_LIMIT);
       // Message ids are not private: they let a later "回他一下" find the mail again
       const workOf = (ids: { id: string; threadId: string }[]) => {
-        const listed = ids.map((m, i) => `${i + 1}. ${m.id} thread ${m.threadId}`).join('; ');
+        // At most 5 ids: a longer list crowds the work section
+        const listed =
+          ids
+            .slice(0, WORK_IDS)
+            .map((m, i) => `${i + 1}. ${m.id} thread ${m.threadId}`)
+            .join('; ') + (ids.length > WORK_IDS ? '; …' : '');
         const tail = listed ? `:${listed}` : '';
         return {
           line: `查了邮件「${query}」(${ids.length} 封)${tail}`,

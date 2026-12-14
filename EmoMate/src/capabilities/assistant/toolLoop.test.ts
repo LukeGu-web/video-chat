@@ -157,3 +157,13 @@ describe('aborted', () => {
     expect(request).not.toHaveBeenCalled();
   });
 });
+
+test('onToolsDone gets each round that ran, with its results', async () => {
+  const request = jest.fn().mockResolvedValueOnce(toolTurn('a', 'b')).mockResolvedValueOnce(toolTurn('c')).mockResolvedValueOnce(endTurn);
+  const done = jest.fn();
+  await runToolLoop({ messages: start, request, execute: async (c) => text(c.id), onToolsDone: done, spokeInRound: () => false });
+  expect(done).toHaveBeenCalledTimes(2);
+  expect(done.mock.calls[0][0].map((c: { id: string }) => c.id)).toEqual(['a', 'b']);
+  expect(done.mock.calls[0][1]).toEqual([text('a'), text('b')]);
+  expect(done.mock.calls[1][0][0].id).toBe('c');
+});

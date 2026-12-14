@@ -80,10 +80,11 @@ describe('email_search', () => {
     expect(list[0].from).toContain('<email>');
     expect(list[0].snippet).toContain('<email>');
     expect(list[0].thread_id).toBe('t0');
-    const ids = Array.from({ length: 10 }, (_, i) => `${i + 1}. m${i} thread t${i}`).join('; ');
+    // Only the first 5 ids: the work section stays short
+    const ids = Array.from({ length: 5 }, (_, i) => `${i + 1}. m${i} thread t${i}`).join('; ');
     expect(r.work).toEqual({
-      line: `查了邮件「is:unread」(10 封):${ids}`,
-      privateLine: `查了邮件(10 封):${ids}`,
+      line: `查了邮件「is:unread」(10 封):${ids}; …`,
+      privateLine: `查了邮件(10 封):${ids}; …`,
     });
     expect(isKnownAddress('boss3@corp.com', '')).toBe(true);
     expect(isKnownAddress('me@x.com', '')).toBe(true);

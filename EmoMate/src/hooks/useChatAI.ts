@@ -28,6 +28,10 @@ import {
   type ApiMessage,
   type ParsedTurn,
   type ToolContext,
+  buildToolTrace,
+  type ToolCall,
+  type ToolRunResult,
+  type ToolTrace,
 } from '../capabilities/assistant';
 import { useProactiveConversation } from './ai/useProactiveConversation'; // Proactive conversation system (Step 1.2: Refactoring)
 import { detectUserEmotionFromText } from '../utils/emotionDetection'; // Emotion detection (Step 1.3: Refactoring)
@@ -239,7 +243,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     onSentence: (sentence: string, options?: TTSSynthesisOptions) => void,
     extras: { rag?: string; textEmotion: string },
     abort: ReplyAbort = { aborted: false, xhr: null }
-  ): Promise<{ text: string; hidden: HiddenTags; lookedMomentId: string | null }> => {
+  ): Promise<{ text: string; hidden: HiddenTags; lookedMomentId: string | null; toolTrace?: ToolTrace }> => {
     // Get current language from user store
     const currentLanguage = useUserStore.getState().currentLanguage;
 
@@ -472,9 +476,14 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         }
       : null;
 
+    // Spoken text of each request and the tools that ran, kept in the chat history
+    const roundTexts: string[] = [];
+    const executedRounds: { calls: ToolCall[]; results: ToolRunResult[] }[] = [];
+
     // One request of the loop: streams speech, then hands back the whole parsed turn
     const request = async (messages: ApiMessage[], lastRound: boolean): Promise<ParsedTurn> => {
       sentInRequest = 0;
+      const textStart = fullText.length;
       const responseText = await streamRequest({
         ...baseBody,
         max_tokens: maxTokens,
@@ -484,7 +493,10 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       });
       // Speak the text before a tool call (e.g. "我看看") even without an ending mark
       if (!abort.aborted) flushPartial();
-      return parseToolTurn(responseText);
+      roundTexts.push(fullText.slice(textStart));
+      const turn = parseToolTurn(responseText);
+      debugLog('Assistant', 'request ended', { stopReason: turn.stopReason, calls: turn.toolCalls.length });
+      return turn;
     };
 
     const loop = await runToolLoop({
@@ -497,6 +509,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
             ? runToolCall(call, ctx)
             : Promise.resolve({ isError: true, content: [{ type: 'text' as const, text: '工具出错了:现在用不了工具' }] }),
       onToolsStart: tools?.onToolsStart,
+      onToolsDone: (calls, results) => executedRounds.push({ calls, results }),
       spokeInRound: () => sentInRequest > 0,
       aborted: () => abort.aborted,
     });
@@ -504,7 +517,12 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
     // Validate and optimize final response (Layer 3 safety check)
     const optimizedResponse = validateAndOptimizeResponse(fullText, conversationType);
-    return { text: optimizedResponse, hidden: parseHiddenTags(allRaw), lookedMomentId };
+    return {
+      text: optimizedResponse,
+      hidden: parseHiddenTags(allRaw),
+      lookedMomentId,
+      toolTrace: buildToolTrace(roundTexts, executedRounds),
+    };
   };
 
   // Phase 2: Streaming send message with TTS queue
@@ -615,7 +633,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
         // Stream API call with sentence-by-sentence TTS
         // onFirstSentence is called by callClaudeAPIStreaming once per request
-        const { text: aiResponse, hidden, lookedMomentId } = await callClaudeAPIStreaming(
+        const { text: aiResponse, hidden, lookedMomentId, toolTrace } = await callClaudeAPIStreaming(
           updatedMessages,
           enhancedConfig,
           conversationType,
@@ -646,6 +664,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           ...(lookedMomentId ? { momentId: lookedMomentId } : {}),
           // RAG must not bring back what she said about a picture
           ...(enhancedConfig?.image || lookedMomentId ? { sawPicture: true as const } : {}),
+          ...(toolTrace ? { toolTrace } : {}),
         };
 
         // Save to persistent storage (a reply stopped before any word leaves no message)

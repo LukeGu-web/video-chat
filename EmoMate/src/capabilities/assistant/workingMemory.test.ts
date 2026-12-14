@@ -34,3 +34,18 @@ test('formatWorkSection uses privateLine when others are present', () => {
   expect(formatWorkSection([e], false)).toContain('建了 1 个日程 E1');
   expect(formatWorkSection([e], false)).not.toContain('老王');
 });
+
+test('a repeated line replaces the older entry', () => {
+  const a = { at: T, line: '查了邮件「bank」(3 封)', privateLine: '查了邮件(3 封)' };
+  const b = { at: T + 1000, line: '建了日程 E1', privateLine: '建了 1 个日程 E1' };
+  const again = { ...a, at: T + 2000 };
+  const entries = addWorkEntry(addWorkEntry(addWorkEntry([], a, T), b, T + 1000), again, T + 2000);
+  expect(entries.map((e) => e.at)).toEqual([T + 1000, T + 2000]);
+});
+
+test('formatWorkSection says it is the record of what tools really did', () => {
+  const e = { at: T, line: '删了日程 E1「和若男吃饭」', privateLine: '删了 1 个日程 E1' };
+  const s = formatWorkSection([e], true)!;
+  expect(s).toContain('工具真正做成的');
+  expect(s).toContain('看不到工具调用');
+});

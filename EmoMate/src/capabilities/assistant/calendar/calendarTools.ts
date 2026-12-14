@@ -55,6 +55,8 @@ async function factsFor(id: string, occurrence: Date | null) {
   return { snapshot: found.snapshot, facts };
 }
 
+const WORK_IDS = 5;
+
 const notFound = (id: string) => fail(`找不到这个日程(id ${id}),先用 calendar_search 查一下。`);
 
 export const CALENDAR_SEARCH_TOOL: AssistantTool = {
@@ -88,7 +90,16 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
       (e) => !q || [e.title, e.location ?? '', e.notes ?? ''].some((s) => s.toLowerCase().includes(q))
     );
     const days = dayRange(start, end);
-    const work = { line: `查了 ${days} 的日程(${events.length} 个)`, privateLine: `查了日程(${events.length} 个)` };
+    // Ids are not private; at most 5 keep the work section short
+    const listed = events
+      .slice(0, WORK_IDS)
+      .map((e, i) => `${i + 1}. ${e.id}`)
+      .join('; ');
+    const tail = listed ? `:${listed}${events.length > WORK_IDS ? '; …' : ''}` : '';
+    const work = {
+      line: `查了 ${days} 的日程(${events.length} 个)${tail}`,
+      privateLine: `查了日程(${events.length} 个)${tail}`,
+    };
 
     // Checked at execution time: others may have walked in since the turn started
     if (!ctx.canSharePrivate()) {
@@ -100,6 +111,7 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
     for (const e of events.slice(0, SEARCH_LIMIT)) {
       if (!factsCache.has(e.id)) factsCache.set(e.id, (await factsFor(e.id, null))?.facts ?? null);
       const facts = factsCache.get(e.id);
+      const check = facts ? checkEditable(facts, 'update', true) : null;
       list.push({
         id: e.id,
         title: e.title,
@@ -110,7 +122,9 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
         // A recurring event is changed one occurrence at a time; the model needs its start for that
         ...(e.isRecurring ? { occurrence_start: e.start.toISOString() } : {}),
         // Full update policy; recurring counts as editable because one occurrence can be changed after confirmation
-        editable: facts ? checkEditable(facts, 'update', true).ok : false,
+        editable: check?.ok ?? false,
+        // Why not, so she can tell the user instead of a bare "不可编辑"
+        ...(check?.ok ? {} : { not_editable_reason: check ? REFUSALS[check.reason]('改') : '读不到这个日程的详情。' }),
       });
     }
     // Checked again: someone may have walked in while the facts were being read

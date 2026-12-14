@@ -66,8 +66,32 @@ describe('buildCacheableAPIRequestConfig', () => {
     const cfg = buildCacheableAPIRequestConfig(history, { apiKey: 'k' }, 'normal', 'P', undefined, { textEmotion: 'neutral' });
     expect(cfg.contextMessages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
     expect(cfg.contextMessages[cfg.contextMessages.length - 1].content).toBe('(刚才) 今天好累');
-    expect(cfg.contextMessages.filter((m) => m.content.includes('今天好累'))).toHaveLength(1);
+    expect(cfg.contextMessages.filter((m) => String(m.content).includes('今天好累'))).toHaveLength(1);
     expect(cfg.contextMessages.some((m) => 'cache_control' in m)).toBe(false);
+  });
+
+  it('messages: a reply that used tools is replayed with its tool calls', () => {
+    const withTools: ChatMessage = {
+      ...msg('a2', 'assistant', '我看看~删好啦~', 1),
+      toolTrace: {
+        rounds: [
+          { text: '我看看~', calls: [{ id: 't1', name: 'calendar_delete', input: { event_id: 'E1' }, result: '成功:删了 1 个日程 E1' }] },
+        ],
+        finalText: '删好啦~',
+      },
+    };
+    const cfg = buildCacheableAPIRequestConfig(
+      [msg('u1', 'user', '把周三的取消', 2), withTools, msg('u2', 'user', '确定', 0)],
+      { apiKey: 'k' },
+      'normal',
+      'P',
+      undefined,
+      { textEmotion: 'neutral' }
+    );
+    expect(cfg.contextMessages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user']);
+    expect(JSON.stringify(cfg.contextMessages[1].content)).toContain('"type":"tool_use"');
+    expect(JSON.stringify(cfg.contextMessages[2].content)).toContain('成功:删了 1 个日程 E1');
+    expect(cfg.contextMessages[3].content).toBe('删好啦~');
   });
 });
 

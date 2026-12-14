@@ -21,6 +21,8 @@ export async function runToolLoop(args: {
   execute: (call: ToolCall) => Promise<ToolRunResult>;
   /** Before a round's tools run; hadSpoken = she said something in this reply so far (this or an earlier round) */
   onToolsStart?: (names: string[], hadSpoken: boolean) => void;
+  /** After a round's tools ran (the reply keeps them in the chat history) */
+  onToolsDone?: (calls: ToolCall[], results: ToolRunResult[]) => void;
   /** Whether the request that just ended spoke a sentence */
   spokeInRound: () => boolean;
   /** The user stopped the reply: no more tools and no more requests */
@@ -43,6 +45,7 @@ export async function runToolLoop(args: {
       hadSpoken
     );
     const results = await Promise.all(turn.toolCalls.map((c) => args.execute(c)));
+    args.onToolsDone?.(turn.toolCalls, results);
     messages = [
       ...messages,
       { role: 'assistant', content: turn.content },

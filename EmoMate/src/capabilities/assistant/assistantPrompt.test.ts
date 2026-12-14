@@ -50,3 +50,8 @@ describe('email rules follow gmailEnabled', () => {
     expect(m.assistantCapabilityLine).not.toContain('邮件');
   });
 });
+
+test('rules: claim a change only after the tool succeeded; the work record decides what was done', () => {
+  expect(ASSISTANT_RULES).toContain('工具返回成功');
+  expect(ASSISTANT_RULES).toContain('刚才帮用户做过的事');
+});
