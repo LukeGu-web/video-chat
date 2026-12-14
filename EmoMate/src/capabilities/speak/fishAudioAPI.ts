@@ -11,6 +11,13 @@ import { sanitizeTextForTTS, applyEmotionPrefix } from './ttsText';
 export { stripActionDescriptions, sanitizeTextForTTS, hasMeaningfulContent } from './ttsText';
 
 /**
+ * A sentence normally synthesizes in about 1 s. Without a cap one stalled request
+ * (seen on device: about 27 s) holds the whole reply in "speaking" with no sound;
+ * failing it lets TTSQueue retry.
+ */
+export const FISH_REQUEST_TIMEOUT_MS = 10_000;
+
+/**
  * Synthesize speech using Fish Audio API
  * Pure function with no side effects except network and file I/O
  */
@@ -84,6 +91,7 @@ async function makeFishAudioRequest(
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url, true);
     xhr.responseType = 'arraybuffer';
+    xhr.timeout = FISH_REQUEST_TIMEOUT_MS;
 
     xhr.setRequestHeader('Authorization', `Bearer ${apiKey}`);
     xhr.setRequestHeader('Content-Type', 'application/json');
@@ -124,6 +132,11 @@ async function makeFishAudioRequest(
     xhr.onerror = async () => {
       await safeDeleteFile(file.uri);
       reject(new Error('Network request failed'));
+    };
+
+    xhr.ontimeout = async () => {
+      await safeDeleteFile(file.uri);
+      reject(new Error(`Fish Audio request timed out after ${FISH_REQUEST_TIMEOUT_MS} ms`));
     };
 
     xhr.onabort = async () => {
