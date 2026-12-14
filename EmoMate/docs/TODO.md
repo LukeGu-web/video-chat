@@ -88,7 +88,7 @@
 
 ### 7. 助手任务二(Gmail)(分支 feat/assistant-gmail,需要 `npm run build:dev`,且 `.env` 里设了 `GOOGLE_IOS_CLIENT_ID`)
 
-- [ ] 1. 设置 → Gmail → 登录:系统网页窗口,监听暂停,回来后恢复;页面显示邮箱地址
+- [x] 1. 设置 → Gmail → 登录:系统网页窗口,监听暂停,回来后恢复;页面显示邮箱地址
 - [ ] 2. "最近有没有老王的邮件":说出发件人和主题;画面里有认不出的脸时只说数量
 - [ ] 3. "读一下第一封":内容是那封邮件;很长的邮件只读前面
 - [ ] 4. "帮我回他说周六可以":草稿卡片出现;Gmail 里那串邮件下有回复草稿,主题 Re:,只回发件人;中文不乱码
@@ -111,6 +111,7 @@
 - [ ] 语音识别把 "Luke" 听成 "look",称呼存错
   - 2026-12-10 又出现两次("我是look")
 - [ ] 有时回复有字幕但没有声音
+  - 2026-12-14 另一个原因已修(2712950,feat/assistant-gmail):录音切换音频会话后，播放 WebView 的 AudioContext 变成 `interrupted`,原来只恢复 `suspended`,第一次回复无声。现在任何非 running 都先恢复，恢复不了就不经增益直接播
   - 线索(2026-12-08):播放器换下一段音频时清空旧 src,旧段触发 `audio error code=4`;旧段回调还在时被当成真失败，触发改用系统语音(`AmplifiedAudioPlayer.tsx`)
 - [ ] 离开首页再回来后闪退(2026-12-09,打开设置菜单看聊天记录再回首页，约 4 秒后闪退;崩溃报告 `Yume-2026-12-09-084527.ips`)
   - 原因：首页失焦时 `PerceptionCamera` 不渲染 `<Camera>`,相机组件被卸载;vision-camera 5.2.5 卸载时只 `stop()` + `configure([])`,不销毁会话，旧的 `HybridCameraSession` 由 Hermes GC 线程释放,`AVCaptureSession dealloc` 在 `detachFromFigCaptureSession` 断言失败(SIGABRT)
@@ -130,4 +131,8 @@
 - [ ] 动作自然度：手写关键帧机械，改用 VRMA clips
 - [ ] Fish Audio 带时间戳合成，让嘴型和声音对齐(替换 `textToViseme` 估算):见 `docs/TTS_FEATURES.md`"以后可以用的 Fish Audio 功能"
 - [ ] Fish Audio 发音词典：名字多音字读错时再做，同上
+- [ ] 语音识别离线高精度方案：追求完全离线且高精度时，用 whisper.rn(whisper.cpp 的 RN 绑定)搭配 ggml-base 或 ggml-small 量化模型(中文推荐 small 级别,要用多语言模型，不用 `.en`)
+  - 起因(2026-12-14 Gmail 真机测试):本地识别(`zh-CN` + 仅本地)听错中英混说的名字和品牌:David Jones → `DV Jones`,GitHub → `g哈` / `get hop`;试过苹果服务器识别，只好一点(`get up`、`Dave jeans`),已退回本地识别
+  - 要点:`prompt` / `initialPrompt` 可放人名和常用英文词;`RealtimeTranscriber` 自带 VAD 自动切段;没有边说边出的中间结果，监听状态机和语音过滤要改;模型几百 MB 要在 App 内下载;需要重新 build;要协调音频会话(`audioModeManager`、播放 WebView);注意静音时 Whisper 编句子
+  - 做法：单开分支先做 spike,真机比准确率和延迟再决定
 - [ ] Fish Audio WebSocket 实时合成 + Transcribe Stream 2 实时识别：和全双工 / 助手方向一起设计，见 `docs/OTHER_FEATURES.md` 第三节
