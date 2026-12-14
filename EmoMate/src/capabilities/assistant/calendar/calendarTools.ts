@@ -18,7 +18,7 @@ const REFUSALS: Record<EditRefusal, (op: '改' | '删') => string> = {
   'from-others': (op) => `这个日程是别人发来的邀请,不能${op}。请用户自己在日历里${op}。`,
   'recurring-delete': () => '这是重复日程,不能删。请用户自己在日历里删。',
   'needs-confirm': () =>
-    '这是重复日程,只能改这一次。先问用户"只改这一次可以吗",用户说好再带 confirmed_by_user: true 调用。',
+    '这是重复日程,只能改其中一次。用户说的就是这一次,就带 confirmed_by_user: true 再调用;说不清是哪一次,先问用户。',
 };
 
 const timeOf = (s: Pick<EventSnapshot, 'start' | 'end' | 'allDay'>) =>
@@ -86,9 +86,13 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
     if (end <= start) return fail('结束时间要晚于开始时间。');
     const q = str(input.query)?.toLowerCase() ?? null;
 
-    const events = (await calendarApi.findEvents(start, end)).filter(
+    const inRange = await calendarApi.findEvents(start, end);
+    const matched = inRange.filter(
       (e) => !q || [e.title, e.location ?? '', e.notes ?? ''].some((s) => s.toLowerCase().includes(q))
     );
+    // Speech recognition often gets names wrong (若男 for 若楠): with no match, list the whole range
+    const noMatch = q !== null && matched.length === 0 && inRange.length > 0;
+    const events = noMatch ? inRange : matched;
     const days = dayRange(start, end);
     // Ids are not private; at most 5 keep the work section short
     const listed = events
@@ -133,6 +137,12 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
     }
     const more = events.length - list.length;
     const content: ToolRunResult['content'] = [{ type: 'text', text: JSON.stringify(list) }];
+    if (noMatch) {
+      content.unshift({
+        type: 'text',
+        text: `没有含"${str(input.query)}"的日程。下面是这段时间的全部日程:用户说的名字可能是语音听错的同音字,按意思挑;对得上就直接用,对不上再问用户。`,
+      });
+    }
     if (more > 0) content.push({ type: 'text', text: `还有 ${more} 个没列出,缩小时间范围再查。` });
     return { content, work };
   },
@@ -206,7 +216,7 @@ export const CALENDAR_UPDATE_TOOL: AssistantTool = {
   definition: {
     name: 'calendar_update',
     description:
-      '改用户日历里的一个日程。只填要改的字段,其余填 null。重复日程只能改其中一次:要填 occurrence_start(calendar_search 给的),并且先问过用户、用户同意后 confirmed_by_user 才填 true。有别人参加、别人发来、或不在兰兰管的日历里的日程会被拒绝。',
+      '改用户日历里的一个日程。只填要改的字段,其余填 null。重复日程只能改其中一次:要填 occurrence_start(calendar_search 给的),用户说的就是这一次(或问过后同意了)confirmed_by_user 才填 true。有别人参加、别人发来、或不在兰兰管的日历里的日程会被拒绝。',
     strict: true,
     input_schema: {
       type: 'object',
@@ -218,7 +228,7 @@ export const CALENDAR_UPDATE_TOOL: AssistantTool = {
         end: nullableString('新结束时间,ISO 8601 带时区;不改填 null'),
         location: nullableString('新地点;不改填 null'),
         notes: nullableString('新备注;不改填 null'),
-        confirmed_by_user: { type: 'boolean', description: '重复日程:用户已经同意"只改这一次"才填 true' },
+        confirmed_by_user: { type: 'boolean', description: '重复日程:用户说的就是这一次,或同意了"只改这一次",才填 true' },
       },
       required: ['event_id', 'occurrence_start', 'title', 'start', 'end', 'location', 'notes', 'confirmed_by_user'],
       additionalProperties: false,

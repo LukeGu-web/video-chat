@@ -185,6 +185,14 @@ describe('calendar_search', () => {
     expect(JSON.parse(text(r)).map((e: { title: string }) => e.title)).toEqual(['和老王吃饭']);
   });
 
+  test('a query with no match lists the whole range, since names are often misheard', async () => {
+    const r = await run('calendar_search', { start: D0, end: D1, query: '老张' });
+    expect(r.isError).toBeUndefined();
+    expect(text(r)).toContain('没有含"老张"的日程');
+    const list = JSON.parse(r.content[1].type === 'text' ? r.content[1].text : '');
+    expect(list.map((e: { title: string }) => e.title)).toEqual(['周会', '和老王吃饭']);
+  });
+
   test('an event in a writable calendar she never wrote to is not editable', async () => {
     useAssistantSettings.getState().reset();
     mockCalendar.addEvent({ calendarId: 'cal-work', title: '自己的', startDate: new Date(T('12:00')) });
@@ -303,7 +311,7 @@ describe('calendar_update', () => {
     const unconfirmed = await run('calendar_update', updateInput({ event_id: id, occurrence_start: occ, start: T('15:00') }));
     expect(unconfirmed.isError).toBe(true);
     expect(text(unconfirmed)).toBe(
-      '这是重复日程,只能改这一次。先问用户"只改这一次可以吗",用户说好再带 confirmed_by_user: true 调用。'
+      '这是重复日程,只能改其中一次。用户说的就是这一次,就带 confirmed_by_user: true 再调用;说不清是哪一次,先问用户。'
     );
     expect(mockCalendar.occurrenceUpdates()).toHaveLength(0);
 

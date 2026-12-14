@@ -29,6 +29,9 @@ import {
   type ParsedTurn,
   type ToolContext,
   buildToolTrace,
+  createSpeechGate,
+  isAssistantUtterance,
+  shouldHoldSpeech,
   type ToolCall,
   type ToolRunResult,
   type ToolTrace,
@@ -314,14 +317,16 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       onSentence(sentence, options);
     };
 
-    // Speech text (with voice tags) goes to TTS; display text to subtitles and history
-    const emitVoiced = (voiced: VoicedSentence, hint?: string) => {
+    // Speech text (with voice tags) goes to TTS; display text to subtitles and history.
+    // Requests that may end in a tool call hold their sentences: text before a call is a plan
+    const speechGate = createSpeechGate<{ voiced: VoicedSentence; hint?: string }>(({ voiced, hint }) => {
       emitSentence(voiced.speech, {
         ...(hint ? { animationHint: hint } : {}),
         displayText: voiced.display,
       });
       fullText += voiced.display;
-    };
+    });
+    const emitVoiced = (voiced: VoicedSentence, hint?: string) => speechGate.push({ voiced, hint });
 
     const feedText = (text: string) => {
       prevCleanCommitted = 0;
@@ -478,12 +483,16 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
     // Spoken text of each request and the tools that ran, kept in the chat history
     const roundTexts: string[] = [];
+    let requestIndex = 0;
+    const assistantUtterance = isAssistantUtterance(lastUserText);
+    const lastReplyUsedTools = !![...messages].reverse().find((m) => m.role === 'assistant')?.toolTrace;
     const executedRounds: { calls: ToolCall[]; results: ToolRunResult[] }[] = [];
 
     // One request of the loop: streams speech, then hands back the whole parsed turn
     const request = async (messages: ApiMessage[], lastRound: boolean): Promise<ParsedTurn> => {
       sentInRequest = 0;
       const textStart = fullText.length;
+      speechGate.begin(shouldHoldSpeech({ round: requestIndex++, assistantUtterance, lastReplyUsedTools }));
       const responseText = await streamRequest({
         ...baseBody,
         max_tokens: maxTokens,
@@ -493,9 +502,14 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       });
       // Speak the text before a tool call (e.g. "我看看") even without an ending mark
       if (!abort.aborted) flushPartial();
-      roundTexts.push(fullText.slice(textStart));
       const turn = parseToolTurn(responseText);
-      debugLog('Assistant', 'request ended', { stopReason: turn.stopReason, calls: turn.toolCalls.length });
+      const dropped = speechGate.end(turn.stopReason === 'tool_use' && turn.toolCalls.length > 0);
+      roundTexts.push(fullText.slice(textStart));
+      debugLog('Assistant', 'request ended', {
+        stopReason: turn.stopReason,
+        calls: turn.toolCalls.length,
+        ...(dropped ? { droppedPlanSentences: dropped } : {}),
+      });
       return turn;
     };
 

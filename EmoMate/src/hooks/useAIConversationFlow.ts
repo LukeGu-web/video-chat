@@ -13,6 +13,7 @@
  * @module useAIConversationFlow
  */
 
+import { useUserStore } from '../store/userStore';
 import { useCallback, useEffect, useRef } from 'react';
 import { formatStoryForAI, type BackgroundContext } from '../utils/backgroundStory';
 import { createSmallTalkManager, type SmallTalkManager } from '../utils/smallTalk';
@@ -293,7 +294,7 @@ export const useAIConversationFlow = (
                 // (Once she spoke, a filler would cut into her speech: one shared audio player.)
                 // Look keeps its visual small talk; other tools get one neutral line per reply
                 if (!hadSpoken) {
-                  const line = toolFillerLine(names);
+                  const line = toolFillerLine(names, useUserStore.getState().currentLanguage);
                   if (line === null) startSmallTalk();
                   else if (!toolFillerSaid) {
                     toolFillerSaid = true;

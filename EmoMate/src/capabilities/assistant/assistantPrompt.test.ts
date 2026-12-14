@@ -1,7 +1,10 @@
 import { ASSISTANT_RULES, assistantCapabilityLine } from './assistantPrompt';
 
-test('rules cover confirming inferred details, privacy wording and refusals', () => {
-  expect(ASSISTANT_RULES).toContain('先问'); // inferred time → ask first
+test('rules: act on instructions without asking back, fill in times, privacy wording and refusals', () => {
+  expect(ASSISTANT_RULES).toContain('直接做'); // the user gave the instruction: no "对吗"
+  expect(ASSISTANT_RULES).toContain('中午 12 点'); // a time of day is filled in
+  expect(ASSISTANT_RULES).toContain('实在补不出来才问'); // asks only when it cannot be filled in
+  expect(ASSISTANT_RULES).toContain('照样建或改'); // a conflict does not block
   expect(ASSISTANT_RULES).toContain('等只有你的时候'); // private result withheld
   expect(ASSISTANT_RULES).toContain('自己在日历里改'); // refused edits
 });
@@ -19,9 +22,9 @@ test('rules and capability line say she can delete', () => {
   expect(ASSISTANT_RULES).toContain('calendar_delete');
 });
 
-test('rules say text around tool calls is spoken: no plans or reasoning aloud', () => {
-  expect(ASSISTANT_RULES).toContain('调用工具前');
-  expect(ASSISTANT_RULES).toContain('也会被读出来');
+test('rules say to call tools without writing first: the app says the filler, no plans', () => {
+  expect(ASSISTANT_RULES).toContain('直接调用');
+  expect(ASSISTANT_RULES).toContain('app 会替你说');
   expect(ASSISTANT_RULES).toContain('不要写你的计划');
 });
 
