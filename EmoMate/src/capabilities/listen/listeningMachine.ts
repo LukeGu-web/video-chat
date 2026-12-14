@@ -206,6 +206,11 @@ export function listeningReducer(
       ) {
         return enterCooldown(next, event.now);
       }
+      if (state.phase === 'cooldown') {
+        // The turn timeout ended the turn while she was still speaking, so the cooldown
+        // timer was ignored: start a fresh cooldown now that she has stopped
+        return enterCooldown(next, event.now);
+      }
       return { state: next, effects: [] };
     }
 
