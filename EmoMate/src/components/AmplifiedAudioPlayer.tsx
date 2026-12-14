@@ -8,7 +8,8 @@ import { StyleSheet, View } from 'react-native';
 import WebView from 'react-native-webview';
 import { amplifiedAudioBridge } from '../capabilities/speak/providers/amplifiedAudioBridge';
 
-const HTML = `<!DOCTYPE html>
+// Exported for tests, which run the inline script against fake Web Audio objects.
+export const HTML = `<!DOCTYPE html>
 <html>
 <head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;padding:0;background:transparent;overflow:hidden">
@@ -84,7 +85,9 @@ window.handleNativeMessage = function(jsonStr) {
     // connectGain: attach MediaElementAudioSourceNode → GainNode and fire 'started'.
     // Called from the 'play' event so gain is always applied before onStart fires.
     function connectGainAndNotifyStarted() {
-      if (ctx && gainNode) {
+      // Route through the graph only while it runs: a suspended or interrupted
+      // context swallows the element's sound, plain playback is quieter but audible.
+      if (ctx && gainNode && ctx.state === 'running') {
         try {
           var src = ctx.createMediaElementSource(audio);
           currentSourceNode = src;
@@ -93,6 +96,8 @@ window.handleNativeMessage = function(jsonStr) {
         } catch(e) {
           log('createMediaElementSource failed: ' + e.message);
         }
+      } else if (ctx) {
+        log('ctx not running (' + ctx.state + '), playing without gain');
       }
       window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'started', id: id }));
     }
@@ -101,13 +106,24 @@ window.handleNativeMessage = function(jsonStr) {
     // before 'started' is reported to native, and to properly unlock AudioContext.
     audio.addEventListener('play', function() {
       log('audio play event, ctx.state=' + (ctx ? ctx.state : 'none'));
-      if (ctx && ctx.state === 'suspended') {
-        ctx.resume().then(function() {
-          log('ctx resumed in onplay');
+      if (ctx && ctx.state !== 'running') {
+        // WebKit also has 'interrupted' (audio session changes, e.g. the mic
+        // switching to recording). resume() may never settle there, so wait at most 500 ms.
+        var done = false;
+        var finish = function(msg) {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          // A newer play or a stop replaced this element while we waited.
+          if (currentAudio !== audio) return;
+          log(msg + ', ctx.state=' + ctx.state);
           connectGainAndNotifyStarted();
+        };
+        var timer = setTimeout(function() { finish('ctx.resume timed out'); }, 500);
+        ctx.resume().then(function() {
+          finish('ctx resumed in onplay');
         }).catch(function(e) {
-          log('ctx.resume failed: ' + e.message);
-          connectGainAndNotifyStarted(); // still notify even if resume fails
+          finish('ctx.resume failed: ' + e.message);
         });
       } else {
         connectGainAndNotifyStarted();
