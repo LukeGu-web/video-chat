@@ -15,7 +15,8 @@ export function selectWorkEntries(entries: WorkEntry[], now: number): WorkEntry[
 }
 
 export function addWorkEntry(entries: WorkEntry[], e: WorkEntry, now: number): WorkEntry[] {
-  return selectWorkEntries([...entries, e], now);
+  // The same search run again replaces the older line instead of filling the list
+  return selectWorkEntries([...entries.filter((x) => x.line !== e.line), e], now);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -26,5 +27,5 @@ export function formatWorkSection(entries: WorkEntry[], canShare: boolean): stri
     const d = new Date(e.at);
     return `- ${pad(d.getHours())}:${pad(d.getMinutes())} ${canShare ? e.line : e.privateLine}`;
   });
-  return `## 刚才帮用户做过的事\n${lines.join('\n')}`;
+  return `## 刚才帮用户做过的事\n这是 app 记下的、工具真正做成的事。聊天记录里的工具调用只留了一行结果:做没做以这里为准,这里有的就是做了,不要说没做。\n${lines.join('\n')}`;
 }

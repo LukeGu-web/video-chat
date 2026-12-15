@@ -11,6 +11,7 @@
  * @module buildAIContext
  */
 
+import { expandAssistantMessage } from '../../capabilities/assistant/toolHistory';
 import {
   CLAUDE_API_CONFIG,
   getClaudeApiKey,
@@ -59,7 +60,7 @@ const noFrame = (): FrameInput => ({
 export interface CacheableAPIRequestConfig {
   model: string;
   systemMessage: CacheableSystemBlock[];
-  contextMessages: Array<{ role: string; content: string }>;
+  contextMessages: Array<{ role: string; content: unknown }>;
   lengthConfig: {
     maxTokens: number;
     maxCharacters: number;
@@ -112,10 +113,13 @@ export function buildCacheableAPIRequestConfig(
   });
 
   // Chat window: last 30 minutes, at most 10 messages; no cache point on the history
-  const contextMessages = selectChatWindow(messages, Date.now()).map((msg) => ({
-    role: msg.role,
-    content: `(${getRelativeTime(msg.timestamp)}) ${msg.content}`,
-  }));
+  // Assistant replies that used tools are replayed with their calls (results reduced to one line)
+  const contextMessages = selectChatWindow(messages, Date.now()).flatMap((msg): Array<{ role: string; content: unknown }> => {
+    const prefix = `(${getRelativeTime(msg.timestamp)}) `;
+    return msg.role === 'assistant'
+      ? expandAssistantMessage(prefix, msg.content, msg.toolTrace)
+      : [{ role: msg.role, content: `${prefix}${msg.content}` }];
+  });
 
   debugLog(
     'Prompt',

@@ -3,13 +3,25 @@ import { useWorkStore } from './workStore';
 import { LOOK_ASSISTANT_TOOL } from './lookAssistantTool';
 import { CALENDAR_TOOLS } from './calendar/calendarTools';
 import { REMINDER_TOOLS } from './calendar/reminderTools';
+import { EMAIL_TOOLS } from './gmail/emailTools';
+import { gmailEnabled } from './gmail/gmailConfig';
 import type { AssistantTool, ToolCall, ToolContext, ToolDefinition, ToolRunResult } from './types';
 
 /** Fixed order: every user turn sends all definitions in this order (stable cache prefix) */
-export const ASSISTANT_TOOLS: AssistantTool[] = [LOOK_ASSISTANT_TOOL, ...CALENDAR_TOOLS, ...REMINDER_TOOLS];
+export const ASSISTANT_TOOLS: AssistantTool[] = [
+  LOOK_ASSISTANT_TOOL,
+  ...CALENDAR_TOOLS,
+  ...REMINDER_TOOLS,
+  ...(gmailEnabled() ? EMAIL_TOOLS : []),
+];
 
 export function toolDefinitions(): ToolDefinition[] {
   return ASSISTANT_TOOLS.map((t) => t.definition);
+}
+
+/** Whether a tool handles private data; an unknown name counts as private */
+export function isPrivateTool(name: string): boolean {
+  return ASSISTANT_TOOLS.find((t) => t.definition.name === name)?.private ?? true;
 }
 
 /** Debug-only trace: input keys (never values), error flag, short error text */

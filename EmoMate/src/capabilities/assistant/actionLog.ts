@@ -7,7 +7,8 @@ export type ActionKind =
   | 'event.delete'
   | 'reminder.create'
   | 'reminder.complete'
-  | 'reminder.delete';
+  | 'reminder.delete'
+  | 'draft.create';
 
 /** Task 7 field types with ISO strings instead of Date (JSON-safe for MMKV). */
 export type SerializedEventFields = Omit<EventFields, 'start' | 'end'> & { start: string; end: string };
@@ -19,7 +20,8 @@ export type UndoStep =
   | { op: 'recreateEvent'; calendarId: string; fields: SerializedEventFields }
   | { op: 'deleteReminder'; id: string }
   | { op: 'uncompleteReminder'; id: string }
-  | { op: 'recreateReminder'; listId: string; fields: SerializedReminderFields };
+  | { op: 'recreateReminder'; listId: string; fields: SerializedReminderFields }
+  | { op: 'deleteDraft'; draftId: string };
 
 export type ActionStatus = 'done' | 'undone' | 'undo-failed';
 

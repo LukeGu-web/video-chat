@@ -29,7 +29,8 @@ export const UndoToast: React.FC<UndoToastProps> = ({ action, onUndo, onDismiss 
     return () => clearTimeout(timer);
   }, [id, result, onDismiss]);
 
-  if (!action) return null;
+  // A draft has its own delete button on the draft card
+  if (!action || action.kind === 'draft.create') return null;
 
   const undo = async () => {
     const outcome = await onUndo(action.id);

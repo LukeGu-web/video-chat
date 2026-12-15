@@ -1,4 +1,5 @@
 import { getClaudeApiKey, getFishAudioApiKey } from '../capabilities/apiKeys/keyStore';
+import { gmailEnabled } from '../capabilities/assistant/gmail/gmailConfig';
 import { AI_PERSONALITY } from './personality';
 import aiModelConfig from './ai-model-config.json';
 
@@ -38,8 +39,11 @@ export const CLAUDE_API_CONFIG = {
   visionTagOverhead: 60,
   // Room for the hidden <profile>/<asked> tags so a short reply does not cut them off
   profileTagOverhead: 60,
-  // Room for tool_use inputs (calendar calls are short) on every request that carries tools
+  // Room for tool_use inputs on every request that carries tools (calendar calls are short)
   toolInputOverhead: 200,
+  // With Gmail on, a request that may write a draft needs room for a 3-4 sentence Chinese
+  // body plus JSON, or the tool_use input is cut off and arrives empty
+  draftInputOverhead: gmailEnabled() ? 1000 : 200,
 };
 
 /**
@@ -51,6 +55,14 @@ export const getThinkingOff = (model: string): { type: 'disabled' | 'between_too
   const entry = Object.values(aiModelConfig.claude.models).find((m) => m.id === model);
   return { type: (entry?.thinkingOff ?? 'disabled') as 'disabled' | 'between_tools' };
 };
+
+/**
+ * Tool input room for one request: the draft room only when the request may write a draft
+ * (an assistant-like utterance, a follow-up to a tool reply, or a request after a tool round).
+ * Plain chat keeps its tight length cap.
+ */
+export const toolInputOverheadFor = (mayUseTools: boolean): number =>
+  mayUseTools ? CLAUDE_API_CONFIG.draftInputOverhead : CLAUDE_API_CONFIG.toolInputOverhead;
 
 /** Model ID configured for a feature in ai-model-config.json ("usage" section). */
 export const getClaudeModelFor = (usage: ClaudeUsageKey): string =>

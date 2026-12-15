@@ -30,6 +30,10 @@ import {
 } from '../components';
 import { PerceptionCamera } from '../components/vision';
 import { CalendarPickerCard, type PickerCalendar } from '../components/assistant/CalendarPickerCard';
+import { useLivePrivacy } from '../hooks/useLivePrivacy';
+import { canSharePrivate } from '../capabilities/assistant';
+import { DraftCard } from '../components/assistant/DraftCard';
+import type { DraftCardData } from '../capabilities/assistant/types';
 import { UndoToast } from '../components/assistant/UndoToast';
 import { calendarApi } from '../capabilities/assistant/calendar/calendarApi';
 import { useActionLogStore } from '../capabilities/assistant/actionLogStore';
@@ -213,10 +217,24 @@ const HomeScreen: React.FC = () => {
   // Never leave the tool loop hanging when the screen goes away
   useEffect(() => cancelPicker, [cancelPicker]);
 
+  // Draft card: one at a time, a new draft replaces it
+  const [draft, setDraft] = useState<DraftCardData | null>(null);
+  const closeDraft = useCallback(() => setDraft(null), []);
+  // The card's privacy follows who is in view right now, not only the moment it was saved
+  const canShareNow = useLivePrivacy(
+    draft !== null,
+    () => canSharePrivate(perception.trackedFaces()?.faces ?? null)
+  );
+  // Closes on navigation blur only; opening Gmail backgrounds the app and keeps the card
+  useEffect(() => {
+    if (!isFocused) setDraft(null);
+  }, [isFocused]);
+
   // Stop: aborts the reply's tool loop, and the picker it may be waiting on answers null
   const handleStop = useCallback(() => {
     stopSpeaking();
     cancelPicker();
+    setDraft(null);
   }, [stopSpeaking, cancelPicker]);
 
   const lastAction = useActionLogStore((s) => s.lastAction);
@@ -232,6 +250,7 @@ const HomeScreen: React.FC = () => {
     smallTalkTTS,
     setLooking,
     pickCalendar,
+    showDraft: setDraft,
     recognition: faceRecognition,
     perception,
   });
@@ -306,6 +325,9 @@ const HomeScreen: React.FC = () => {
             onCancel={() => finishPick(null)}
           />
         )}
+        <DraftCard
+          draft={draft ? { ...draft, private: draft.private || !canShareNow } : null}
+          onOpen={() => {}} onDelete={undoAction} onClose={closeDraft} />
         <UndoToast action={lastAction} onUndo={undoAction} onDismiss={clearLastAction} />
 
         {/* Stop chip only while the character speaks */}

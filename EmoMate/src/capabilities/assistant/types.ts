@@ -40,14 +40,29 @@ export interface ToolRunResult {
   work?: { line: string; privateLine: string };
 }
 
+/** What the draft card shows after a draft was saved */
+export interface DraftCardData {
+  actionId: string;
+  messageId: string;
+  threadId: string;
+  to: string[];
+  subject: string;
+  preview: string;
+  private: boolean;
+}
+
 export interface ToolContext {
   now: () => Date;
   canSharePrivate: () => boolean;
+  /** The user's utterance this reply answers (used to check recipient addresses) */
+  userText: string;
   look: { offered: boolean; capture: () => Promise<AttachedMoment | null>; peopleNote?: string };
   /** Set by the look tool when it took a photo */
   onLookedMoment: (momentId: string) => void;
   /** Shows the default calendar / reminder list card; null = the user dismissed it */
   pickCalendar: (entity: 'event' | 'reminder') => Promise<string | null>;
+  /** Shows the draft card for a draft that was just saved */
+  showDraft: (card: DraftCardData) => void;
 }
 
 export interface AssistantTool {

@@ -18,7 +18,7 @@ const REFUSALS: Record<EditRefusal, (op: '改' | '删') => string> = {
   'from-others': (op) => `这个日程是别人发来的邀请,不能${op}。请用户自己在日历里${op}。`,
   'recurring-delete': () => '这是重复日程,不能删。请用户自己在日历里删。',
   'needs-confirm': () =>
-    '这是重复日程,只能改这一次。先问用户"只改这一次可以吗",用户说好再带 confirmed_by_user: true 调用。',
+    '这是重复日程,只能改其中一次。用户说的就是这一次,就带 confirmed_by_user: true 再调用;说不清是哪一次,先问用户。',
 };
 
 const timeOf = (s: Pick<EventSnapshot, 'start' | 'end' | 'allDay'>) =>
@@ -55,6 +55,8 @@ async function factsFor(id: string, occurrence: Date | null) {
   return { snapshot: found.snapshot, facts };
 }
 
+const WORK_IDS = 5;
+
 const notFound = (id: string) => fail(`找不到这个日程(id ${id}),先用 calendar_search 查一下。`);
 
 export const CALENDAR_SEARCH_TOOL: AssistantTool = {
@@ -68,7 +70,7 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
       properties: {
         start: { type: 'string', description: '开始时间,ISO 8601 带时区' },
         end: { type: 'string', description: '结束时间(不含),ISO 8601 带时区' },
-        query: nullableString('按标题、地点或备注里的关键词过滤;不过滤填 null'),
+        query: nullableString('按标题、地点或备注里的关键词过滤,只认原字;查一两天的日程填 null,自己从结果里挑'),
       },
       required: ['start', 'end', 'query'],
       additionalProperties: false,
@@ -84,11 +86,24 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
     if (end <= start) return fail('结束时间要晚于开始时间。');
     const q = str(input.query)?.toLowerCase() ?? null;
 
-    const events = (await calendarApi.findEvents(start, end)).filter(
+    const inRange = await calendarApi.findEvents(start, end);
+    const matched = inRange.filter(
       (e) => !q || [e.title, e.location ?? '', e.notes ?? ''].some((s) => s.toLowerCase().includes(q))
     );
+    // Speech recognition often gets names wrong (若男 for 若楠): with no match, list the whole range
+    const noMatch = q !== null && matched.length === 0 && inRange.length > 0;
+    const events = noMatch ? inRange : matched;
     const days = dayRange(start, end);
-    const work = { line: `查了 ${days} 的日程(${events.length} 个)`, privateLine: `查了日程(${events.length} 个)` };
+    // Ids are not private; at most 5 keep the work section short
+    const listed = events
+      .slice(0, WORK_IDS)
+      .map((e, i) => `${i + 1}. ${e.id}`)
+      .join('; ');
+    const tail = listed ? `:${listed}${events.length > WORK_IDS ? '; …' : ''}` : '';
+    const work = {
+      line: `查了 ${days} 的日程(${events.length} 个)${tail}`,
+      privateLine: `查了日程(${events.length} 个)${tail}`,
+    };
 
     // Checked at execution time: others may have walked in since the turn started
     if (!ctx.canSharePrivate()) {
@@ -100,6 +115,7 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
     for (const e of events.slice(0, SEARCH_LIMIT)) {
       if (!factsCache.has(e.id)) factsCache.set(e.id, (await factsFor(e.id, null))?.facts ?? null);
       const facts = factsCache.get(e.id);
+      const check = facts ? checkEditable(facts, 'update', true) : null;
       list.push({
         id: e.id,
         title: e.title,
@@ -110,7 +126,9 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
         // A recurring event is changed one occurrence at a time; the model needs its start for that
         ...(e.isRecurring ? { occurrence_start: e.start.toISOString() } : {}),
         // Full update policy; recurring counts as editable because one occurrence can be changed after confirmation
-        editable: facts ? checkEditable(facts, 'update', true).ok : false,
+        editable: check?.ok ?? false,
+        // Why not, so she can tell the user instead of a bare "不可编辑"
+        ...(check?.ok ? {} : { not_editable_reason: check ? REFUSALS[check.reason]('改') : '读不到这个日程的详情。' }),
       });
     }
     // Checked again: someone may have walked in while the facts were being read
@@ -119,6 +137,12 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
     }
     const more = events.length - list.length;
     const content: ToolRunResult['content'] = [{ type: 'text', text: JSON.stringify(list) }];
+    if (noMatch) {
+      content.unshift({
+        type: 'text',
+        text: `没有含"${str(input.query)}"的日程。下面是这段时间的全部日程:用户说的名字可能是语音听错的同音字,按意思挑;建或改时对得上就直接用,对不上再问用户;要删的话先问用户是不是这个日程,用户说是再删。`,
+      });
+    }
     if (more > 0) content.push({ type: 'text', text: `还有 ${more} 个没列出,缩小时间范围再查。` });
     return { content, work };
   },
@@ -192,7 +216,7 @@ export const CALENDAR_UPDATE_TOOL: AssistantTool = {
   definition: {
     name: 'calendar_update',
     description:
-      '改用户日历里的一个日程。只填要改的字段,其余填 null。重复日程只能改其中一次:要填 occurrence_start(calendar_search 给的),并且先问过用户、用户同意后 confirmed_by_user 才填 true。有别人参加、别人发来、或不在兰兰管的日历里的日程会被拒绝。',
+      '改用户日历里的一个日程。只填要改的字段,其余填 null。重复日程只能改其中一次:要填 occurrence_start(calendar_search 给的),用户说的就是这一次(或问过后同意了)confirmed_by_user 才填 true。有别人参加、别人发来、或不在兰兰管的日历里的日程会被拒绝。',
     strict: true,
     input_schema: {
       type: 'object',
@@ -204,7 +228,7 @@ export const CALENDAR_UPDATE_TOOL: AssistantTool = {
         end: nullableString('新结束时间,ISO 8601 带时区;不改填 null'),
         location: nullableString('新地点;不改填 null'),
         notes: nullableString('新备注;不改填 null'),
-        confirmed_by_user: { type: 'boolean', description: '重复日程:用户已经同意"只改这一次"才填 true' },
+        confirmed_by_user: { type: 'boolean', description: '重复日程:用户说的就是这一次,或同意了"只改这一次",才填 true' },
       },
       required: ['event_id', 'occurrence_start', 'title', 'start', 'end', 'location', 'notes', 'confirmed_by_user'],
       additionalProperties: false,

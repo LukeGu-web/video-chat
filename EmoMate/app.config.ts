@@ -10,14 +10,25 @@ dotenv.config();
  */
 export function resolveKeyExtra(
   env: Record<string, string | undefined>
-): { claudeApiKey?: string; fishAudioApiKey?: string } {
+): { claudeApiKey?: string; fishAudioApiKey?: string; googleIosClientId?: string } {
   const profile = env.EAS_BUILD_PROFILE;
   if (profile !== undefined && profile !== 'development') return {};
   return {
     claudeApiKey: env.CLAUDE_API_KEY,
     fishAudioApiKey: env.FISH_AUDIO_API_KEY,
+    googleIosClientId: env.GOOGLE_IOS_CLIENT_ID,
   };
 }
+
+/**
+ * Google iOS clients use the reversed client id as their URL scheme:
+ * "123-abc.apps.googleusercontent.com" -> "com.googleusercontent.apps.123-abc".
+ */
+export function reversedClientId(clientId: string): string {
+  return clientId.split('.').reverse().join('.');
+}
+
+const googleIosClientId = resolveKeyExtra(process.env).googleIosClientId;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default ({ config }: ConfigContext): any => ({
@@ -62,6 +73,10 @@ export default ({ config }: ConfigContext): any => ({
         'Yume reads and adds reminders when you ask, like noting down something you need to do.',
       // Assistant: check whether the Gmail app is installed before opening a draft in it
       LSApplicationQueriesSchemes: ['googlegmail'],
+      // Assistant: Google OAuth redirect scheme (only when a client id is configured)
+      ...(googleIosClientId
+        ? { CFBundleURLTypes: [{ CFBundleURLSchemes: [reversedClientId(googleIosClientId)] }] }
+        : {}),
     },
   },
   android: {

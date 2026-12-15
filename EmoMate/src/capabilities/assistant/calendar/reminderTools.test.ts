@@ -31,9 +31,11 @@ function testCtx(over: Partial<ToolContext> = {}): ToolContext {
   return {
     now: () => new Date('2026-12-15T10:00:00+08:00'),
     canSharePrivate: () => true,
+    userText: '',
     look: { offered: false, capture: jest.fn() },
     onLookedMoment: jest.fn(),
     pickCalendar: jest.fn().mockResolvedValue('list-a'),
+    showDraft: jest.fn(),
     ...over,
   };
 }

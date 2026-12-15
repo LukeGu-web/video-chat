@@ -43,3 +43,9 @@ it('dismisses itself after 6 seconds', async () => {
   });
   expect(onDismiss).toHaveBeenCalledTimes(1);
 });
+
+it('renders nothing for a draft.create action (the draft card has its own delete)', async () => {
+  const draft = { id: 'd1', kind: 'draft.create', summary: '存了草稿' } as ActionRecord;
+  const { toJSON } = await render(<UndoToast action={draft} onUndo={jest.fn()} onDismiss={jest.fn()} />);
+  expect(toJSON()).toBeNull();
+});

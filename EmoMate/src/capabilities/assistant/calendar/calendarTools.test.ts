@@ -32,9 +32,11 @@ function testCtx(over: Partial<ToolContext> = {}): ToolContext {
   return {
     now: () => new Date('2026-12-15T10:00:00+08:00'),
     canSharePrivate: () => true,
+    userText: '',
     look: { offered: false, capture: jest.fn() },
     onLookedMoment: jest.fn(),
     pickCalendar: jest.fn().mockResolvedValue('cal-personal'),
+    showDraft: jest.fn(),
     ...over,
   };
 }
@@ -169,12 +171,28 @@ describe('calendar_search', () => {
     expect(list[1]).toMatchObject({ calendar: '个人', recurring: false, editable: true });
     expect(list[1].time).toContain('12月16日');
     expect(list[0].editable).toBe(false);
-    expect(useWorkStore.getState().entries[0].line).toBe('查了 12/16 的日程(2 个)');
+    // A refused event says why, so she can tell the user
+    expect(list[0].not_editable_reason).toContain('不在兰兰管的日历里');
+    expect(list[1].not_editable_reason).toBeUndefined();
+    // Ids stay in working memory: a later "改到9点" needs no second search
+    const ids = list.map((e: { id: string }) => e.id);
+    expect(useWorkStore.getState().entries[0].line).toBe(`查了 12/16 的日程(2 个):1. ${ids[0]}; 2. ${ids[1]}`);
+    expect(useWorkStore.getState().entries[0].privateLine).toBe(`查了日程(2 个):1. ${ids[0]}; 2. ${ids[1]}`);
   });
 
   test('query filters by title', async () => {
     const r = await run('calendar_search', { start: D0, end: D1, query: '老王' });
     expect(JSON.parse(text(r)).map((e: { title: string }) => e.title)).toEqual(['和老王吃饭']);
+  });
+
+  test('a query with no match lists the whole range, since names are often misheard', async () => {
+    const r = await run('calendar_search', { start: D0, end: D1, query: '老张' });
+    expect(r.isError).toBeUndefined();
+    expect(text(r)).toContain('没有含"老张"的日程');
+    // A fuzzy pick may change an event, but never delete one without asking
+    expect(text(r)).toContain('要删的话先问用户');
+    const list = JSON.parse(r.content[1].type === 'text' ? r.content[1].text : '');
+    expect(list.map((e: { title: string }) => e.title)).toEqual(['周会', '和老王吃饭']);
   });
 
   test('an event in a writable calendar she never wrote to is not editable', async () => {
@@ -295,7 +313,7 @@ describe('calendar_update', () => {
     const unconfirmed = await run('calendar_update', updateInput({ event_id: id, occurrence_start: occ, start: T('15:00') }));
     expect(unconfirmed.isError).toBe(true);
     expect(text(unconfirmed)).toBe(
-      '这是重复日程,只能改这一次。先问用户"只改这一次可以吗",用户说好再带 confirmed_by_user: true 调用。'
+      '这是重复日程,只能改其中一次。用户说的就是这一次,就带 confirmed_by_user: true 再调用;说不清是哪一次,先问用户。'
     );
     expect(mockCalendar.occurrenceUpdates()).toHaveLength(0);
 

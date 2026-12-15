@@ -100,7 +100,12 @@ const AssistantLogScreen: React.FC<Props> = ({ navigation }) => {
           style: 'destructive',
           onPress: async () => {
             const result = await undo(r.id);
-            if (result === 'undo-failed') Alert.alert('撤销失败', '没能撤销这一条,可以到日历里手动处理。');
+            if (result === 'undo-failed') {
+              Alert.alert(
+                '撤销失败',
+                r.kind === 'draft.create' ? '没能删掉这份草稿,可以到 Gmail 里手动处理。' : '没能撤销这一条,可以到日历里手动处理。'
+              );
+            }
           },
         },
       ]);

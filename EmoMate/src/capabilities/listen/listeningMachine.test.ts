@@ -270,6 +270,21 @@ describe('listeningReducer', () => {
     expect(out.state.phase).toBe('cooldown');
   });
 
+  it('listens again after a reply that is still speaking when the turn timeout fires', () => {
+    // Reply longer than the turn timeout: the cooldown timer fires while she still speaks
+    const base = run([open, ended('读一下邮件'), busy(true), returned()]).state;
+    const timedOut = run([timer('turnTimeout', 45000), timer('cooldown', 45500)], base);
+    expect(timedOut.state.phase).toBe('cooldown');
+    expect(has(timedOut.effects, 'startStt')).toBe(false);
+    // Speech ends: a fresh cooldown, then listening
+    const done = run([busy(false, 49000)], timedOut.state);
+    expect(done.state.phase).toBe('cooldown');
+    expect(done.effects).toContainEqual({ type: 'scheduleTimer', timer: 'cooldown', delayMs: 500 });
+    const out = run([timer('cooldown', 49500)], done.state);
+    expect(out.state.phase).toBe('listening');
+    expect(has(out.effects, 'startStt')).toBe(true);
+  });
+
   it('ignores a turn timeout while listening', () => {
     const base = run([open]).state;
     const out = run([timer('turnTimeout')], base);

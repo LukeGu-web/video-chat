@@ -21,6 +21,7 @@ export type RootStackParamList = {
   ChatHistory: undefined;
   ObservationTimeline: undefined;
   AssistantLog: undefined;
+  Gmail: undefined;
   People: undefined;
   PersonDetail: { personId: string };
   ApiKeys: { mode: 'setup' | 'edit' };
@@ -50,6 +51,8 @@ export type ObservationTimelineScreenNavigationProp = NativeStackNavigationProp<
 >;
 
 export type AssistantLogScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'AssistantLog'>;
+
+export type GmailScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Gmail'>;
 
 export type PeopleScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'People'>;
 

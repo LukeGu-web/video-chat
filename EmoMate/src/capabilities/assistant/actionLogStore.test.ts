@@ -50,6 +50,12 @@ describe('actionLogStore', () => {
     mockExecuteUndo.mockReset();
   });
 
+  test('recordAction returns the id of the created record', () => {
+    const { useActionLogStore, recordAction } = loadStore();
+    const id = recordAction(input());
+    expect(useActionLogStore.getState().records[0].id).toBe(id);
+  });
+
   test('recordAction stores a done record and sets lastAction; clearLast clears', () => {
     const { useActionLogStore, recordAction } = loadStore();
     recordAction(input());

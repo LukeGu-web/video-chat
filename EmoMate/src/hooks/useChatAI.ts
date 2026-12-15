@@ -7,6 +7,7 @@ import {
   detectConversationType,
   FISH_AUDIO_CONFIG,
   getThinkingOff,
+  toolInputOverheadFor,
 } from '../constants/ai';
 import { parseSSEChunk } from '../capabilities/speak/sentenceDetector'; // Phase 2: 句子检测
 import { TTSQueue } from '../capabilities/speak'; // Phase 2: TTS队列管理 - NEW ARCHITECTURE
@@ -28,6 +29,19 @@ import {
   type ApiMessage,
   type ParsedTurn,
   type ToolContext,
+  buildToolTrace,
+  createSpeechGate,
+  isPrivateTool,
+  failedReplyContent,
+  replyContentToSave,
+  toolTraceOf,
+  withToolTrace,
+  isAssistantUtterance,
+  recentRepliesUsedTools,
+  shouldHoldSpeech,
+  type ToolCall,
+  type ToolRunResult,
+  type ToolTrace,
 } from '../capabilities/assistant';
 import { useProactiveConversation } from './ai/useProactiveConversation'; // Proactive conversation system (Step 1.2: Refactoring)
 import { detectUserEmotionFromText } from '../utils/emotionDetection'; // Emotion detection (Step 1.3: Refactoring)
@@ -239,7 +253,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     onSentence: (sentence: string, options?: TTSSynthesisOptions) => void,
     extras: { rag?: string; textEmotion: string },
     abort: ReplyAbort = { aborted: false, xhr: null }
-  ): Promise<{ text: string; hidden: HiddenTags; lookedMomentId: string | null }> => {
+  ): Promise<{ text: string; hidden: HiddenTags; lookedMomentId: string | null; toolTrace?: ToolTrace }> => {
     // Get current language from user store
     const currentLanguage = useUserStore.getState().currentLanguage;
 
@@ -282,12 +296,12 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       tools: toolDefinitions(),
     };
 
-    // Tools are always sent, so every request has room for tool inputs
-    const maxTokens =
+    // Tools are always sent, so every request has room for tool inputs; the larger draft
+    // room only for requests that may use tools (see toolInputOverheadFor)
+    const baseMaxTokens =
       apiConfig.lengthConfig.maxTokens +
       (hasVision ? CLAUDE_API_CONFIG.visionTagOverhead : 0) +
-      tagOverhead +
-      CLAUDE_API_CONFIG.toolInputOverhead;
+      tagOverhead;
 
     // Sentence state shared by all requests of one reply
     let fullText = '';
@@ -310,14 +324,16 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
       onSentence(sentence, options);
     };
 
-    // Speech text (with voice tags) goes to TTS; display text to subtitles and history
-    const emitVoiced = (voiced: VoicedSentence, hint?: string) => {
+    // Speech text (with voice tags) goes to TTS; display text to subtitles and history.
+    // Requests that may end in a tool call hold their sentences: text before a call is a plan
+    const speechGate = createSpeechGate<{ voiced: VoicedSentence; hint?: string }>(({ voiced, hint }) => {
       emitSentence(voiced.speech, {
         ...(hint ? { animationHint: hint } : {}),
         displayText: voiced.display,
       });
       fullText += voiced.display;
-    };
+    });
+    const emitVoiced = (voiced: VoicedSentence, hint?: string) => speechGate.push({ voiced, hint });
 
     const feedText = (text: string) => {
       prevCleanCommitted = 0;
@@ -464,25 +480,51 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
             tools.ctx.onLookedMoment(momentId);
           },
           // A tool that reaches the picker after the user stopped gets no card
+          // A draft saved after the user stopped gets no card
+          showDraft: (card) => {
+            if (!abort.aborted) tools.ctx.showDraft(card);
+          },
           pickCalendar: (entity) => (abort.aborted ? Promise.resolve(null) : tools.ctx.pickCalendar(entity)),
         }
       : null;
 
+    // Spoken text of each request and the tools that ran, kept in the chat history
+    const roundTexts: string[] = [];
+    let requestIndex = 0;
+    const assistantUtterance = isAssistantUtterance(lastUserText);
+    const recentToolReplies = recentRepliesUsedTools(messages, Date.now());
+    const executedRounds: { calls: ToolCall[]; results: ToolRunResult[] }[] = [];
+
     // One request of the loop: streams speech, then hands back the whole parsed turn
     const request = async (messages: ApiMessage[], lastRound: boolean): Promise<ParsedTurn> => {
       sentInRequest = 0;
+      const textStart = fullText.length;
+      const mayUseTools = shouldHoldSpeech({ round: requestIndex++, assistantUtterance, recentRepliesUsedTools: recentToolReplies });
+      speechGate.begin(mayUseTools);
       const responseText = await streamRequest({
         ...baseBody,
-        max_tokens: maxTokens,
+        max_tokens: baseMaxTokens + toolInputOverheadFor(mayUseTools),
         messages,
         // Only the forced last round turns tools off
         ...(lastRound ? { tool_choice: { type: 'none' } } : {}),
       });
       // Speak the text before a tool call (e.g. "我看看") even without an ending mark
       if (!abort.aborted) flushPartial();
-      return parseToolTurn(responseText);
+      const turn = parseToolTurn(responseText);
+      // Stopped mid-request: held sentences were never heard, so they are dropped too
+      // (released, they would land in the history as words she never said)
+      const dropped = speechGate.end(abort.aborted || (turn.stopReason === 'tool_use' && turn.toolCalls.length > 0));
+      roundTexts.push(fullText.slice(textStart));
+      debugLog('Assistant', 'request ended', {
+        stopReason: turn.stopReason,
+        calls: turn.toolCalls.length,
+        ...(dropped ? { droppedPlanSentences: dropped } : {}),
+      });
+      return turn;
     };
 
+    // A request that fails after some tools ran still reports them (the error carries the trace)
+    const traceSoFar = () => buildToolTrace(roundTexts, executedRounds, isPrivateTool);
     const loop = await runToolLoop({
       messages: firstMessages,
       request,
@@ -493,14 +535,22 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
             ? runToolCall(call, ctx)
             : Promise.resolve({ isError: true, content: [{ type: 'text' as const, text: '工具出错了:现在用不了工具' }] }),
       onToolsStart: tools?.onToolsStart,
+      onToolsDone: (calls, results) => executedRounds.push({ calls, results }),
       spokeInRound: () => sentInRequest > 0,
       aborted: () => abort.aborted,
+    }).catch((error: unknown) => {
+      throw withToolTrace(error, traceSoFar());
     });
     debugLog('Assistant', 'tool loop ended', { rounds: loop.rounds });
 
     // Validate and optimize final response (Layer 3 safety check)
     const optimizedResponse = validateAndOptimizeResponse(fullText, conversationType);
-    return { text: optimizedResponse, hidden: parseHiddenTags(allRaw), lookedMomentId };
+    return {
+      text: optimizedResponse,
+      hidden: parseHiddenTags(allRaw),
+      lookedMomentId,
+      toolTrace: traceSoFar(),
+    };
   };
 
   // Phase 2: Streaming send message with TTS queue
@@ -611,7 +661,7 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
 
         // Stream API call with sentence-by-sentence TTS
         // onFirstSentence is called by callClaudeAPIStreaming once per request
-        const { text: aiResponse, hidden, lookedMomentId } = await callClaudeAPIStreaming(
+        const { text: aiResponse, hidden, lookedMomentId, toolTrace } = await callClaudeAPIStreaming(
           updatedMessages,
           enhancedConfig,
           conversationType,
@@ -642,10 +692,13 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
           ...(lookedMomentId ? { momentId: lookedMomentId } : {}),
           // RAG must not bring back what she said about a picture
           ...(enhancedConfig?.image || lookedMomentId ? { sawPicture: true as const } : {}),
+          ...(toolTrace ? { toolTrace } : {}),
         };
 
-        // Save to persistent storage (a reply stopped before any word leaves no message)
-        if (!replyAbort.aborted || aiResponse.trim()) addChatMessage(aiMessage);
+        // Save to persistent storage. A reply stopped before any word leaves no message,
+        // unless tools already ran: the history must show those calls
+        const savedContent = replyContentToSave({ text: aiResponse, aborted: replyAbort.aborted, hasTrace: !!toolTrace });
+        if (savedContent !== null) addChatMessage({ ...aiMessage, content: savedContent });
 
         if (replyAbort.aborted) {
           // Stopped by the user: the queue was cancelled, nothing left to wait for
@@ -702,13 +755,17 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
         motionCoordinator.onStopVisemes();
         motionCoordinator.reset();
 
-        // Add error message (not when the user stopped the reply)
-        if (!replyAbort.aborted) {
+        // Add error message (not when the user stopped the reply). Tools that ran before the
+        // failure stay in the history with it, so she does not deny what was done
+        const failedTrace = toolTraceOf(err);
+        const failedContent = failedReplyContent({ aborted: replyAbort.aborted, hasTrace: !!failedTrace });
+        if (failedContent !== null) {
           const errorMessage: ChatMessage = {
             id: generateMessageId(),
             role: 'assistant',
-            content: '抱歉，我现在无法回复。请稍后重试。',
+            content: failedContent,
             timestamp: Date.now(),
+            ...(failedTrace ? { toolTrace: failedTrace } : {}),
           };
 
           // Save to persistent storage

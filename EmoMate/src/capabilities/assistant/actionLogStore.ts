@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { createMMKV } from 'react-native-mmkv';
 import { pruneActions, canUndo, type ActionRecord } from './actionLog';
-import { executeUndo } from './calendar/undoExecutor';
+import { executeUndo } from './undo';
 import { useWorkStore } from './workStore';
 import type { WorkEntry } from './workingMemory';
 
@@ -22,6 +22,10 @@ const save = (records: ActionRecord[]) => storage.set(KEY, JSON.stringify(record
 
 /** Working memory line after an undo, so her next reply does not repeat the stale "done" line */
 function undoWorkEntry(record: ActionRecord, newId: string | undefined, at: number): WorkEntry {
+  // A draft summary can hold the subject of a received mail: keep it out of the model's working memory
+  if (record.kind.startsWith('draft.')) {
+    return { at, line: '撤销了 1 份草稿', privateLine: '撤销了 1 份草稿' };
+  }
   const what = record.kind.startsWith('event.') ? '日程' : '提醒';
   const recreated = newId ? `(${what}重新建好了,新 id ${newId})` : '';
   return {
@@ -38,7 +42,7 @@ const inFlight = new Map<string, Promise<'undone' | 'undo-failed'>>();
 interface ActionLogState {
   records: ActionRecord[];
   lastAction: ActionRecord | null;
-  recordAction: (r: Omit<ActionRecord, 'id' | 'status'>) => void;
+  recordAction: (r: Omit<ActionRecord, 'id' | 'status'>) => string;
   clearLast: () => void;
   undo: (id: string) => Promise<'undone' | 'undo-failed'>;
   prune: (now: number) => void;
@@ -61,6 +65,7 @@ export const useActionLogStore = create<ActionLogState>()((set, get) => {
       const records = [...get().records, record];
       save(records);
       set({ records, lastAction: record });
+      return record.id;
     },
     clearLast: () => set({ lastAction: null }),
     undo: (id) => {

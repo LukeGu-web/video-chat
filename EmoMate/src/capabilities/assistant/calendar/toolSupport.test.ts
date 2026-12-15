@@ -9,6 +9,7 @@ describe('privacy notes', () => {
     expect(PRIVATE_COUNT_NOTE).toContain('正对镜头');
     expect(PRIVATE_COUNT_NOTE).toContain('只能说数量');
     expect(PRIVATE_COUNT_NOTE).not.toContain('有别人在场');
+    expect(PRIVATE_COUNT_NOTE).toContain('不要说成是日历或邮件本身的原因');
   });
 
   test('done note gives the same reason and still hides the details', () => {

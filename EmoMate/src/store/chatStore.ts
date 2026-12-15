@@ -3,6 +3,7 @@
  * Manages chat history with automatic persistence
  */
 
+import type { ToolTrace } from '../capabilities/assistant/toolHistory';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import { createMMKV } from 'react-native-mmkv';
@@ -39,6 +40,8 @@ export interface ChatMessage {
   momentId?: string;
   /** Assistant reply produced in a turn that carried a picture (photo sent or look result); RAG skips it */
   sawPicture?: true;
+  /** Assistant reply: the tool calls it made, replayed in the chat window */
+  toolTrace?: ToolTrace;
 }
 
 interface ChatState {

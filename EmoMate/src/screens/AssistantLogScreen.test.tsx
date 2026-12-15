@@ -102,6 +102,20 @@ describe('AssistantLogScreen', () => {
     expect(alert.mock.calls[1][0]).toBe('撤销失败');
   });
 
+  test('a failed draft undo says to handle it in Gmail', async () => {
+    mockState.records = [{ ...rec('d', Date.now(), '存了草稿'), kind: 'draft.create', undo: { op: 'deleteDraft', draftId: 'x' } }];
+    mockUndo.mockResolvedValue('undo-failed');
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const { getByText } = await render(<AssistantLogScreen navigation={nav} />);
+    await fireEvent.press(getByText('撤销'));
+    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => {
+      await buttons.find((b) => b.text === '撤销')!.onPress!();
+    });
+    await waitFor(() => expect(alert.mock.calls.length).toBe(2));
+    expect(alert.mock.calls[1][1]).toBe('没能删掉这份草稿,可以到 Gmail 里手动处理。');
+  });
+
   test('shows 未选 and lets the user pick a default calendar', async () => {
     const { getAllByText, getByText } = await render(<AssistantLogScreen navigation={nav} />);
     expect(getAllByText('未选').length).toBe(2);

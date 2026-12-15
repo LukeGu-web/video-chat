@@ -13,6 +13,7 @@
  * @module useAIConversationFlow
  */
 
+import { useUserStore } from '../store/userStore';
 import { useCallback, useEffect, useRef } from 'react';
 import { formatStoryForAI, type BackgroundContext } from '../utils/backgroundStory';
 import { createSmallTalkManager, type SmallTalkManager } from '../utils/smallTalk';
@@ -40,6 +41,7 @@ import {
   type FollowUpState,
 } from '../capabilities/people';
 import { formatNowLine } from '../capabilities/assistant';
+import type { DraftCardData } from '../capabilities/assistant/types';
 import { loadKV, saveKV } from '../capabilities/people/peopleKV';
 import { usePeopleStore } from '../store/peopleStore';
 import { debugLog, isDebugMode } from '../utils/debug';
@@ -80,6 +82,9 @@ export interface AIConversationFlowConfig {
   /** Asks the user for a default calendar / reminder list; null = dismissed */
   pickCalendar: (entity: 'event' | 'reminder') => Promise<string | null>;
 
+  /** Shows the card for a draft that was just saved */
+  showDraft: (card: DraftCardData) => void;
+
   /** Face recognition: who is in this turn's photo and in view */
   recognition?: Pick<
     UseFaceRecognitionReturn,
@@ -105,7 +110,7 @@ export interface UseAIConversationFlowReturn {
 export const useAIConversationFlow = (
   config: AIConversationFlowConfig
 ): UseAIConversationFlowReturn => {
-  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, recognition, perception, pickCalendar } =
+  const { sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, recognition, perception, pickCalendar, showDraft } =
     config;
 
   const smallTalkManagerRef = useRef<SmallTalkManager | null>(null);
@@ -259,6 +264,7 @@ export const useAIConversationFlow = (
                 now: () => new Date(),
                 // Re-checked whenever a tool runs: someone may walk in mid-reply
                 canSharePrivate: () => canSharePrivate(perception.trackedFaces()?.faces ?? null),
+                userText: inputText,
                 look: {
                   offered: lookOffered,
                   peopleNote: lookPeopleNote(lookPeople),
@@ -270,6 +276,7 @@ export const useAIConversationFlow = (
                 },
                 // useChatAI returns the looked moment as lookedMomentId
                 onLookedMoment: () => {},
+                showDraft,
                 // The picker card waits for the user: she stops talking before it opens
                 pickCalendar: (entity) => {
                   stopSmallTalk();
@@ -287,7 +294,7 @@ export const useAIConversationFlow = (
                 // (Once she spoke, a filler would cut into her speech: one shared audio player.)
                 // Look keeps its visual small talk; other tools get one neutral line per reply
                 if (!hadSpoken) {
-                  const line = toolFillerLine(names);
+                  const line = toolFillerLine(names, useUserStore.getState().currentLanguage);
                   if (line === null) startSmallTalk();
                   else if (!toolFillerSaid) {
                     toolFillerSaid = true;
@@ -376,7 +383,7 @@ export const useAIConversationFlow = (
         setToast(error instanceof Error ? error.message : '对话处理失败', 'error');
       }
     },
-    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk, recognition, perception, pickCalendar]
+    [sendMessage, backgroundContext, visualMoments, setToast, smallTalkTTS, setLooking, stopSmallTalk, recognition, perception, pickCalendar, showDraft]
   );
 
   return { startConversation };

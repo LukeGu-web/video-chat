@@ -47,3 +47,30 @@ describe('working memory', () => {
     expect(useWorkStore.getState().entries).toHaveLength(0);
   });
 });
+
+describe('email tools in the registry', () => {
+  const load = (enabled: boolean) => {
+    let mod!: typeof import('./registry');
+    jest.isolateModules(() => {
+      jest.doMock('./gmail/gmailConfig', () => ({ gmailEnabled: () => enabled }));
+      mod = require('./registry');
+    });
+    jest.dontMock('./gmail/gmailConfig');
+    return mod;
+  };
+  const names = (m: typeof import('./registry')) => m.toolDefinitions().map((d) => d.name);
+
+  test('disabled: only task one tools; enabled: email tools follow the reminder tools in order', () => {
+    const off = names(load(false));
+    const on = names(load(true));
+    expect(off.some((n) => n.startsWith('email_'))).toBe(false);
+    expect(on.slice(0, off.length)).toEqual(off);
+    expect(on.slice(off.length)).toEqual(['email_search', 'email_read', 'email_draft_reply', 'email_draft_new']);
+  });
+
+  test('no email tool schema has a null type', () => {
+    for (const d of load(true).toolDefinitions().filter((x) => x.name.startsWith('email_'))) {
+      expect(JSON.stringify(d.input_schema)).not.toContain('"null"');
+    }
+  });
+});
