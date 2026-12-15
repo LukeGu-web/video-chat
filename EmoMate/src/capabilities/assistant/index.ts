@@ -25,4 +25,4 @@ export { createPickerQueue } from './pickerQueue';
 export type { PickerQueue } from './pickerQueue';
 export { buildToolTrace, expandAssistantMessage } from './toolHistory';
 export type { ToolTrace, StoredToolCall } from './toolHistory';
-export { createSpeechGate, shouldHoldSpeech } from './speechGate';
+export { createSpeechGate, recentRepliesUsedTools, shouldHoldSpeech } from './speechGate';

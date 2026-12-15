@@ -11,10 +11,21 @@ export function shouldHoldSpeech(args: {
   round: number;
   /** The utterance looks like a calendar / reminder / email request */
   assistantUtterance: boolean;
-  /** Her previous reply used tools (follow-ups such as "确定" or "11:00") */
-  lastReplyUsedTools: boolean;
+  /** One of her last replies used tools (follow-ups such as "确定", "是的" or "11:00") */
+  recentRepliesUsedTools: boolean;
 }): boolean {
-  return args.round > 0 || args.assistantUtterance || args.lastReplyUsedTools;
+  return args.round > 0 || args.assistantUtterance || args.recentRepliesUsedTools;
+}
+
+/** Her replies checked for follow-ups: a tool reply, then her question, then the user's "是的" */
+const RECENT_REPLIES = 2;
+
+/** Whether one of her last two replies used tools */
+export function recentRepliesUsedTools(messages: ReadonlyArray<{ role: string; toolTrace?: unknown }>): boolean {
+  return messages
+    .filter((m) => m.role === 'assistant')
+    .slice(-RECENT_REPLIES)
+    .some((m) => !!m.toolTrace);
 }
 
 export function createSpeechGate<T>(emit: (item: T) => void) {

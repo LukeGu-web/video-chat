@@ -1,4 +1,4 @@
-import { createSpeechGate, shouldHoldSpeech } from './speechGate';
+import { createSpeechGate, recentRepliesUsedTools, shouldHoldSpeech } from './speechGate';
 
 describe('createSpeechGate', () => {
   test('open gate passes sentences straight through', () => {
@@ -46,12 +46,39 @@ describe('createSpeechGate', () => {
 
 describe('shouldHoldSpeech', () => {
   test('holds after a tool round, for assistant requests, and right after a reply that used tools', () => {
-    expect(shouldHoldSpeech({ round: 1, assistantUtterance: false, lastReplyUsedTools: false })).toBe(true);
-    expect(shouldHoldSpeech({ round: 0, assistantUtterance: true, lastReplyUsedTools: false })).toBe(true);
-    expect(shouldHoldSpeech({ round: 0, assistantUtterance: false, lastReplyUsedTools: true })).toBe(true);
+    expect(shouldHoldSpeech({ round: 1, assistantUtterance: false, recentRepliesUsedTools: false })).toBe(true);
+    expect(shouldHoldSpeech({ round: 0, assistantUtterance: true, recentRepliesUsedTools: false })).toBe(true);
+    expect(shouldHoldSpeech({ round: 0, assistantUtterance: false, recentRepliesUsedTools: true })).toBe(true);
   });
 
   test('plain chat streams as before', () => {
-    expect(shouldHoldSpeech({ round: 0, assistantUtterance: false, lastReplyUsedTools: false })).toBe(false);
+    expect(shouldHoldSpeech({ round: 0, assistantUtterance: false, recentRepliesUsedTools: false })).toBe(false);
+  });
+});
+
+describe('recentRepliesUsedTools', () => {
+  const trace = { rounds: [], finalText: '' };
+  test('a tool reply followed by her question still counts ("是的" after "改到11:30对吧?")', () => {
+    expect(
+      recentRepliesUsedTools([
+        { role: 'user', toolTrace: undefined },
+        { role: 'assistant', toolTrace: trace },
+        { role: 'user' },
+        { role: 'assistant' },
+        { role: 'user' },
+      ])
+    ).toBe(true);
+  });
+  test('older tool replies do not count', () => {
+    expect(
+      recentRepliesUsedTools([
+        { role: 'assistant', toolTrace: trace },
+        { role: 'user' },
+        { role: 'assistant' },
+        { role: 'user' },
+        { role: 'assistant' },
+      ])
+    ).toBe(false);
+    expect(recentRepliesUsedTools([])).toBe(false);
   });
 });

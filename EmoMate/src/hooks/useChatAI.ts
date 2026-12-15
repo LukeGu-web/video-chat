@@ -31,6 +31,7 @@ import {
   buildToolTrace,
   createSpeechGate,
   isAssistantUtterance,
+  recentRepliesUsedTools,
   shouldHoldSpeech,
   type ToolCall,
   type ToolRunResult,
@@ -485,14 +486,14 @@ export const useChatAI = (initialConfig?: ChatAIConfig): UseChatAIReturn => {
     const roundTexts: string[] = [];
     let requestIndex = 0;
     const assistantUtterance = isAssistantUtterance(lastUserText);
-    const lastReplyUsedTools = !![...messages].reverse().find((m) => m.role === 'assistant')?.toolTrace;
+    const recentToolReplies = recentRepliesUsedTools(messages);
     const executedRounds: { calls: ToolCall[]; results: ToolRunResult[] }[] = [];
 
     // One request of the loop: streams speech, then hands back the whole parsed turn
     const request = async (messages: ApiMessage[], lastRound: boolean): Promise<ParsedTurn> => {
       sentInRequest = 0;
       const textStart = fullText.length;
-      speechGate.begin(shouldHoldSpeech({ round: requestIndex++, assistantUtterance, lastReplyUsedTools }));
+      speechGate.begin(shouldHoldSpeech({ round: requestIndex++, assistantUtterance, recentRepliesUsedTools: recentToolReplies }));
       const responseText = await streamRequest({
         ...baseBody,
         max_tokens: maxTokens,

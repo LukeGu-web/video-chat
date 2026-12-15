@@ -70,7 +70,7 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
       properties: {
         start: { type: 'string', description: '开始时间,ISO 8601 带时区' },
         end: { type: 'string', description: '结束时间(不含),ISO 8601 带时区' },
-        query: nullableString('按标题、地点或备注里的关键词过滤;不过滤填 null'),
+        query: nullableString('按标题、地点或备注里的关键词过滤,只认原字;查一两天的日程填 null,自己从结果里挑'),
       },
       required: ['start', 'end', 'query'],
       additionalProperties: false,
