@@ -6,6 +6,8 @@
  * first sentence is not delayed.
  */
 
+import { SHORT_TERM_MS } from '../prompt/promptConfig';
+
 export function shouldHoldSpeech(args: {
   /** 0 for the first request of the reply */
   round: number;
@@ -20,12 +22,17 @@ export function shouldHoldSpeech(args: {
 /** Her replies checked for follow-ups: a tool reply, then her question, then the user's "是的" */
 const RECENT_REPLIES = 2;
 
-/** Whether one of her last two replies used tools */
-export function recentRepliesUsedTools(messages: ReadonlyArray<{ role: string; toolTrace?: unknown }>): boolean {
+// Only replies inside the chat window count: a tool reply from yesterday says nothing about today
+
+/** Whether one of her last two replies in the last 30 minutes used tools */
+export function recentRepliesUsedTools(
+  messages: ReadonlyArray<{ role: string; timestamp?: number; toolTrace?: unknown }>,
+  now: number = Date.now()
+): boolean {
   return messages
     .filter((m) => m.role === 'assistant')
     .slice(-RECENT_REPLIES)
-    .some((m) => !!m.toolTrace);
+    .some((m) => !!m.toolTrace && (m.timestamp === undefined || now - m.timestamp <= SHORT_TERM_MS));
 }
 
 export function createSpeechGate<T>(emit: (item: T) => void) {

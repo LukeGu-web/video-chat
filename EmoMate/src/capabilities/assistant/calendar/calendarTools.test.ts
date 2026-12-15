@@ -189,6 +189,8 @@ describe('calendar_search', () => {
     const r = await run('calendar_search', { start: D0, end: D1, query: '老张' });
     expect(r.isError).toBeUndefined();
     expect(text(r)).toContain('没有含"老张"的日程');
+    // A fuzzy pick may change an event, but never delete one without asking
+    expect(text(r)).toContain('要删的话先问用户');
     const list = JSON.parse(r.content[1].type === 'text' ? r.content[1].text : '');
     expect(list.map((e: { title: string }) => e.title)).toEqual(['周会', '和老王吃饭']);
   });

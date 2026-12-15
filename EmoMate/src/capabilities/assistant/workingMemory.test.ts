@@ -47,5 +47,7 @@ test('formatWorkSection says it is the record of what tools really did', () => {
   const e = { at: T, line: '删了日程 E1「和若男吃饭」', privateLine: '删了 1 个日程 E1' };
   const s = formatWorkSection([e], true)!;
   expect(s).toContain('工具真正做成的');
-  expect(s).toContain('看不到工具调用');
+  expect(s).toContain('工具调用只留了一行结果');
+  // The chat history now carries the calls: the old "看不到工具调用" would contradict it
+  expect(s).not.toContain('看不到工具调用');
 });

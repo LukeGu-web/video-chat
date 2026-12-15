@@ -31,6 +31,16 @@ describe('createSpeechGate', () => {
     expect(out).toEqual(['改好啦~', '明天12点半。']);
   });
 
+  test('a stopped request drops its held text like a tool call (useChatAI passes aborted to end)', () => {
+    const out: string[] = [];
+    const gate = createSpeechGate<string>((s) => out.push(s));
+    gate.begin(true);
+    gate.push('我先查一下明天的日程,再帮你删。');
+    const aborted = true;
+    expect(gate.end(aborted || false)).toBe(1);
+    expect(out).toEqual([]);
+  });
+
   test('each request starts empty', () => {
     const out: string[] = [];
     const gate = createSpeechGate<string>((s) => out.push(s));
@@ -80,5 +90,14 @@ describe('recentRepliesUsedTools', () => {
       ])
     ).toBe(false);
     expect(recentRepliesUsedTools([])).toBe(false);
+  });
+  test('a tool reply outside the 30-minute chat window does not count', () => {
+    const now = 1_000_000_000;
+    const msgs = (at: number) => [
+      { role: 'assistant', timestamp: at, toolTrace: trace },
+      { role: 'user', timestamp: now - 1000 },
+    ];
+    expect(recentRepliesUsedTools(msgs(now - 29 * 60_000), now)).toBe(true);
+    expect(recentRepliesUsedTools(msgs(now - 31 * 60_000), now)).toBe(false);
   });
 });

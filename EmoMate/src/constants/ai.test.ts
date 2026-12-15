@@ -71,7 +71,7 @@ describe('lengthGuidance', () => {
   });
 });
 
-describe('toolInputOverhead follows gmailEnabled', () => {
+describe('tool input room follows gmailEnabled', () => {
   const load = (enabled: boolean) => {
     let mod!: typeof import('./ai');
     jest.isolateModules(() => {
@@ -81,10 +81,15 @@ describe('toolInputOverhead follows gmailEnabled', () => {
     jest.dontMock('../capabilities/assistant/gmail/gmailConfig');
     return mod;
   };
-  test('Gmail on: room for a draft body inside the tool input', () => {
-    expect(load(true).CLAUDE_API_CONFIG.toolInputOverhead).toBe(1000);
+  test('Gmail on: room for a draft body only when the request may use tools', () => {
+    const m = load(true);
+    expect(m.toolInputOverheadFor(true)).toBe(1000);
+    // Plain chat keeps its tight length cap
+    expect(m.toolInputOverheadFor(false)).toBe(200);
   });
   test('Gmail off: task one value unchanged', () => {
-    expect(load(false).CLAUDE_API_CONFIG.toolInputOverhead).toBe(200);
+    const m = load(false);
+    expect(m.toolInputOverheadFor(true)).toBe(200);
+    expect(m.toolInputOverheadFor(false)).toBe(200);
   });
 });

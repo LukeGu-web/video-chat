@@ -17,6 +17,7 @@ import { clearAllTables } from '../../store/memoryDatabase';
 import { useWorkStore } from '../assistant/workStore';
 import { useActionLogStore } from '../assistant/actionLogStore';
 import { useAssistantSettings } from '../assistant/settingsStore';
+import { clearKnownAddresses } from '../assistant/gmail/knownAddresses';
 import { clearAskedName } from '../people/askNameState';
 import { clearKV } from '../people/peopleKV';
 import { clearFeedbackStorage } from '../retrieval/userFeedback';
@@ -54,6 +55,8 @@ export async function resetAllData(): Promise<void> {
     ['assistant work', () => useWorkStore.getState().reset()],
     ['assistant actions', () => useActionLogStore.getState().reset()],
     ['assistant settings', () => useAssistantSettings.getState().reset()],
+    // Gmail stays signed in (Keychain), but addresses seen in this session are forgotten
+    ['known email addresses', () => clearKnownAddresses()],
     ['perception debug', () => usePerceptionDebugStore.getState().set(null)],
     // Recognition: gallery cache and session faces
     ['gallery cache', () => resetGalleryCache()],

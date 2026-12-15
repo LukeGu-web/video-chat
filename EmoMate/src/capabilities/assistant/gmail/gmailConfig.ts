@@ -9,7 +9,11 @@ export function gmailEnabled(): boolean {
   return !!GMAIL_CLIENT_ID;
 }
 
-/** Read access plus drafts. No send scope on purpose. */
+/**
+ * Read access plus drafts. gmail.compose is the narrowest scope that can write drafts, but it
+ * also allows sending: the app never sends because gmailApi has no send call and no tool sends
+ * (gmailApi.test.ts pins the method list).
+ */
 export const GMAIL_SCOPES: string[] = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.compose',

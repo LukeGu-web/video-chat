@@ -140,7 +140,7 @@ export const CALENDAR_SEARCH_TOOL: AssistantTool = {
     if (noMatch) {
       content.unshift({
         type: 'text',
-        text: `没有含"${str(input.query)}"的日程。下面是这段时间的全部日程:用户说的名字可能是语音听错的同音字,按意思挑;对得上就直接用,对不上再问用户。`,
+        text: `没有含"${str(input.query)}"的日程。下面是这段时间的全部日程:用户说的名字可能是语音听错的同音字,按意思挑;建或改时对得上就直接用,对不上再问用户;要删的话先问用户是不是这个日程,用户说是再删。`,
       });
     }
     if (more > 0) content.push({ type: 'text', text: `还有 ${more} 个没列出,缩小时间范围再查。` });

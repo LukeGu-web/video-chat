@@ -102,3 +102,10 @@ describe('gmailApi', () => {
     expect(urls().some((u) => u.includes('/send'))).toBe(false);
   });
 });
+
+describe('no send path', () => {
+  // gmail.compose would allow sending: the only guard is that the client has no send call
+  test('the client offers exactly these calls', () => {
+    expect(Object.keys(gmailApi).sort()).toEqual(['createDraft', 'deleteDraft', 'getMessage', 'getProfile', 'search']);
+  });
+});

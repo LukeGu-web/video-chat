@@ -92,7 +92,7 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 
 ## Gmail(只给自己用)
 
-Gmail 助手只在配置了 Google 客户端 id 时开启(`gmailEnabled()`)。权限只有 `gmail.readonly` 和 `gmail.compose`(读邮件、存草稿),没有发送权限。设置步骤:
+Gmail 助手只在配置了 Google 客户端 id 时开启(`gmailEnabled()`)。权限只有 `gmail.readonly` 和 `gmail.compose`(读邮件、存草稿)。注意 `gmail.compose` 本身也允许发送(Google 没有只能存草稿的权限);App 不发送，是因为代码里没有发送调用。设置步骤:
 
 1. 在 Google Cloud Console 新建一个项目。
 2. 在"API 和服务"里启用 Gmail API。

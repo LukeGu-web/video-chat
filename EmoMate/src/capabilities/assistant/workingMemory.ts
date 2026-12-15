@@ -27,5 +27,5 @@ export function formatWorkSection(entries: WorkEntry[], canShare: boolean): stri
     const d = new Date(e.at);
     return `- ${pad(d.getHours())}:${pad(d.getMinutes())} ${canShare ? e.line : e.privateLine}`;
   });
-  return `## 刚才帮用户做过的事\n这是 app 记下的、工具真正做成的事。聊天记录里只有你说出口的话,看不到工具调用:做没做以这里为准,这里有的就是做了,不要说没做。\n${lines.join('\n')}`;
+  return `## 刚才帮用户做过的事\n这是 app 记下的、工具真正做成的事。聊天记录里的工具调用只留了一行结果:做没做以这里为准,这里有的就是做了,不要说没做。\n${lines.join('\n')}`;
 }

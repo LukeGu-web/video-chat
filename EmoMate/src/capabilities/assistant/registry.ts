@@ -19,6 +19,11 @@ export function toolDefinitions(): ToolDefinition[] {
   return ASSISTANT_TOOLS.map((t) => t.definition);
 }
 
+/** Whether a tool handles private data; an unknown name counts as private */
+export function isPrivateTool(name: string): boolean {
+  return ASSISTANT_TOOLS.find((t) => t.definition.name === name)?.private ?? true;
+}
+
 /** Debug-only trace: input keys (never values), error flag, short error text */
 function logToolCall(call: ToolCall, isError: boolean, result: ToolRunResult): void {
   const first = result.content[0];

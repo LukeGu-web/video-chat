@@ -58,3 +58,13 @@ test('rules: claim a change only after the tool succeeded; the work record decid
   expect(ASSISTANT_RULES).toContain('工具返回成功');
   expect(ASSISTANT_RULES).toContain('刚才帮用户做过的事');
 });
+
+test('rules: the history carries tool calls, so no line may say it cannot see them', () => {
+  expect(ASSISTANT_RULES).toContain('聊天记录里留着你之前的工具调用');
+  expect(ASSISTANT_RULES).not.toContain('看不到工具调用');
+});
+
+test('rules: a misheard name is used directly for create and update, but a delete asks first', () => {
+  expect(ASSISTANT_RULES).toContain('建或改时,查到的日程里只有一个对得上意思');
+  expect(ASSISTANT_RULES).toContain('删除不一样');
+});

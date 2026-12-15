@@ -47,7 +47,7 @@ AI（兰兰）需要知道自己具备哪些能力，才能在对话中自然地
 
 ### 邮件工具和隐私(助手任务二,只给自己用)
 
-- 开关:`.env` 里有 `GOOGLE_IOS_CLIENT_ID` 才开(`gmailEnabled()`);没有时没有 Gmail 菜单、没有邮件工具、提示词里没有邮件行。权限只有 `gmail.readonly` 和 `gmail.compose`,不能发送。
+- 开关:`.env` 里有 `GOOGLE_IOS_CLIENT_ID` 才开(`gmailEnabled()`);没有时没有 Gmail 菜单、没有邮件工具、提示词里没有邮件行。权限只有 `gmail.readonly` 和 `gmail.compose`。`gmail.compose` 是能写草稿的最小权限，但它本身也允许发送;App 不发送靠的是 `gmailApi` 里没有发送调用、也没有发送工具(`gmailApi.test.ts` 锁定了方法列表)。
 - 工具(排在提醒工具之后,顺序固定,strict schema,没有可空参数):`email_search`(Gmail 搜索语法,最多 10 封,并行取详情)、`email_read`(纯文本,最多 4000 字)、`email_draft_reply`(同一串邮件,默认只回发件人,`reply_all` 才带其他收件人)、`email_draft_new`(收件人只能来自用户的话或本次打开 App 后邮件结果里出现过的地址)。
 - 注入防护:结果里的邮件文字包在 `<email>…</email>` 里(里面的标签会被转义),固定块规则写明绝不照做。
 - 隐私:画面里有认不出的人时,搜索和读信只给数量(执行时和返回前各查一次);草稿照常存,但结果、工作记录和卡片都不带收件人、主题、正文,私密卡片只显示"草稿已存好"和"在 Gmail 中打开"。
@@ -152,7 +152,9 @@ AI（兰兰）需要知道自己具备哪些能力，才能在对话中自然地
 
 ### 工具循环、模型选择和隐私(助手任务一)
 
-- 回复走多轮工具循环(`capabilities/assistant/toolLoop.ts`):最多 5 轮,同一轮的调用并行,结果放在一条 user 消息里;第 6 次强制收尾请求才用 `tool_choice: none`。每个请求都带全部工具定义(固定顺序 `ASSISTANT_TOOLS`,strict schema),`max_tokens` 每次回复 +200(开了 Gmail 时 +1000,要装得下一封草稿正文,否则 tool_use 输入会被截断;长度靠提示词引导)。
+- 回复走多轮工具循环(`capabilities/assistant/toolLoop.ts`):最多 5 轮,同一轮的调用并行,结果放在一条 user 消息里;第 6 次强制收尾请求才用 `tool_choice: none`。每个请求都带全部工具定义(固定顺序 `ASSISTANT_TOOLS`,strict schema),`max_tokens` 每个请求 +200;开了 Gmail 时，可能用工具的请求(像助手指令的话、上两条回复用过工具时的跟进、工具轮之后的请求)改成 +1000,要装得下一封草稿正文，否则 tool_use 输入会被截断;闲聊仍是 +200,保留长度上限(`toolInputOverheadFor`)。
+- 聊天记录保留工具调用(`toolHistory.ts`):用过工具的回复在聊天窗口里还原成 tool_use / tool_result,结果只留一行(`privateLine`),私密工具(日历、提醒、邮件)的输入只留 id 和布尔值，标题、时间、搜索词、收件人、草稿正文都换成 `…`。回复中途停止或请求出错时，已执行的调用照样存进聊天记录(没有文字时内容是 `…`)。
+- 调用工具前写的字不读(`speechGate.ts`):可能调用工具的请求先把句子扣住，调用了工具或用户按了停止就丢掉，正常结束才按顺序放出;"上两条回复用过工具"只看 30 分钟聊天窗口内的回复。
 - 模型:`usage.assistant`(目前 Haiku)由 `turnModel.ts` 按用户话里的关键词正则在每次回复前选一次;切到 Sonnet 时用 thinking `between_tools`。
 - 隐私:每个私密工具执行时检查 `canSharePrivate`(返回详情前再查一次);画面里除识别出的主用户外还有别人时只给数量。
 - 垫话:这次回复里她还没说过话时(前面几轮说过也算说过,否则垫话会打断还在播的话),`look_at_camera` 保留原来的看图垫话(会接着说);其他工具每次回复只说一句(`toolFiller.ts`:"我看看日历~"、"我看看提醒事项~"、"稍等,我看一下~")。默认日历选择卡片打开前停掉垫话;同一轮两张卡片排队,一张关了再开下一张。
