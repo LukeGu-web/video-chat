@@ -22,11 +22,10 @@ def _require(path: Path, weights: bool = False) -> Path:
 
 
 def _pick(model_dir: Path, prefix: str) -> Path:
-    """Prefer the int8 weights; fall back to float."""
-    for pattern in (f"{prefix}*.int8.onnx", f"{prefix}*.onnx"):
-        found = sorted(model_dir.glob(pattern))
-        if found:
-            return _require(found[0], weights=True)
+    """Float weights: the int8 bilingual zipformer repeats characters (今天天天气)."""
+    found = sorted(p for p in model_dir.glob(f"{prefix}*.onnx") if not p.name.endswith(".int8.onnx"))
+    if found:
+        return _require(found[0], weights=True)
     raise MissingModel(f"missing model file: {model_dir}/{prefix}*.onnx (run scripts/setup_models.sh)")
 
 
