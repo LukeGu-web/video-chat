@@ -1,0 +1,29 @@
+# Brands and names to check. One term per line; spaces and case are ignored when scoring.
+GitHub
+Gmail
+David Jones
+iPhone
+Claude
+YouTube
+Costco
+Tesla
+Starbucks
+Notion
+Slack
+Uniqlo
+Google
+ChatGPT
+Netflix
+Spotify
+Airbnb
+Zoom
+Excel
+WhatsApp
+Amazon
+Nike
+McDonald's
+Tracy
+Michael
+Jessica
+小红书
+微信
