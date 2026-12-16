@@ -28,23 +28,42 @@ export function reversedClientId(clientId: string): string {
   return clientId.split('.').reverse().join('.');
 }
 
+/**
+ * The `development` EAS build installs as a separate app ("Yume Dev", own
+ * bundle id and icon) so it can sit next to the TestFlight build on one phone.
+ * Its Google OAuth iOS client must be registered for the `.dev` bundle id.
+ */
+export function appVariant(
+  env: Record<string, string | undefined>
+): { name: string; bundleIdentifier: string; icon: string } {
+  if (env.EAS_BUILD_PROFILE === 'development') {
+    return {
+      name: 'Yume Dev',
+      bundleIdentifier: 'com.lukeguexpo.emomate.dev',
+      icon: './assets/icon-dev.png',
+    };
+  }
+  return { name: 'Yume', bundleIdentifier: 'com.lukeguexpo.emomate', icon: './assets/icon.png' };
+}
+
 const googleIosClientId = resolveKeyExtra(process.env).googleIosClientId;
+const variant = appVariant(process.env);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default ({ config }: ConfigContext): any => ({
   ...config,
-  name: 'Yume',
+  name: variant.name,
   slug: 'EmoMate',
   version: '1.0.0',
   orientation: 'portrait',
-  icon: './assets/icon.png',
+  icon: variant.icon,
   userInterfaceStyle: 'light',
   newArchEnabled: true,
   ios: {
     supportsTablet: false,
-    bundleIdentifier: 'com.lukeguexpo.emomate',
+    bundleIdentifier: variant.bundleIdentifier,
     infoPlist: {
-      CFBundleDisplayName: 'Yume',
+      CFBundleDisplayName: variant.name,
       ITSAppUsesNonExemptEncryption: false,
       NSCameraUsageDescription:
         'Yume needs access to your camera to enable video conversations with your AI companion and analyze your emotional expressions for a personalized experience.',

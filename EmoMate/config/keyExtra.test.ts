@@ -1,4 +1,4 @@
-import { resolveKeyExtra, reversedClientId } from '../app.config';
+import { appVariant, resolveKeyExtra, reversedClientId } from '../app.config';
 
 const keys = {
   CLAUDE_API_KEY: 'c-key',
@@ -42,4 +42,25 @@ describe('resolveKeyExtra', () => {
 
 test('reversedClientId flips the client id for the iOS URL scheme', () => {
   expect(reversedClientId('123-abc.apps.googleusercontent.com')).toBe('com.googleusercontent.apps.123-abc');
+});
+
+describe('appVariant', () => {
+  test('development builds get their own bundle id, name and icon', () => {
+    expect(appVariant({ EAS_BUILD_PROFILE: 'development' })).toEqual({
+      name: 'Yume Dev',
+      bundleIdentifier: 'com.lukeguexpo.emomate.dev',
+      icon: './assets/icon-dev.png',
+    });
+  });
+
+  test.each([undefined, 'preview', 'production'])(
+    'profile %s keeps the release identity',
+    (profile) => {
+      expect(appVariant({ EAS_BUILD_PROFILE: profile })).toEqual({
+        name: 'Yume',
+        bundleIdentifier: 'com.lukeguexpo.emomate',
+        icon: './assets/icon.png',
+      });
+    }
+  );
 });

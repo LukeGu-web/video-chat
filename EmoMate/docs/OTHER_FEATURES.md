@@ -97,7 +97,7 @@ Gmail 助手只在配置了 Google 客户端 id 时开启(`gmailEnabled()`)。�
 1. 在 Google Cloud Console 新建一个项目。
 2. 在"API 和服务"里启用 Gmail API。
 3. 配置 OAuth 同意屏幕:用户类型选 External,发布状态保持"测试"(Testing),把自己的 Gmail 加为测试用户,并添加上面两个权限范围。
-4. 创建 OAuth 客户端,类型选 **iOS**,Bundle ID 填 `com.lukeguexpo.emomate`。
+4. 创建 OAuth 客户端,类型选 **iOS**,Bundle ID 填 `com.lukeguexpo.emomate.dev`(Gmail 只在 development 构建里有,而 development 构建是单独的 "Yume Dev",见 `appVariant`)。
 5. 把客户端 id(形如 `123-abc.apps.googleusercontent.com`)写进 `EmoMate/.env`:`GOOGLE_IOS_CLIENT_ID=...`。
 6. 运行 `npm run build:dev` 重新构建。登录回调用的 URL scheme(客户端 id 反过来写,如 `com.googleusercontent.apps.123-abc`)是原生配置,只有重新构建才会生效。
 

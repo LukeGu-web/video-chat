@@ -44,6 +44,8 @@ Copy `.env.example` to `.env` (git-ignored). Variables read by `app.config.ts`:
 - `SHOW_TEST_COMPONENTS=true` — debug mode: test panel, camera overlay and debug logs; app behavior is the same as normal mode (`src/utils/debug.ts`, `components/TestPanel.tsx`)
 - `DEBUG_TAGS` — comma-separated log tags to print in debug mode (unset: all except `FrameRec`)
 
+**Two apps on one phone:** the `development` EAS profile builds "Yume Dev" (bundle id `com.lukeguexpo.emomate.dev`, icon `assets/icon-dev.png` with a DEV banner); preview, production and local runs keep "Yume" (`com.lukeguexpo.emomate`). See `appVariant` in `app.config.ts`. The two apps keep separate data (Keychain, MMKV, SQLite). The Gmail iOS OAuth client must be registered for the `.dev` bundle id.
+
 **API keys are entered by each user in the app** (setup screen on first launch, "API Key" item in the settings menu) and stored in the iOS Keychain via `expo-secure-store` (`src/capabilities/apiKeys/`). Both the Claude and the Fish Audio key are required. `CLAUDE_API_KEY` / `FISH_AUDIO_API_KEY` in `.env` only pre-fill keys for local and `development` EAS builds (`resolveKeyExtra` in `app.config.ts`); `preview` and `production` builds never carry them.
 
 ## Source layout
