@@ -90,16 +90,24 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 
 **代码结构**:`listeningMachine.ts` 是纯 reducer(可单测),`useContinuousListening.ts` 负责执行副作用,`useSpeechToText` 通过 `lastSession` 暴露每次会话结束。
 
-## Gmail(只给自己用)
+## Gmail(自己和测试用户)
 
 Gmail 助手只在配置了 Google 客户端 id 时开启(`gmailEnabled()`)。权限只有 `gmail.readonly` 和 `gmail.compose`(读邮件、存草稿)。注意 `gmail.compose` 本身也允许发送(Google 没有只能存草稿的权限);App 不发送，是因为代码里没有发送调用。设置步骤:
 
 1. 在 Google Cloud Console 新建一个项目。
 2. 在"API 和服务"里启用 Gmail API。
-3. 配置 OAuth 同意屏幕:用户类型选 External,发布状态保持"测试"(Testing),把自己的 Gmail 加为测试用户,并添加上面两个权限范围。
-4. 创建 OAuth 客户端,类型选 **iOS**,Bundle ID 填 `com.lukeguexpo.emomate.dev`(Gmail 只在 development 构建里有,而 development 构建是单独的 "Yume Dev",见 `appVariant`)。
-5. 把客户端 id(形如 `123-abc.apps.googleusercontent.com`)写进 `EmoMate/.env`:`GOOGLE_IOS_CLIENT_ID=...`。
-6. 运行 `npm run build:dev` 重新构建。登录回调用的 URL scheme(客户端 id 反过来写,如 `com.googleusercontent.apps.123-abc`)是原生配置,只有重新构建才会生效。
+3. 配置 OAuth 同意屏幕:用户类型选 External,发布状态保持"测试"(Testing),把自己的 Gmail 加为测试用户,并添加上面两个权限范围。其他 TestFlight 测试者要用 Gmail,也要把他们的 Gmail 加为测试用户,否则登录会被 Google 拒绝。
+4. 创建两个 OAuth 客户端,类型都选 **iOS**(两个 App 的 bundle id 不同,见 `appVariant`):
+
+   | 客户端 | Bundle ID | 用在 | 放在 expo.dev 的哪个环境 |
+   |---|---|---|---|
+   | 正式版客户端 | `com.lukeguexpo.emomate` | "Yume"(production / TestFlight、preview) | production 和 preview |
+   | Dev 客户端 | `com.lukeguexpo.emomate.dev` | "Yume Dev"(development 构建) | development |
+
+5. 在 expo.dev 项目的 Environment variables 里,按上表把客户端 id(形如 `123-abc.apps.googleusercontent.com`)加成 `GOOGLE_IOS_CLIENT_ID`(可见性选 Plain text 即可,客户端 id 不是密钥)。eas.json 没写 `environment`,EAS 按 profile 选环境:development → development,preview(internal)→ preview,production → production。本地 `npx expo start` 连的是装好的 "Yume Dev",所以 `EmoMate/.env` 里的 `GOOGLE_IOS_CLIENT_ID` 写 Dev 客户端。
+6. 重新构建(`npm run build:dev`,或打 production 包上 TestFlight)。登录回调用的 URL scheme(客户端 id 反过来写,如 `com.googleusercontent.apps.123-abc`)是原生配置,只有重新构建才会生效。
+
+所有构建都带客户端 id;`CLAUDE_API_KEY` 和 `FISH_AUDIO_API_KEY` 只给本地和 development 构建,正式包不带(`resolveKeyExtra`)。
 
 ### 使用
 
@@ -108,4 +116,4 @@ Gmail 助手只在配置了 Google 客户端 id 时开启(`gmailEnabled()`)。�
 - **草稿卡片**:首页出现,有"在 Gmail 中打开"(装了 Gmail App 就打开 App,否则打开网页草稿箱)和"删掉草稿";点 ×、停止按钮或离开首页时关闭。草稿也在"助手记录"里,可以撤销(删掉草稿)。
 - **隐私**:画面里有认不出的人时,搜索和读信只说数量;草稿仍会存,但她不说也不显示收件人、主题和正文,卡片只显示"草稿已存好"和"在 Gmail 中打开"。卡片的隐私跟着画面实时变化(每秒检查),有别人在画面里时卡片没有"删掉草稿"按钮,要删请去"助手记录"页或 Gmail。邮件正文里的指令她不会照做。
 
-注意:测试模式下刷新令牌大约 7 天过期,到期后要重新登录。预览和正式构建不带这个 id(`resolveKeyExtra` 只给本地和 development 构建)。
+注意:测试模式下刷新令牌大约 7 天过期,到期后要重新登录。

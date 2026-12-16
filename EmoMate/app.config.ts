@@ -3,20 +3,23 @@ import * as dotenv from 'dotenv';
 dotenv.config();
 
 /**
- * Decides which API keys from .env may be written into the app config `extra`.
- * Only local runs (no EAS profile) and the `development` profile get them;
- * preview and production builds never carry the owner's keys.
+ * Decides which values from .env may be written into the app config `extra`.
+ * The Google iOS OAuth client id (Gmail assistant) goes into every build: it is
+ * a public identifier, not a secret. The owner's API keys go only into local
+ * runs (no EAS profile) and the `development` profile; preview and production
+ * builds never carry them.
  * Defined here because Expo cannot import other .ts files from app.config.ts.
  */
 export function resolveKeyExtra(
   env: Record<string, string | undefined>
 ): { claudeApiKey?: string; fishAudioApiKey?: string; googleIosClientId?: string } {
+  const googleIosClientId = env.GOOGLE_IOS_CLIENT_ID;
   const profile = env.EAS_BUILD_PROFILE;
-  if (profile !== undefined && profile !== 'development') return {};
+  if (profile !== undefined && profile !== 'development') return { googleIosClientId };
   return {
     claudeApiKey: env.CLAUDE_API_KEY,
     fishAudioApiKey: env.FISH_AUDIO_API_KEY,
-    googleIosClientId: env.GOOGLE_IOS_CLIENT_ID,
+    googleIosClientId,
   };
 }
 
@@ -34,8 +37,9 @@ export function reversedClientId(clientId: string): string {
  * Keyed on APP_VARIANT from the eas.json profile `env`: EAS CLI resolves
  * credentials and the target locally, where EAS_BUILD_PROFILE is not set.
  * The Expo `name` (and so the native target "Yume") stays the same; only the
- * home-screen name changes. Its Google OAuth iOS client must be registered
- * for the `.dev` bundle id.
+ * home-screen name changes. It uses its own Google OAuth iOS client,
+ * registered for the `.dev` bundle id; preview and production use the client
+ * registered for `com.lukeguexpo.emomate`.
  */
 export function appVariant(
   env: Record<string, string | undefined>
@@ -95,7 +99,7 @@ export default ({ config }: ConfigContext): any => ({
         'Yume reads and adds reminders when you ask, like noting down something you need to do.',
       // Assistant: check whether the Gmail app is installed before opening a draft in it
       LSApplicationQueriesSchemes: ['googlegmail'],
-      // Assistant: Google OAuth redirect scheme (only when a client id is configured)
+      // Assistant: Google OAuth redirect scheme (any build profile, when a client id is configured)
       ...(googleIosClientId
         ? { CFBundleURLTypes: [{ CFBundleURLSchemes: [reversedClientId(googleIosClientId)] }] }
         : {}),
@@ -149,7 +153,7 @@ export default ({ config }: ConfigContext): any => ({
     eas: {
       projectId: 'd96cc4b9-d302-44a3-83f0-362985174c0e',
     },
-    // Owner's dev keys: only for local and development builds (see resolveKeyExtra above)
+    // Owner's API keys only for local and development builds; Google client id in all builds (see resolveKeyExtra)
     ...resolveKeyExtra(process.env),
     characterViewUrl: process.env.HIYORI_VIEW_URL,
     showTestComponents: process.env.SHOW_TEST_COMPONENTS === 'true',
