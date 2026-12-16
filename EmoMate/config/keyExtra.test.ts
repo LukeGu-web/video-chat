@@ -57,19 +57,25 @@ test('reversedClientId flips the client id for the iOS URL scheme', () => {
 });
 
 describe('appVariant', () => {
-  test('development builds get their own bundle id, name and icon', () => {
-    expect(appVariant({ EAS_BUILD_PROFILE: 'development' })).toEqual({
-      name: 'Yume Dev',
+  test('APP_VARIANT=development gets its own bundle id, name and icon', () => {
+    expect(appVariant({ APP_VARIANT: 'development' })).toEqual({
+      displayName: 'Yume Dev',
       bundleIdentifier: 'com.lukeguexpo.emomate.dev',
       icon: './assets/icon-dev.png',
     });
   });
 
+  test('keys on APP_VARIANT, not EAS_BUILD_PROFILE (unset when EAS CLI resolves credentials locally)', () => {
+    expect(appVariant({ EAS_BUILD_PROFILE: 'development' }).bundleIdentifier).toBe(
+      'com.lukeguexpo.emomate'
+    );
+  });
+
   test.each([undefined, 'preview', 'production'])(
-    'profile %s keeps the release identity',
-    (profile) => {
-      expect(appVariant({ EAS_BUILD_PROFILE: profile })).toEqual({
-        name: 'Yume',
+    'APP_VARIANT %s keeps the release identity',
+    (variant) => {
+      expect(appVariant({ APP_VARIANT: variant })).toEqual({
+        displayName: 'Yume',
         bundleIdentifier: 'com.lukeguexpo.emomate',
         icon: './assets/icon.png',
       });
