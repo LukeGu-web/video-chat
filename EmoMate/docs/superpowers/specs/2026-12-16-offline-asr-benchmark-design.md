@@ -91,7 +91,7 @@ Checks on the prompt's 100%:
 ### Recommendation
 
 - **Whisper small + word-list prompt** is the accuracy winner and the only configuration that got every brand and name right. Take it to the device step (whisper.rn, multilingual `ggml-small`, quantized).
-- **Fallback: SenseVoice** — second on keywords without any list, best CER without a list, no invented text, and non-autoregressive, so it should be several times faster on the phone. Pick it if Whisper small is too slow.
+- **Fallback: SenseVoice** — best keyword hits and CER of all configurations without a word list, no invented text, and non-autoregressive, so it should be several times faster on the phone. Pick it if Whisper small is too slow.
 - Whisper base + prompt (92.6%) is the middle option if small is too slow but SenseVoice's misses matter.
 - Drop the zipformer.
 
