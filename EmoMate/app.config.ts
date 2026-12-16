@@ -40,11 +40,6 @@ export default ({ config }: ConfigContext): any => ({
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
   newArchEnabled: true,
-  splash: {
-    image: './assets/splash-icon.png',
-    resizeMode: 'contain',
-    backgroundColor: '#ffffff',
-  },
   ios: {
     supportsTablet: false,
     bundleIdentifier: 'com.lukeguexpo.emomate',
@@ -93,6 +88,16 @@ export default ({ config }: ConfigContext): any => ({
     favicon: './assets/favicon.png',
   },
   plugins: [
+    // Full-screen illustration as the launch screen (cover crops the sides on tall phones)
+    [
+      'expo-splash-screen',
+      {
+        image: './assets/splash.png',
+        resizeMode: 'cover',
+        enableFullScreenImage_legacy: true,
+        backgroundColor: '#f6dce6',
+      },
+    ],
     'expo-audio',
     // react-native-vision-camera v5 has no config plugin; camera and
     // microphone permissions come from ios.infoPlist above.
