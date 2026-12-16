@@ -162,4 +162,5 @@
   - 起因(2026-12-14 Gmail 真机测试):本地识别(`zh-CN` + 仅本地)听错中英混说的名字和品牌:David Jones → `DV Jones`,GitHub → `g哈` / `get hop`;试过苹果服务器识别，只好一点(`get up`、`Dave jeans`),已退回本地识别
   - 要点:`prompt` / `initialPrompt` 可放人名和常用英文词;`RealtimeTranscriber` 自带 VAD 自动切段;没有边说边出的中间结果，监听状态机和语音过滤要改;模型几百 MB 要在 App 内下载;需要重新 build;要协调音频会话(`audioModeManager`、播放 WebView);注意静音时 Whisper 编句子
   - 做法：单开分支先做 spike,真机比准确率和延迟再决定
+  - 2026-12-17 Mac 对比已做(分支 `spike/offline-asr`,工具 `tools/asr-bench/`):Whisper small + 词表提示词品牌人名 27/27 全对，字错率 0.05;SenseVoice 不带词表 81.5%;zipformer 淘汰。下一步：真机测 Whisper small + 提示词的延迟，太慢就用 SenseVoice。详见 `docs/superpowers/specs/2026-12-16-offline-asr-benchmark-design.md` Results
 - [ ] Fish Audio WebSocket 实时合成 + Transcribe Stream 2 实时识别：和全双工 / 助手方向一起设计，见 `docs/OTHER_FEATURES.md` 第三节

@@ -59,3 +59,45 @@ Optional baseline if feasible on this Mac: Apple `SFSpeechRecognizer` on the sam
 ## Left to the builder
 
 Exact model file names and quantization, how to install whisper.cpp (brew or build), silence-split thresholds, report format.
+
+## Results (2026-12-17)
+
+Material: one iPhone Voice Memos recording by the user, 29 sentences (sentence 7, Costco, was skipped while reading), 27 brand/name occurrences. No separate noise recordings: the three longest pauses between sentences (4–5.5 s, same mic and room) served as noise clips. Tool: `EmoMate/tools/asr-bench/`.
+
+What ran differently from the design:
+
+- Whisper ran through **faster-whisper** (CTranslate2, int8, beam 5) instead of whisper.cpp, and ffmpeg came from `imageio-ffmpeg`: Homebrew has no bottles for Intel Macs on macOS 15 (would build llvm/rust from source). Same Whisper weights; the on-device whisper.cpp quantization may differ slightly.
+- The zipformer runs with **float** weights: the int8 export repeats characters (`今天天天气`).
+- Apple baseline: not available, this Mac has no on-device zh-CN asset.
+- Added Whisper **base** (with and without the prompt) as a cheaper on-device option.
+
+| Config | Keyword hits | Mean CER | Text invented on noise |
+|--------|-------------|----------|------------------------|
+| W-small | 77.8% | 0.08 | 2/3 (`字幕by索兰娅`) |
+| **W-small+P** | **100.0%** | **0.05** | 0/3 |
+| SV | 81.5% | 0.06 | 0/3 |
+| ZF | 48.1% | 0.19 | 0/3 |
+| ZF+H | 63.0% | 0.15 | 0/3 |
+| W-base | 59.3% | 0.15 | 0/3 |
+| W-base+P | 92.6% | 0.09 | 0/3 |
+
+Typical misses without a word list: Claude → `cloud`, Slack → `slash` / `slap`, Uniqlo → `unicorn` / `unicqn`, GitHub → `get up`, Airbnb → `air变n b`. The zipformer turns English names into Chinese transliterations (`大卫军`, `崔西`, `麦克当劳斯`); hotwords helped only a little.
+
+Checks on the prompt's 100%:
+
+- **Hold-out:** with only half of the word list in the prompt, listed words went 9/13 → 13/13, unlisted words stayed 12/14 → 12/14. The prompt fixes the words it lists and does not hurt the others; it does not generalize to unlisted names.
+- **False insertions:** one in 29 sentences: `Slack上同事一直在找我` → `Slack、小红书一直在找我` (the model copied the `、`-separated list style). SenseVoice and Whisper without a prompt inserted none.
+
+### Recommendation
+
+- **Whisper small + word-list prompt** is the accuracy winner and the only configuration that got every brand and name right. Take it to the device step (whisper.rn, multilingual `ggml-small`, quantized).
+- **Fallback: SenseVoice** — second on keywords without any list, best CER without a list, no invented text, and non-autoregressive, so it should be several times faster on the phone. Pick it if Whisper small is too slow.
+- Whisper base + prompt (92.6%) is the middle option if small is too slow but SenseVoice's misses matter.
+- Drop the zipformer.
+
+### What the device step must measure
+
+- Latency from end of speech to text for Whisper small + prompt on the user's iPhone (and SenseVoice for comparison); the half-duplex loop needs this to feel like a conversation.
+- Prompt wording: a natural sentence instead of a `、`-list, and keeping the list short (common brands plus people from memory), to avoid list-style insertions.
+- Silence: whether VAD gating removes the `字幕by…` hallucinations that appeared without a prompt.
+- App size and download: `ggml-small` q5_1 is ~190 MB, SenseVoice int8 ~230 MB.
