@@ -7,7 +7,7 @@ const keys = {
 };
 
 describe('resolveKeyExtra', () => {
-  test('returns both keys when no EAS profile is set (local expo start)', () => {
+  test('returns all keys when no EAS profile is set (local expo start)', () => {
     expect(resolveKeyExtra({ ...keys })).toEqual({
       claudeApiKey: 'c-key',
       fishAudioApiKey: 'f-key',
@@ -15,7 +15,7 @@ describe('resolveKeyExtra', () => {
     });
   });
 
-  test('returns both keys for the development profile', () => {
+  test('returns all keys for the development profile', () => {
     expect(resolveKeyExtra({ ...keys, EAS_BUILD_PROFILE: 'development' })).toEqual({
       claudeApiKey: 'c-key',
       fishAudioApiKey: 'f-key',
@@ -23,12 +23,24 @@ describe('resolveKeyExtra', () => {
     });
   });
 
-  test('returns nothing for the preview profile', () => {
-    expect(resolveKeyExtra({ ...keys, EAS_BUILD_PROFILE: 'preview' })).toEqual({});
-  });
+  test.each(['preview', 'production'])(
+    'the %s profile gets only the Google client id, never the API keys',
+    (profile) => {
+      expect(resolveKeyExtra({ ...keys, EAS_BUILD_PROFILE: profile })).toEqual({
+        googleIosClientId: '123-abc.apps.googleusercontent.com',
+      });
+    }
+  );
 
-  test('returns nothing for the production profile even when the keys are set', () => {
-    expect(resolveKeyExtra({ ...keys, EAS_BUILD_PROFILE: 'production' })).toEqual({});
+  test('a release profile without a client id carries no keys at all', () => {
+    const extra = resolveKeyExtra({
+      CLAUDE_API_KEY: 'c-key',
+      FISH_AUDIO_API_KEY: 'f-key',
+      EAS_BUILD_PROFILE: 'production',
+    });
+    expect(extra).not.toHaveProperty('claudeApiKey');
+    expect(extra).not.toHaveProperty('fishAudioApiKey');
+    expect(extra.googleIosClientId).toBeUndefined();
   });
 
   test('returns undefined keys when none are set locally', () => {
