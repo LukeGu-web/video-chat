@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from bench.audio import SplitMismatch, find_segments, split_recording
+from bench.audio import SplitMismatch, find_segments, split_recording, to_wav16k
 
 SR = 16000
 
@@ -67,3 +67,13 @@ def test_split_writes_clips(tmp_path):
     assert [p.name for p in clips] == ["clip_001.wav", "clip_002.wav", "clip_003.wav"]
     data, sr = sf.read(clips[0])
     assert sr == SR and 1.0 <= len(data) / SR <= 1.5
+
+
+def test_to_wav16k_converts_rate_and_channels(tmp_path):
+    src = tmp_path / "in.wav"
+    stereo = np.stack([tone(0.5), tone(0.5)], axis=1)
+    sf.write(src, stereo, 32000, subtype="PCM_16")
+    dst = tmp_path / "out" / "o.wav"
+    to_wav16k(src, dst)
+    info = sf.info(dst)
+    assert (info.samplerate, info.channels, info.subtype) == (16000, 1, "PCM_16")

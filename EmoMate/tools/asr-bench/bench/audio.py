@@ -22,10 +22,20 @@ class SplitMismatch(Exception):
         )
 
 
+def _ffmpeg() -> str:
+    """System ffmpeg if present, else the static binary bundled with imageio-ffmpeg."""
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+    except ImportError as e:
+        raise RuntimeError("ffmpeg not found; run `uv sync`") from e
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
 def to_wav16k(src: Path, dst: Path) -> None:
-    ffmpeg = shutil.which("ffmpeg")
-    if ffmpeg is None:
-        raise RuntimeError("ffmpeg not found; run scripts/setup_models.sh or `brew install ffmpeg`")
+    ffmpeg = _ffmpeg()
     dst.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [ffmpeg, "-y", "-loglevel", "error", "-i", str(src),
