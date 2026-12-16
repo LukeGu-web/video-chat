@@ -46,3 +46,11 @@ def test_prepare_clears_stale_clips(tmp_path):
     (stale / "clip_009.wav").write_bytes(b"old")
     prepare(root)
     assert not (stale / "clip_009.wav").exists()
+
+
+def test_prepare_uses_per_recording_sentences(tmp_path):
+    # data/sentences.txt overrides the committed list when a line was skipped while recording
+    root = _root(tmp_path, 2, ["一", "二", "三"])
+    (root / "data" / "sentences.txt").write_text("一\n三\n", encoding="utf-8")
+    prepare(root)
+    assert len(list((root / "data" / "clips").glob("clip_*.wav"))) == 2

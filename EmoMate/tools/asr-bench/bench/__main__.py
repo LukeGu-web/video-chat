@@ -21,7 +21,11 @@ def build_prompt(vocab: list[str]) -> str:
 
 
 def _sentences(root: Path) -> list[str]:
-    return [l.strip() for l in (root / "sentences.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
+    """data/sentences.txt (what this recording actually contains) wins over the committed list."""
+    path = root / "data" / "sentences.txt"
+    if not path.exists():
+        path = root / "sentences.txt"
+    return [l.strip() for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
 def prepare(root: Path, min_silence_s: float = 0.8, threshold_db: float = -40.0) -> None:
