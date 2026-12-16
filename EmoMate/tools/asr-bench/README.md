@@ -15,10 +15,12 @@
 
 ```bash
 uv sync
-scripts/setup_models.sh        # brew 装 whisper-cpp / ffmpeg,下载模型到 models/
+scripts/setup_models.sh        # 下载三个模型到 models/(约 2 GB;Whisper 走 faster-whisper,ffmpeg 用 pip 自带的)
 uv run python -m bench prepare # 转 16 kHz wav 并按停顿切句
 uv run python -m bench run     # 跑五组设置，输出 out/report.md
 uv run pytest                  # 单元测试
 ```
 
 切句段数不对时，`prepare` 会列出每段的起点和时长，可以调 `--min-silence` / `--threshold-db` 或重录。
+
+可选：`swift scripts/apple_baseline.swift data/clips > out/apple.json` 跑苹果本地识别做基准，需要 Mac 装了中文离线听写;本机(Intel,macOS 15)没有 zh-CN 离线模型，跑不了。
