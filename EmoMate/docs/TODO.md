@@ -163,4 +163,5 @@
   - 要点:`prompt` / `initialPrompt` 可放人名和常用英文词;`RealtimeTranscriber` 自带 VAD 自动切段;没有边说边出的中间结果，监听状态机和语音过滤要改;模型几百 MB 要在 App 内下载;需要重新 build;要协调音频会话(`audioModeManager`、播放 WebView);注意静音时 Whisper 编句子
   - 做法：单开分支先做 spike,真机比准确率和延迟再决定
   - 2026-12-17 Mac 对比已做(分支 `spike/offline-asr`,工具 `tools/asr-bench/`):Whisper small + 词表提示词品牌人名 27/27 全对，字错率 0.05;SenseVoice 不带词表 81.5%;zipformer 淘汰。下一步：真机测 Whisper small + 提示词的延迟，太慢就用 SenseVoice。详见 `docs/superpowers/specs/2026-12-16-offline-asr-benchmark-design.md` Results
+  - 2026-12-18 真机 spike 已做(分支 `spike/device-asr`,测试页 `src/spike/asr/`):Whisper small(GPU)+ 提示词 + beam 5 说完→出字约 1.7 秒，品牌全对;SenseVoice 约 0.9 秒但 11 个品牌错 6 个，不再作备选;短的自然句子提示词不乱插词;不开 VAD 时静音会编字，必须开 VAD。下一步：接进监听(VAD 判断说完、启动时预加载、App 内下载 + 下载前沿用 iOS 识别、提示词从记忆里的人名和常用品牌生成)
 - [ ] Fish Audio WebSocket 实时合成 + Transcribe Stream 2 实时识别：和全双工 / 助手方向一起设计，见 `docs/OTHER_FEATURES.md` 第三节
