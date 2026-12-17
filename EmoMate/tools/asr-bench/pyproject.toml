@@ -1,0 +1,24 @@
+[project]
+name = "asr-bench"
+version = "0.1.0"
+description = "Offline ASR bake-off on Mac for EmoMate (not shipped with the app)"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "soundfile",
+    "sherpa-onnx",
+    "opencc-python-reimplemented",
+    "faster-whisper>=1.2.1",
+    "imageio-ffmpeg>=0.8.2",
+    "onnxruntime<1.23",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
