@@ -85,8 +85,8 @@ Typical misses without a word list: Claude → `cloud`, Slack → `slash` / `sla
 
 Checks on the prompt's 100%:
 
-- **Hold-out:** with only half of the word list in the prompt, listed words went 9/13 → 13/13, unlisted words stayed 12/14 → 12/14. The prompt fixes the words it lists and does not hurt the others; it does not generalize to unlisted names.
-- **False insertions:** one in 29 sentences: `Slack上同事一直在找我` → `Slack、小红书一直在找我` (the model copied the `、`-separated list style). SenseVoice and Whisper without a prompt inserted none.
+- **Hold-out:** with only half of the word list in the prompt (every other line of `vocab.txt`: GitHub, David Jones, Claude, Costco, Starbucks, Slack, Google, Netflix, Airbnb, Excel, Amazon, McDonald's, Michael, 小红书; Costco was not recorded), listed words went 9/13 → 13/13, unlisted words stayed 12/14 → 12/14. The prompt fixes the words it lists and does not hurt the others; it does not generalize to unlisted names.
+- **False insertions** (the keyword metric does not penalize them): W-small+P inserted one in 29 sentences, `Slack上同事一直在找我` → `Slack、小红书一直在找我` (the model copied the `、`-separated list style); W-base+P one, `…说我晚点到` → `…说我晚点到：GitHub。`. SenseVoice and Whisper without a prompt inserted none.
 
 ### Recommendation
 

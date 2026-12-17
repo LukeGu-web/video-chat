@@ -54,3 +54,12 @@ def test_prepare_uses_per_recording_sentences(tmp_path):
     (root / "data" / "sentences.txt").write_text("一\n三\n", encoding="utf-8")
     prepare(root)
     assert len(list((root / "data" / "clips").glob("clip_*.wav"))) == 2
+
+
+def test_prepare_drops_old_results(tmp_path):
+    root = _root(tmp_path, 2, ["一", "二"])
+    old = root / "out" / "raw.json"
+    old.parent.mkdir()
+    old.write_text("{}")
+    prepare(root)
+    assert not old.exists()

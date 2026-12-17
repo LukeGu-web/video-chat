@@ -17,6 +17,11 @@ def build_report(
     results: Result,
     vocab: list[str],
 ) -> str:
+    if len(refs) != len(clip_names):
+        raise ValueError(
+            f"{len(refs)} sentences but {len(clip_names)} clips: rerun `python -m bench prepare` "
+            "or fix data/sentences.txt"
+        )
     summary = [
         "| 配置 | 关键词命中 | 平均字错率 | 噪音编句子 |",
         "|------|-----------|-----------|-----------|",

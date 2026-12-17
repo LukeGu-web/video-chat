@@ -32,6 +32,8 @@ def prepare(root: Path, min_silence_s: float = 0.8, threshold_db: float = -40.0)
     raw, wav_dir, clips = root / "data" / "raw", root / "data" / "wav", root / "data" / "clips"
     for old in clips.glob("*.wav") if clips.exists() else []:
         old.unlink()
+    # Results from an earlier recording must never be scored against the new clips
+    (root / "out" / "raw.json").unlink(missing_ok=True)
     sources = sorted([*raw.glob("*.m4a"), *raw.glob("*.wav")])
     for src in sources:
         to_wav16k(src, wav_dir / f"{src.stem}.wav")
@@ -67,7 +69,10 @@ def run(root: Path, only: list[str]) -> Path:
         results[config] = jobs[config]()
         raw_path.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     ordered = {c: results[c] for c in [*CONFIGS, *sorted(set(results) - set(CONFIGS))] if c in results}
-    report = build_report(_sentences(root), [p.stem for p in clip_wavs], [p.stem for p in noise_wavs], ordered, vocab)
+    try:
+        report = build_report(_sentences(root), [p.stem for p in clip_wavs], [p.stem for p in noise_wavs], ordered, vocab)
+    except ValueError as e:
+        sys.exit(str(e))
     report_path = out_dir / "report.md"
     report_path.write_text(report, encoding="utf-8")
     return report_path
