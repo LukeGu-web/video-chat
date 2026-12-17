@@ -9,3 +9,4 @@ export * from './speechFilter';
 export * from './speechErrors';
 export * from './listeningMachine';
 export * from './useContinuousListening';
+export * from './whisper';
