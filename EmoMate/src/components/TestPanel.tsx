@@ -13,6 +13,7 @@ import { faceBoxLabel, objectBoxLabel } from '../capabilities/perception/overlay
 import { motionCoordinator } from '../capabilities/motion';
 import { useSimpleDraggable } from '../hooks/useSimpleDraggable';
 import type { ListeningPhase } from '../capabilities/listen/listeningMachine';
+import type { RecognizerKind } from '../capabilities/listen/recognizerSelection';
 import type { VRMAMotionName } from '../types/vrm';
 
 const VRMA_MOTION_LABELS: Record<VRMAMotionName, string> = {
@@ -56,9 +57,10 @@ const yesNo = (b: boolean) => (b ? '是' : '否');
 
 export const TestPanel: React.FC<{
   listeningPhase: ListeningPhase;
+  recognizerKind?: RecognizerKind;
   /** Debug: mic capture <-> TTS playback cycles (Whisper audio-session check) */
   onAudioCycleCheck?: () => void;
-}> = ({ listeningPhase, onAudioCycleCheck }) => {
+}> = ({ listeningPhase, recognizerKind, onAudioCycleCheck }) => {
   const isMicMuted = useListeningStore((s) => s.isMicMuted);
   const snapshot = usePerceptionDebugStore((s) => s.snapshot);
   const lastTurn = useDebugPanelStore((s) => s.lastTurn);
@@ -90,6 +92,7 @@ export const TestPanel: React.FC<{
     >
       <Section title='监听' open={open.listen} onToggle={() => toggle('listen')}>
         <Line>阶段: {listeningPhase}</Line>
+        {recognizerKind && <Line>识别: {recognizerKind}</Line>}
         <Line>麦克风: {isMicMuted ? '已静音' : '开'}</Line>
         {onAudioCycleCheck && (
           <TouchableOpacity onPress={onAudioCycleCheck} className='px-2 py-1 mt-1 bg-amber-700 rounded'>

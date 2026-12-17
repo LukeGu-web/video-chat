@@ -10,3 +10,5 @@ export * from './speechErrors';
 export * from './listeningMachine';
 export * from './useContinuousListening';
 export * from './whisper';
+export * from './recognizerSelection';
+export * from './useRecognizer';
