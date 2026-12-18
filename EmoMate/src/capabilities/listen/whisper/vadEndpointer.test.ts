@@ -37,12 +37,12 @@ describe('stepVadEndpointer', () => {
     expect(r.state).toEqual({ speechStarted: true, startedAtMs: 1000 });
   });
 
-  it('keeps going after 700 ms of silence', () => {
-    expect(stepVadEndpointer(started, { speechMs: 300, silenceAfterSpeechMs: 700 }, 2000).event).toBe('none');
+  it('keeps going after 400 ms of silence', () => {
+    expect(stepVadEndpointer(started, { speechMs: 300, silenceAfterSpeechMs: 400 }, 2000).event).toBe('none');
   });
 
-  it('ends after 800 ms of silence', () => {
-    expect(stepVadEndpointer(started, { speechMs: 200, silenceAfterSpeechMs: 800 }, 2000).event).toBe('end');
+  it('ends after 500 ms of silence', () => {
+    expect(stepVadEndpointer(started, { speechMs: 200, silenceAfterSpeechMs: 500 }, 2000).event).toBe('end');
   });
 
   it('ends on a window without speech', () => {

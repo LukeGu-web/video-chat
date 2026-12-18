@@ -6,8 +6,9 @@
 export const SAMPLE_RATE = 16000;
 /** Mic chunk length; 3200 bytes of PCM16 mono at 16 kHz */
 export const CHUNK_MS = 100;
-/** No speech this long after speech started ends the utterance (500 ms is a tuning candidate) */
-export const WHISPER_END_SILENCE_MS = 800;
+/** No speech this long after speech started ends the utterance (800 ms in the spike; 500 ms
+ * since the 2026-12-18 device test: end of speech -> text was over 2.5 s with the home screen live) */
+export const WHISPER_END_SILENCE_MS = 500;
 /** How often VAD runs, and over how much of the latest audio */
 export const VAD_STEP_MS = 300;
 export const VAD_WINDOW_MS = 1000;
@@ -19,7 +20,8 @@ export const PRE_ROLL_MS = 500;
 export const MAX_UTTERANCE_MS = 30000;
 /** Padding around the VAD-trimmed speech */
 export const TRIM_PAD_MS = 200;
-export const WHISPER_BEAM_SIZE = 5;
+/** 5 in the spike; 1 since the 2026-12-18 device test (latency with camera + WebGL running) */
+export const WHISPER_BEAM_SIZE = 1;
 export const MAX_PROMPT_NAMES = 10;
 export const MAX_PROMPT_BRANDS = 10;
 /** Consecutive failed Whisper sessions that switch back to the iOS recognizer for this app run */
