@@ -38,9 +38,7 @@ import { UndoToast } from '../components/assistant/UndoToast';
 import { calendarApi } from '../capabilities/assistant/calendar/calendarApi';
 import { useActionLogStore } from '../capabilities/assistant/actionLogStore';
 import { createPickerQueue, type PickerQueue } from '../capabilities/assistant/pickerQueue';
-import { isDebugMode, debugLog } from '../utils/debug';
-import { runAudioCycleCheck } from '../capabilities/listen/whisper/audioCycleCheck';
-import { audioModeManager } from '../utils/audioModeManager';
+import { isDebugMode } from '../utils/debug';
 import { useListeningStore } from '../store';
 
 // HomeScreen内容组件
@@ -110,24 +108,6 @@ const HomeScreen: React.FC = () => {
     mode: 'simple',
     fallbackToExpo: true,
   });
-
-  // Debug: Whisper audio-session check. Continuous listening is muted while it runs (the iOS
-  // recognizer would compete for the mic and hear the test speech) and restored afterwards.
-  const audioCheckRunning = useRef(false);
-  const handleAudioCycleCheck = useCallback(async () => {
-    if (audioCheckRunning.current) return;
-    audioCheckRunning.current = true;
-    const listening = useListeningStore.getState();
-    const wasMuted = listening.isMicMuted;
-    listening.setMicMuted(true);
-    try {
-      await audioModeManager.whenNotRecording(3000);
-      await runAudioCycleCheck(smallTalkTTS.speak, 10, (l) => debugLog('Whisper', l));
-    } finally {
-      useListeningStore.getState().setMicMuted(wasMuted);
-      audioCheckRunning.current = false;
-    }
-  }, [smallTalkTTS.speak]);
 
   // Toast management
   const { toastState, showError, showSuccess, dismissToast } = useToast();
@@ -364,7 +344,7 @@ const HomeScreen: React.FC = () => {
         />
 
         {/* Debug mode: test panel for on-device testing */}
-        {debug && <TestPanel listeningPhase={listeningPhase} recognizerKind={recognizerKind} onAudioCycleCheck={handleAudioCycleCheck} />}
+        {debug && <TestPanel listeningPhase={listeningPhase} recognizerKind={recognizerKind} />}
       </SafeAreaView>
     </ImageBackground>
   );

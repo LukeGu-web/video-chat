@@ -58,9 +58,7 @@ const yesNo = (b: boolean) => (b ? '是' : '否');
 export const TestPanel: React.FC<{
   listeningPhase: ListeningPhase;
   recognizerKind?: RecognizerKind;
-  /** Debug: mic capture <-> TTS playback cycles (Whisper audio-session check) */
-  onAudioCycleCheck?: () => void;
-}> = ({ listeningPhase, recognizerKind, onAudioCycleCheck }) => {
+}> = ({ listeningPhase, recognizerKind }) => {
   const isMicMuted = useListeningStore((s) => s.isMicMuted);
   const snapshot = usePerceptionDebugStore((s) => s.snapshot);
   const lastTurn = useDebugPanelStore((s) => s.lastTurn);
@@ -94,11 +92,6 @@ export const TestPanel: React.FC<{
         <Line>阶段: {listeningPhase}</Line>
         {recognizerKind && <Line>识别: {recognizerKind}</Line>}
         <Line>麦克风: {isMicMuted ? '已静音' : '开'}</Line>
-        {onAudioCycleCheck && (
-          <TouchableOpacity onPress={onAudioCycleCheck} className='px-2 py-1 mt-1 bg-amber-700 rounded'>
-            <Text className='text-xs text-white'>录音↔播放 ×10</Text>
-          </TouchableOpacity>
-        )}
       </Section>
 
       <Section title='画面' open={open.scene} onToggle={() => toggle('scene')}>
