@@ -6,9 +6,10 @@
 import type { SupportedLanguage } from '../../../utils/languageDetection';
 import type { SessionReport } from '../speechSessionTracker';
 import { isLikelyHallucination } from './hallucinations';
-import { concatBytes, pcmDurationMs, slicePcmMs, tailPcmMs } from './pcm';
+import { concatBytes, pcmDurationMs, slicePcmMs, tailOfChunksMs } from './pcm';
 import { initialVadEndpointerState, stepVadEndpointer, summarizeWindow } from './vadEndpointer';
 import {
+  MAX_UTTERANCE_MS,
   MIC_FAILED,
   PRE_ROLL_MS,
   TRIM_PAD_MS,
@@ -58,6 +59,9 @@ export function createWhisperSession(deps: WhisperSessionDeps, cb: WhisperSessio
   let tickRunning = false;
   let startedAt: number | null = null;
   let promptOpts: { prompt: string; language: SupportedLanguage } = { prompt: '', language: 'zh' };
+  // While finishing: a stop drops the sentence, a start waits for the report
+  let stopWhileFinishing = false;
+  let startWhileFinishing = false;
 
   const durationMs = () => (startedAt === null ? 0 : deps.now() - startedAt);
 
@@ -67,12 +71,19 @@ export function createWhisperSession(deps: WhisperSessionDeps, cb: WhisperSessio
   };
 
   const report = (transcript: string, errorCode: string | null) => {
-    const r: SessionReport = { transcript, fatalError: false, durationMs: durationMs(), errorCode };
+    // Stopped while transcribing (muted, menu opened, she started talking): the sentence is not sent
+    const dropped = stopWhileFinishing && transcript !== '';
+    const r: SessionReport = { transcript: dropped ? '' : transcript, fatalError: false, durationMs: durationMs(), errorCode };
+    if (dropped) deps.log('stopped while transcribing: sentence dropped');
+    const restart = startWhileFinishing;
     phase = 'idle';
     startedAt = null;
     chunks = [];
     bufferedMs = 0;
+    stopWhileFinishing = false;
+    startWhileFinishing = false;
     cb.onEnd(r);
+    if (restart) session.start();
   };
 
   const dropOldAudio = () => {
@@ -98,8 +109,9 @@ export function createWhisperSession(deps: WhisperSessionDeps, cb: WhisperSessio
         if (gen === generation) report('', null);
         return;
       }
-      const start = segments[0].t0 * SEGMENT_UNIT_MS - TRIM_PAD_MS;
-      const end = segments[segments.length - 1].t1 * SEGMENT_UNIT_MS + TRIM_PAD_MS;
+      const start = Math.max(0, segments[0].t0 * SEGMENT_UNIT_MS - TRIM_PAD_MS);
+      // Pre-roll and padding can push a max-length utterance past Whisper's 30 s window
+      const end = Math.min(segments[segments.length - 1].t1 * SEGMENT_UNIT_MS + TRIM_PAD_MS, start + MAX_UTTERANCE_MS);
       const speech = slicePcmMs(pcm, start, end);
       const t1 = deps.now();
       const text = await deps.transcribe(speech, promptOpts);
@@ -122,7 +134,7 @@ export function createWhisperSession(deps: WhisperSessionDeps, cb: WhisperSessio
     if (tickRunning || phase !== 'capturing' || gen !== generation) return;
     tickRunning = true;
     try {
-      const window = tailPcmMs(concatBytes(chunks), VAD_WINDOW_MS);
+      const window = tailOfChunksMs(chunks, VAD_WINDOW_MS);
       const windowMs = pcmDurationMs(window);
       if (windowMs === 0) return;
       const segments = await deps.detectSpeech(window);
@@ -148,8 +160,12 @@ export function createWhisperSession(deps: WhisperSessionDeps, cb: WhisperSessio
     }
   };
 
-  return {
+  const session = {
     start() {
+      if (phase === 'finishing') {
+        startWhileFinishing = true;
+        return;
+      }
       if (phase !== 'idle') return;
       generation += 1;
       const gen = generation;
@@ -157,7 +173,7 @@ export function createWhisperSession(deps: WhisperSessionDeps, cb: WhisperSessio
       chunks = [];
       bufferedMs = 0;
       endpointer = initialVadEndpointerState;
-      tickRunning = false;
+      // tickRunning is not reset: an old tick still in VAD blocks new ticks until it returns
       startedAt = null;
       promptOpts = deps.promptAndLanguage();
       const onChunk = (b: Uint8Array) => {
@@ -200,8 +216,13 @@ export function createWhisperSession(deps: WhisperSessionDeps, cb: WhisperSessio
     },
 
     stop() {
-      // While transcribing, let it finish and report once
-      if (phase === 'idle' || phase === 'finishing') return;
+      // While transcribing, let it finish (one Whisper call at a time) and report once, without the text
+      if (phase === 'finishing') {
+        stopWhileFinishing = true;
+        startWhileFinishing = false;
+        return;
+      }
+      if (phase === 'idle') return;
       generation += 1;
       stopTimer();
       const d = durationMs();
@@ -213,4 +234,5 @@ export function createWhisperSession(deps: WhisperSessionDeps, cb: WhisperSessio
       cb.onEnd({ transcript: '', fatalError: false, durationMs: d, errorCode: null });
     },
   };
+  return session;
 }

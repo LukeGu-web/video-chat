@@ -175,7 +175,7 @@ describe('createWhisperSession', () => {
     expect(h.reports).toHaveLength(1);
   });
 
-  it('stop during transcription publishes once', async () => {
+  it('stop during transcription publishes once, without the sentence', async () => {
     let finishTranscribe: (t: string) => void = () => {};
     const transcribe = jest.fn(() => new Promise<string>((r) => (finishTranscribe = r)));
     const h = setup({ transcribe });
@@ -189,7 +189,77 @@ describe('createWhisperSession', () => {
     finishTranscribe('你好');
     await advance(10);
     expect(h.reports).toHaveLength(1);
-    expect(h.reports[0].transcript).toBe('你好');
+    // Muted or the menu opened meanwhile: the sentence is not sent
+    expect(h.reports[0]).toMatchObject({ transcript: '', errorCode: null });
+  });
+
+  it('a start during transcription begins a new session right after the report', async () => {
+    let finishTranscribe: (t: string) => void = () => {};
+    const transcribe = jest.fn(() => new Promise<string>((r) => (finishTranscribe = r)));
+    const h = setup({ transcribe });
+    h.speechUntil = 1500;
+    h.session.start();
+    await advance(3500);
+    h.session.stop();
+    h.session.start();
+    await advance(10);
+    expect(h.starts).toBe(1);
+    finishTranscribe('你好');
+    await advance(10);
+    expect(h.reports).toHaveLength(1);
+    expect(h.reports[0].transcript).toBe('');
+    expect(h.starts).toBe(2);
+    expect(h.handlers).toHaveLength(2);
+  });
+
+  it('a stop after a start during transcription cancels the queued start', async () => {
+    let finishTranscribe: (t: string) => void = () => {};
+    const transcribe = jest.fn(() => new Promise<string>((r) => (finishTranscribe = r)));
+    const h = setup({ transcribe });
+    h.speechUntil = 1500;
+    h.session.start();
+    await advance(3500);
+    h.session.stop();
+    h.session.start();
+    h.session.stop();
+    finishTranscribe('你好');
+    await advance(10);
+    expect(h.reports).toHaveLength(1);
+    expect(h.starts).toBe(1);
+    expect(h.handlers).toHaveLength(1);
+  });
+
+  it('never sends Whisper more than its 30 s window', async () => {
+    const h = setup();
+    h.speechUntil = 31000;
+    h.trimSegments = [{ t0: 0, t1: 3300 }]; // speech over the whole buffer, pre-roll included
+    h.session.start();
+    await advance(31000);
+    expect(h.reports).toHaveLength(1);
+    expect(h.transcribedMs[0]).toBeLessThanOrEqual(30000);
+  });
+
+  it('a VAD call of the old session never overlaps the next session', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    let releaseFirst: (() => void) | null = null;
+    const h = setup({
+      detectSpeech: async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        if (!releaseFirst) await new Promise<void>((r) => (releaseFirst = r));
+        inFlight -= 1;
+        return [];
+      },
+    });
+    h.session.start();
+    await advance(350); // first tick hangs in VAD
+    h.session.stop();
+    h.session.start();
+    await advance(1000);
+    releaseFirst!();
+    await advance(1000);
+    expect(maxInFlight).toBe(1);
   });
 
   it('ignores chunks after stop', async () => {

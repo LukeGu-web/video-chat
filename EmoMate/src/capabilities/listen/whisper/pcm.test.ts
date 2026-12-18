@@ -1,4 +1,4 @@
-import { concatBytes, pcmDurationMs, slicePcmMs, tailPcmMs } from './pcm';
+import { concatBytes, pcmDurationMs, slicePcmMs, tailOfChunksMs, tailPcmMs } from './pcm';
 
 describe('pcm helpers', () => {
   it('slices by time', () => {
@@ -25,5 +25,18 @@ describe('pcm helpers', () => {
 
   it('computes duration', () => {
     expect(pcmDurationMs(new Uint8Array(32000))).toBe(1000);
+  });
+});
+
+describe('tailOfChunksMs', () => {
+  const chunk = (v: number, n: number) => new Uint8Array(n).fill(v);
+  it('equals the tail of the joined chunks', () => {
+    const chunks = [chunk(1, 3200), chunk(2, 3200), chunk(3, 1600), chunk(4, 3200)];
+    for (const ms of [0, 50, 100, 150, 250, 1000]) {
+      expect(Array.from(tailOfChunksMs(chunks, ms))).toEqual(Array.from(tailPcmMs(concatBytes(chunks), ms)));
+    }
+  });
+  it('is empty for no chunks', () => {
+    expect(tailOfChunksMs([], 100)).toHaveLength(0);
   });
 });

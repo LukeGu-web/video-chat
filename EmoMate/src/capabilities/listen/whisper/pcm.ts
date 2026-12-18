@@ -40,6 +40,18 @@ export function tailPcmMs(pcm: Uint8Array, ms: number): Uint8Array {
   return slicePcmMs(pcm, Math.max(0, duration - ms), duration);
 }
 
+/** The last `ms` of audio held in chunks, joining only the chunks it needs */
+export function tailOfChunksMs(chunks: Uint8Array[], ms: number): Uint8Array {
+  const needed = ms * BYTES_PER_MS;
+  let first = chunks.length;
+  let bytes = 0;
+  while (first > 0 && bytes < needed) {
+    first -= 1;
+    bytes += chunks[first].length;
+  }
+  return tailPcmMs(concatBytes(chunks.slice(first)), ms);
+}
+
 /** A standalone ArrayBuffer holding exactly these bytes (native APIs take ArrayBuffer) */
 export function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
