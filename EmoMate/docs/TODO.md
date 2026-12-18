@@ -1,6 +1,6 @@
 # 未完成清单
 
-最后更新：2026-12-11。做完一项就勾掉;整组做完就删掉那一组。
+最后更新：2026-12-18。做完一项就勾掉;整组做完就删掉那一组。
 
 ## 一、真机测试欠账(功能都已合并)
 
@@ -44,7 +44,7 @@
 - [ ] 第 5 项"刚才见过的人"(Tracy 离开约 20 分钟，App 保持在前台)
 - [ ] 第 8 项：关掉相机权限的情况
 
-### 6. 助手任务一(日历和提醒,分支 feat/assistant-calendar,需要先 `npm run build:dev`)
+### 6. 助手任务一(日历和提醒,需要先 `npm run build:dev`)
 
 结果写进本节;修复各自一个提交。
 
@@ -118,7 +118,7 @@
   - [ ] 画面里有生人时，聊天记录回放不带日程标题 / 邮件收件人 / 草稿正文(debug log `Prompt` 里看 tool_use 的 input 是 `…`)
 - [ ] Fish Audio 卡住时自动换通道(3188397):等真遇到一次卡顿看 `[FishDiag]` 日志;顺便看长句(四五十字)的 `headers=` 是不是 1 秒左右，如果要合成完才返回响应头，3 秒的卡住判定会误伤长句，要调高 `FISH_HEADERS_TIMEOUT_MS`;确认后删掉 `fishAudioAPI.ts` 里的 TEMP 日志
 
-### 8. Whisper 离线识别(分支 feat/whisper-listening,需要 `npm run build:dev`)
+### 8. Whisper 离线识别(2026-12-18 合并到本地 main e087b55,需要 `npm run build:dev`)
 
 设计和真机结果:`docs/superpowers/specs/2026-12-18-whisper-listening-design.md`
 
@@ -150,16 +150,13 @@
   - 邮件地址只认 ASCII(国际化域名的地址被当成不认识，安全方向)
   - `useLivePrivacy` 第一帧沿用上次的结果，最多 1 秒后才按当前画面更新
 
-- [ ] 重置账户后闪退(2026-12-08 出现两次，原生崩溃，没取崩溃报告)
+- [ ] 重置账户后闪退(2026-12-08 出现两次，原生崩溃，没取崩溃报告;可能和已修的离开首页闪退同源(de94ea3,`<Camera>` 常挂载),再出现时取崩溃报告)
 - [ ] 语音识别把 "Luke" 听成 "look",称呼存错
   - 2026-12-10 又出现两次("我是look")
+  - 2026-12-18 Whisper 已接进监听，提示词里带人物里的名字，看还会不会出现
 - [ ] 有时回复有字幕但没有声音
   - 2026-12-14 另一个原因已修(2712950,feat/assistant-gmail):录音切换音频会话后，播放 WebView 的 AudioContext 变成 `interrupted`,原来只恢复 `suspended`,第一次回复无声。现在任何非 running 都先恢复，恢复不了就不经增益直接播
   - 线索(2026-12-08):播放器换下一段音频时清空旧 src,旧段触发 `audio error code=4`;旧段回调还在时被当成真失败，触发改用系统语音(`AmplifiedAudioPlayer.tsx`)
-- [ ] 离开首页再回来后闪退(2026-12-09,打开设置菜单看聊天记录再回首页，约 4 秒后闪退;崩溃报告 `Yume-2026-12-09-084527.ips`)
-  - 原因：首页失焦时 `PerceptionCamera` 不渲染 `<Camera>`,相机组件被卸载;vision-camera 5.2.5 卸载时只 `stop()` + `configure([])`,不销毁会话，旧的 `HybridCameraSession` 由 Hermes GC 线程释放,`AVCaptureSession dealloc` 在 `detachFromFigCaptureSession` 断言失败(SIGABRT)
-  - 计划：失焦时保持 `<Camera>` 挂载，只把 `isActive` 设为 false;修好后反复离开首页再回来验证。上面"重置账户后闪退"可能同源
-  - 2026-12-10:又崩两次(`Yume-2026-12-10-100613.ips`、`Yume-2026-12-10-101204.ips`),堆栈相同;第二次在切到后置、静音拍照后约 4 秒，当时没有挂载日志，不确定是否离开过首页。加了挂载 / 卸载日志后，离开首页再回来、JS 刷新各一次，都没崩;切换前后摄像头不会卸载 `<Camera>`。诊断日志已还原
 - [ ] 相机报错 -11803;音频模式报错 OSStatus 560557684
   - 2026-12-10:App 在前台时也出现过 561017449,发生在 JS 刷新后的第一次打招呼播放("Tracy来啦!"没声音)
   - 2026-12-11 前台的 561017449 根因:主动开口(沉默提醒、打招呼)在监听录音时就切播放模式;日志顺序是 setPlaybackMode 失败在前、"after stopping recording"在后。播放失败后 isSpeaking 一直为 true,监听不再恢复。修复:f795b1d(合成前就报说话中,结束一定复位)、19b3cba(播放前等录音停下,最多 2 秒)。待复测;后台那次(切后台瞬间)没动
@@ -169,17 +166,10 @@
 
 ## 三、大方向和杂项
 
-- [ ] 助手 v1(早晨简报、随口记事、短信 / 邮件草稿):目前只有目标文档 `docs/superpowers/specs/2026-12-01-assistant-v1-goals.md`,还没做设计
+- [ ] 早晨简报：暂缓(2026-12-10 用户决定),见 `docs/superpowers/specs/2026-12-10-assistant-v1-design.md`"暂缓"一节;助手 v1 的日历 / 提醒和 Gmail 草稿已合并(真机测试见第一节 6、7),短信草稿不做
 - [ ] 本地静态识别层(先试 Apple Vision):暂时搁置
 - [ ] 全双工语音(边说边听、可打断):真机试验后暂停，卡在外放音量，结论和以后的起点见 `docs/superpowers/specs/2026-12-09-full-duplex-spike-findings.md`
 - [ ] 动作自然度：手写关键帧机械，改用 VRMA clips
 - [ ] Fish Audio 带时间戳合成，让嘴型和声音对齐(替换 `textToViseme` 估算):见 `docs/TTS_FEATURES.md`"以后可以用的 Fish Audio 功能"
 - [ ] Fish Audio 发音词典：名字多音字读错时再做，同上
-- [x] 语音识别离线高精度方案(已接进监听,2026-12-18 真机通过:Whisper small,beam 1,说完等 500ms)：追求完全离线且高精度时，用 whisper.rn(whisper.cpp 的 RN 绑定)搭配 ggml-base 或 ggml-small 量化模型(中文推荐 small 级别,要用多语言模型，不用 `.en`)
-  - 起因(2026-12-14 Gmail 真机测试):本地识别(`zh-CN` + 仅本地)听错中英混说的名字和品牌:David Jones → `DV Jones`,GitHub → `g哈` / `get hop`;试过苹果服务器识别，只好一点(`get up`、`Dave jeans`),已退回本地识别
-  - 要点:`prompt` / `initialPrompt` 可放人名和常用英文词;`RealtimeTranscriber` 自带 VAD 自动切段;没有边说边出的中间结果，监听状态机和语音过滤要改;模型几百 MB 要在 App 内下载;需要重新 build;要协调音频会话(`audioModeManager`、播放 WebView);注意静音时 Whisper 编句子
-  - 做法：单开分支先做 spike,真机比准确率和延迟再决定
-  - 2026-12-17 Mac 对比已做(分支 `spike/offline-asr`,工具 `tools/asr-bench/`):Whisper small + 词表提示词品牌人名 27/27 全对，字错率 0.05;SenseVoice 不带词表 81.5%;zipformer 淘汰。下一步：真机测 Whisper small + 提示词的延迟，太慢就用 SenseVoice。详见 `docs/superpowers/specs/2026-12-16-offline-asr-benchmark-design.md` Results
-  - 2026-12-18 已接进不间断监听(分支 `feat/whisper-listening`),真机测试清单见上面第一节 8
-  - 2026-12-18 真机 spike 已做(分支 `spike/device-asr`,测试页 `src/spike/asr/`):Whisper small(GPU)+ 提示词 + beam 5 说完→出字约 1.7 秒，品牌全对;SenseVoice 约 0.9 秒但 11 个品牌错 6 个，不再作备选;短的自然句子提示词不乱插词;不开 VAD 时静音会编字，必须开 VAD。下一步：接进监听(VAD 判断说完、启动时预加载、App 内下载 + 下载前沿用 iOS 识别、提示词从记忆里的人名和常用品牌生成)
 - [ ] Fish Audio WebSocket 实时合成 + Transcribe Stream 2 实时识别：和全双工 / 助手方向一起设计，见 `docs/OTHER_FEATURES.md` 第三节
