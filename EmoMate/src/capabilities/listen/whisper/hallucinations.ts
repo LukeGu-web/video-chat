@@ -1,6 +1,6 @@
 /**
  * Second-line guard against Whisper inventing video-outro text from silence or noise
- * (VAD trimming is the first line). Rule: drop text containing a phrase that only ever
+ * or echoing its prompt (VAD trimming is the first line). Rule: drop text containing a phrase that only ever
  * appears as outro boilerplate, or two or more different outro words together; a sentence
  * that mentions subscribing or likes once in passing is kept.
  */
@@ -26,6 +26,10 @@ const OUTRO_PHRASES: readonly string[] = [
   'thank you for watching',
   'please subscribe',
   'like and subscribe',
+  // Whisper echoing its own prompt (prompt.ts wording) when it hears nothing clear
+  '聊天时常说到',
+  'i often talk about',
+  'i often talk with',
 ];
 
 /** Words that each may appear in speech, but rarely two of them together */

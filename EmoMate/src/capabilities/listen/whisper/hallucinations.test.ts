@@ -8,6 +8,9 @@ describe('isLikelyHallucination', () => {
     '感谢观看',
     'Thanks for watching!',
     '点赞订阅',
+    '我和 Luke、Tracy 聊天时常说到 GitHub、Claude 和 Slack。',
+    '聊天时常说到 GitHub',
+    'I often talk about GitHub and Claude.',
   ])('drops outro boilerplate: %s', (text) => {
     expect(isLikelyHallucination(text)).toBe(true);
   });

@@ -23,7 +23,7 @@ const SpeechRecognitionScreen: React.FC<Props> = ({ navigation }) => {
   const deleteModel = useWhisperModelStore((s) => s.deleteModel);
   const requestDownload = useWhisperModelStore((s) => s.requestDownload);
 
-  const usingWhisper = status === 'ready' && !disabledForRun;
+  const usingWhisper = status === 'ready' && !disabledForRun && !userDeleted;
 
   let reason: string | null = null;
   if (!usingWhisper) {

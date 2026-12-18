@@ -53,6 +53,7 @@ function setup(over: Partial<WhisperSessionDeps> = {}): Harness {
       return Date.now() - t0 < h.speechUntil ? [{ t0: 0, t1: Math.round(ms / 10) }] : [];
     },
     transcribe: h.transcribe,
+    checkPermission: async () => true,
     promptAndLanguage: () => ({ prompt: '聊天时常说到 GitHub。', language: 'zh' }),
     now: () => Date.now(),
     setInterval: (fn, ms) => setInterval(fn, ms),
@@ -208,6 +209,44 @@ describe('createWhisperSession', () => {
     // Second session: ~1 s of speech + silence, pre-roll bounded; the 5 s of stale audio is not in it
     expect(h.transcribedMs).toHaveLength(1);
     expect(h.transcribedMs[0]).toBeLessThan(3500);
+  });
+
+  it('stop while checking the mic permission never opens the mic', async () => {
+    let grant: (ok: boolean) => void = () => {};
+    const startMic = jest.fn(async () => {});
+    const h = setup({ checkPermission: () => new Promise<boolean>((r) => (grant = r)), startMic });
+    h.session.start();
+    h.session.stop();
+    grant(true);
+    await advance(1000);
+    expect(startMic).not.toHaveBeenCalled();
+    expect(h.reports).toHaveLength(1);
+    expect(h.reports[0]).toMatchObject({ transcript: '', fatalError: false });
+  });
+
+  it('a denied mic permission reports a fatal session', async () => {
+    const startMic = jest.fn(async () => {});
+    const h = setup({ checkPermission: async () => false, startMic });
+    h.session.start();
+    await advance(10);
+    expect(startMic).not.toHaveBeenCalled();
+    expect(h.reports).toEqual([{ transcript: '', fatalError: true, durationMs: 0, errorCode: null }]);
+  });
+
+  it('a stale mic start does not stop the next session', async () => {
+    const starts: (() => void)[] = [];
+    const startMic = jest.fn(() => new Promise<void>((r) => starts.push(r)));
+    const h = setup({ startMic });
+    h.session.start();
+    await advance(1);
+    h.session.stop();
+    h.session.start();
+    await advance(1);
+    starts.forEach((r) => r());
+    await advance(1);
+    // Only the stop() call; the first session's late start does not stop the mic again
+    expect(h.stopMic).toHaveBeenCalledTimes(1);
+    expect(h.starts).toBe(1);
   });
 
   it('passes prompt and language', async () => {

@@ -104,6 +104,8 @@ function loadStore() {
   return m!.useWhisperModelStore;
 }
 
+const useReady = (store: ReturnType<typeof loadStore>) => store.getState().markReady();
+
 const flush = () => new Promise((r) => setImmediate(r));
 
 function finish(task: FakeTask, size: number) {
@@ -171,14 +173,34 @@ describe('whisperModelStore', () => {
     expect(store.getState().status).toBe('missing');
   });
 
-  it('starts a download when the user asks again', async () => {
+  it('deletes the files before reporting the model gone', async () => {
+    const store = loadStore();
+    for (const spec of Object.values(MODEL_FILES)) mockFiles.set(`file:///doc/asr-models/${spec.fileName}`, spec.bytes);
+    useReady(store);
+    const filesWhenMissing: number[] = [];
+    store.subscribe((s) => {
+      if (s.status === 'missing') filesWhenMissing.push(mockFiles.size);
+    });
+    await store.getState().deleteModel();
+    expect(filesWhenMissing).toEqual([0]);
+  });
+
+  it('asking again only clears the deletion; the lifecycle starts the download on Wi-Fi', async () => {
     let store = loadStore();
     await store.getState().deleteModel();
     store = loadStore();
-    void store.getState().requestDownload();
-    await flush();
+    await store.getState().requestDownload();
     expect(store.getState().userDeleted).toBe(false);
-    expect(store.getState().status).toBe('downloading');
+    expect(store.getState().status).toBe('missing');
+    expect(mockTasks).toHaveLength(0);
+  });
+
+  it('asking again after a failure makes the model missing again', async () => {
+    const store = loadStore();
+    store.getState().markFailed('x');
+    await store.getState().requestDownload();
+    expect(store.getState().status).toBe('missing');
+    expect(mockTasks).toHaveLength(0);
   });
 
   it('disables Whisper for this run only', () => {

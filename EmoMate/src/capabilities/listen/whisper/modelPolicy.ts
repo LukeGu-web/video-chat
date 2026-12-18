@@ -13,8 +13,9 @@ export function nextModelAction(s: {
   status: WhisperModelStatus;
 }): ModelAction {
   if (s.status === 'downloading') return s.onWifi && s.appActive ? 'none' : 'pause';
-  // Metal cannot be set up in the background, so loading waits for the foreground
-  if (s.filesPresent) return s.status === 'missing' && s.appActive ? 'load' : 'none';
+  // Metal cannot be set up in the background, so loading waits for the foreground;
+  // files the user is deleting are never loaded
+  if (s.filesPresent) return s.status === 'missing' && s.appActive && !s.userDeleted ? 'load' : 'none';
   if (s.userDeleted || !s.onWifi || !s.appActive) return 'none';
   if (s.status === 'paused') return 'resume';
   if (s.status === 'missing') return 'download';

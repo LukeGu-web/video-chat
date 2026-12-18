@@ -36,6 +36,10 @@ describe('nextModelAction', () => {
     expect(nextModelAction({ ...base, userDeleted: true, status: 'paused' })).toBe('none');
   });
 
+  it('does not load files the user is deleting', () => {
+    expect(nextModelAction({ ...base, filesPresent: true, userDeleted: true })).toBe('none');
+  });
+
   it('never downloads on cellular', () => {
     expect(nextModelAction({ ...base, onWifi: false })).toBe('none');
     expect(nextModelAction({ ...base, onWifi: false, status: 'paused' })).toBe('none');

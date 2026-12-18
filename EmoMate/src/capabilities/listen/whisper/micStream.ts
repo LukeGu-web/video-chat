@@ -27,26 +27,44 @@ const CHUNK_BYTES = (SAMPLE_RATE * 2 * CHUNK_MS) / 1000;
 
 let subscription: { remove: () => void } | null = null;
 
-export async function startMic(onChunk: (bytes: Uint8Array) => void): Promise<void> {
-  if (subscription) return;
-  await audioModeManager.setRecordingMode();
-  LiveAudioStream.init({
-    sampleRate: SAMPLE_RATE,
-    channels: 1,
-    bitsPerSample: 16,
-    bufferSize: CHUNK_BYTES,
-    wavFile: '',
-  });
-  subscription = LiveAudioStream.on('data', (b64) => onChunk(base64ToBytes(b64)));
-  LiveAudioStream.start();
+// Start and stop run strictly one after another: a quick stop -> start must not let the old
+// start's stream or a late playback switch land on top of the new session
+let queue: Promise<void> = Promise.resolve();
+function serialized(op: () => Promise<void>): Promise<void> {
+  const run = queue.then(op);
+  queue = run.catch(() => {});
+  return run;
 }
 
-export async function stopMic(): Promise<void> {
-  if (subscription) {
-    const sub = subscription;
-    subscription = null;
-    sub.remove();
-    await LiveAudioStream.stop();
-  }
-  await audioModeManager.setPlaybackMode();
+export function startMic(onChunk: (bytes: Uint8Array) => void): Promise<void> {
+  return serialized(async () => {
+    if (subscription) {
+      // A stream left running would feed the wrong session: replace it
+      subscription.remove();
+      subscription = null;
+      await LiveAudioStream.stop();
+    }
+    await audioModeManager.setRecordingMode();
+    LiveAudioStream.init({
+      sampleRate: SAMPLE_RATE,
+      channels: 1,
+      bitsPerSample: 16,
+      bufferSize: CHUNK_BYTES,
+      wavFile: '',
+    });
+    subscription = LiveAudioStream.on('data', (b64) => onChunk(base64ToBytes(b64)));
+    LiveAudioStream.start();
+  });
+}
+
+export function stopMic(): Promise<void> {
+  return serialized(async () => {
+    if (subscription) {
+      const sub = subscription;
+      subscription = null;
+      sub.remove();
+      await LiveAudioStream.stop();
+    }
+    await audioModeManager.setPlaybackMode();
+  });
 }

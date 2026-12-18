@@ -17,6 +17,7 @@ import { detectSpeech, transcribe } from './engine';
 import { buildWhisperPrompt, whisperLanguage } from './prompt';
 import { useWhisperModelStore } from './whisperModelStore';
 import { MAX_WHISPER_FAILURES, WHISPER_FAILED } from './whisperConfig';
+import { sessionErrorMessage } from './sessionError';
 
 // Session ids in their own range, so a switch between the iOS and Whisper recognizers never
 // publishes the same id twice in a row (consumers react to id changes)
@@ -38,7 +39,8 @@ function promptAndLanguage() {
 export function useWhisperSpeechToText(): UseSpeechToTextReturn {
   const status = useWhisperModelStore((s) => s.status);
   const disabledForRun = useWhisperModelStore((s) => s.disabledForRun);
-  const isSupported = status === 'ready' && !disabledForRun;
+  const userDeleted = useWhisperModelStore((s) => s.userDeleted);
+  const isSupported = status === 'ready' && !disabledForRun && !userDeleted;
 
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -59,7 +61,7 @@ export function useWhisperSpeechToText(): UseSpeechToTextReturn {
     }
     sessionIdRef.current += 1;
     setIsListening(false);
-    setError(r.errorCode ? `Speech recognition error: ${r.errorCode}` : null);
+    setError(sessionErrorMessage(r));
     setTranscript(r.transcript);
     setLastSession({ id: sessionIdRef.current, ...r });
   }, []);
@@ -73,6 +75,7 @@ export function useWhisperSpeechToText(): UseSpeechToTextReturn {
       {
         startMic,
         stopMic,
+        checkPermission: async () => (await getRecordingPermissionsAsync()).granted,
         detectSpeech,
         transcribe,
         promptAndLanguage,
@@ -93,22 +96,13 @@ export function useWhisperSpeechToText(): UseSpeechToTextReturn {
   // Unmount: release the mic
   useEffect(() => () => sessionRef.current?.stop(), []);
 
-  const startListening = useCallback(async () => {
+  const startListening = useCallback(() => {
     setTranscript('');
     if (!isSupported) {
       publish({ transcript: '', fatalError: false, durationMs: 0, errorCode: WHISPER_FAILED });
       return;
     }
-    try {
-      const permission = await getRecordingPermissionsAsync();
-      if (!permission.granted) {
-        setError('麦克风权限未授予，请在设置中开启');
-        publish({ transcript: '', fatalError: true, durationMs: 0, errorCode: null });
-        return;
-      }
-    } catch {
-      // Permission check failing is not a reason to stop listening; the mic start will tell
-    }
+    // The mic permission is checked inside the session, so a stop during the check is honoured
     sessionRef.current?.start();
   }, [isSupported, publish]);
 

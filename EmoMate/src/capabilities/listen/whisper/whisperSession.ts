@@ -19,7 +19,10 @@ import {
 
 export interface WhisperSessionDeps {
   startMic(onChunk: (b: Uint8Array) => void): Promise<void>;
+  /** Mic calls are serialized by the implementation: a stop always runs after an earlier start */
   stopMic(): Promise<void>;
+  /** Microphone permission; false ends the session as fatal */
+  checkPermission(): Promise<boolean>;
   detectSpeech(pcm: Uint8Array): Promise<{ t0: number; t1: number }[]>;
   transcribe(pcm: Uint8Array, opts: { prompt: string; language: SupportedLanguage }): Promise<string>;
   promptAndLanguage(): { prompt: string; language: SupportedLanguage };
@@ -162,26 +165,38 @@ export function createWhisperSession(deps: WhisperSessionDeps, cb: WhisperSessio
         chunks.push(b);
         bufferedMs += pcmDurationMs(b);
       };
-      deps
-        .startMic(onChunk)
-        .then(() => {
-          if (gen !== generation) {
-            // Stopped while the mic was starting
-            void deps.stopMic().catch(() => {});
-            return;
-          }
-          phase = 'capturing';
-          startedAt = deps.now();
-          cb.onStart();
-          timer = deps.setInterval(() => void tick(gen), VAD_STEP_MS);
-        })
-        .catch(async (e) => {
+      const begin = async () => {
+        let granted = true;
+        try {
+          granted = await deps.checkPermission();
+        } catch {
+          // A failing check is not a reason to stop listening; the mic start will tell
+        }
+        if (gen !== generation) return;
+        if (!granted) {
+          deps.log('mic permission denied');
+          phase = 'idle';
+          cb.onEnd({ transcript: '', fatalError: true, durationMs: 0, errorCode: null });
+          return;
+        }
+        try {
+          await deps.startMic(onChunk);
+        } catch (e) {
           if (gen !== generation) return;
           deps.log(`mic failed: ${errorText(e)}`);
           phase = 'finishing';
           await deps.stopMic().catch(() => {});
           if (gen === generation) report('', MIC_FAILED);
-        });
+          return;
+        }
+        // Stopped while the mic was starting: stop() already queued a stopMic after this start
+        if (gen !== generation) return;
+        phase = 'capturing';
+        startedAt = deps.now();
+        cb.onStart();
+        timer = deps.setInterval(() => void tick(gen), VAD_STEP_MS);
+      };
+      void begin();
     },
 
     stop() {

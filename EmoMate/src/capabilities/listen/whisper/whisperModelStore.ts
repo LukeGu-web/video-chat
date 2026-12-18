@@ -148,16 +148,20 @@ export const useWhisperModelStore = create<WhisperModelState & WhisperModelActio
     active = null;
     storage.set(KEY_USER_DELETED, '1');
     storage.remove(KEY_PAUSE);
-    set({ userDeleted: true, status: 'missing', progress: 0, error: null });
+    // Whisper stops being usable right away (the policy never loads files the user deletes)
+    set({ userDeleted: true });
     current?.task.cancel();
+    // Release and delete before the status changes: a 'missing' status with files still on disk
+    // would make the lifecycle load them again
     await releaseWhisper();
     deleteModelFiles();
+    set({ status: 'missing', progress: 0, error: null });
   },
 
+  // Clears the deletion (and a failure); the lifecycle starts the download when on Wi-Fi
   requestDownload: async () => {
     storage.remove(KEY_USER_DELETED);
-    set({ userDeleted: false, status: get().status === 'failed' ? 'missing' : get().status });
-    await get().download();
+    set({ userDeleted: false, status: get().status === 'failed' ? 'missing' : get().status, error: null });
   },
 
   disableForRun: () => set({ disabledForRun: true }),
