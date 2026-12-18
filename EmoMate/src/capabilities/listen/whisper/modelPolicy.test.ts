@@ -1,4 +1,4 @@
-import { nextModelAction } from './modelPolicy';
+import { appActiveAfter, nextModelAction } from './modelPolicy';
 
 const base = { filesPresent: false, onWifi: true, appActive: true, userDeleted: false, status: 'missing' as const };
 
@@ -50,5 +50,16 @@ describe('nextModelAction', () => {
     expect(nextModelAction({ ...base, filesPresent: true, status: 'loading' })).toBe('none');
     expect(nextModelAction({ ...base, status: 'failed' })).toBe('none');
     expect(nextModelAction({ ...base, filesPresent: true, status: 'failed' })).toBe('none');
+  });
+});
+
+describe('appActiveAfter', () => {
+  it('follows active and background', () => {
+    expect(appActiveAfter(false, 'active')).toBe(true);
+    expect(appActiveAfter(true, 'background')).toBe(false);
+  });
+  it('ignores inactive (control center, notification banner, app switcher)', () => {
+    expect(appActiveAfter(true, 'inactive')).toBe(true);
+    expect(appActiveAfter(false, 'inactive')).toBe(false);
   });
 });

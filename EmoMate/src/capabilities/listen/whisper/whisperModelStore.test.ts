@@ -16,6 +16,8 @@ interface FakeTask {
   fromState: unknown;
   state: string;
   settle: ((v: unknown) => void) | null;
+  fail: ((e: unknown) => void) | null;
+  pauseAsync: () => Promise<void>;
 }
 const mockTasks: FakeTask[] = [];
 const mockFromSavable = jest.fn();
@@ -58,22 +60,27 @@ jest.mock('expo-file-system', () => {
       fromState,
       state: fromState ? 'paused' : 'idle',
       settle: null,
-    };
+      fail: null,
+    } as FakeTask & Record<string, unknown>;
     const run = () =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
         t.state = 'active';
         t.settle = resolve;
+        t.fail = reject;
       });
     t.downloadAsync = run;
     t.resumeAsync = run;
     t.pauseAsync = async () => {
+      // Like the real task: a finished download cannot be paused
+      if (t.state === 'completed') throw new Error('not active');
       t.state = 'paused';
       t.settle?.(null);
     };
     t.savable = () => ({ url, fileUri: dest.uri, isDirectory: false, resumeData: `R:${url}` });
+    // Like the real task: cancelling rejects the running download
     t.cancel = () => {
       t.state = 'cancelled';
-      t.settle?.(null);
+      t.fail?.(new Error('cancelled'));
     };
     mockTasks.push(t);
     return t;
@@ -201,6 +208,79 @@ describe('whisperModelStore', () => {
     await store.getState().requestDownload();
     expect(store.getState().status).toBe('missing');
     expect(mockTasks).toHaveLength(0);
+  });
+
+  it('deleting during a download never reports a failure, even when release is slow', async () => {
+    const store = loadStore();
+    let releaseDone!: () => void;
+    mockRelease.mockImplementationOnce(() => new Promise<void>((r) => (releaseDone = r)));
+    const statuses: string[] = [];
+    store.subscribe((s) => statuses.push(s.status));
+    const running = store.getState().download();
+    await flush();
+    const deleting = store.getState().deleteModel();
+    await running;
+    await flush();
+    releaseDone();
+    await deleting;
+    expect(statuses).not.toContain('failed');
+    expect(store.getState().status).toBe('missing');
+    expect(store.getState().error).toBeNull();
+  });
+
+  it('a new download after a delete is not cleared by the cancelled one', async () => {
+    const store = loadStore();
+    const first = store.getState().download();
+    await flush();
+    const oldTask = mockTasks[0];
+    // Delete without letting the cancelled download settle yet
+    oldTask.fail = null;
+    await store.getState().deleteModel();
+    await store.getState().requestDownload();
+    const second = store.getState().download();
+    await flush();
+    expect(mockTasks).toHaveLength(2);
+    // The cancelled download settles late
+    oldTask.settle?.(null);
+    await first;
+    await store.getState().pause();
+    await second;
+    expect(store.getState().status).toBe('paused');
+    expect(mockData.has('pause')).toBe(true);
+  });
+
+  it('deleting while a pause is being saved keeps the model deleted', async () => {
+    const store = loadStore();
+    const running = store.getState().download();
+    await flush();
+    const task = mockTasks[0];
+    const realPause = task.pauseAsync;
+    let pauseDone!: () => void;
+    task.pauseAsync = () => new Promise<void>((r) => (pauseDone = r)).then(realPause);
+    const pausing = store.getState().pause();
+    await store.getState().deleteModel();
+    pauseDone();
+    await pausing;
+    await running;
+    expect(store.getState().status).toBe('missing');
+    expect(store.getState().userDeleted).toBe(true);
+    expect(mockData.has('pause')).toBe(false);
+  });
+
+  it('pausing a download that just finished does nothing', async () => {
+    const store = loadStore();
+    const running = store.getState().download();
+    await flush();
+    const task = mockTasks[0];
+    task.state = 'completed';
+    await expect(store.getState().pause()).resolves.toBeUndefined();
+    expect(store.getState().status).toBe('downloading');
+    finish(task, MODEL_FILES.vad.bytes);
+    await flush();
+    finish(mockTasks[1], MODEL_FILES.whisper.bytes);
+    await running;
+    expect(store.getState().status).toBe('missing');
+    expect(store.getState().progress).toBe(1);
   });
 
   it('disables Whisper for this run only', () => {

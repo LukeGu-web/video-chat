@@ -44,6 +44,9 @@ interface ActiveDownload {
 
 // The running download task (not state: it is not serializable and never rendered)
 let active: ActiveDownload | null = null;
+// Bumped by every download start and every delete: a run that sees a newer number stops
+// touching shared state (a cancelled download settles late, a pause can finish after a delete)
+let run = 0;
 
 interface WhisperModelState {
   status: WhisperModelStatus;
@@ -84,6 +87,8 @@ export const useWhisperModelStore = create<WhisperModelState & WhisperModelActio
 
   download: async () => {
     if (active || get().status === 'downloading') return;
+    const myRun = ++run;
+    const current = () => myRun === run;
     set({ status: 'downloading', error: null });
     try {
       const dir = modelDir();
@@ -94,21 +99,23 @@ export const useWhisperModelStore = create<WhisperModelState & WhisperModelActio
           set({ progress: Math.min(1, (bytesBefore(id) + bytesWritten) / TOTAL_MODEL_BYTES) });
         const saved = loadPause();
         let task: DownloadTask;
-        let run: () => Promise<File | null>;
+        let start: () => Promise<File | null>;
         if (saved && saved.id === id) {
           storage.remove(KEY_PAUSE);
           task = DownloadTask.fromSavable(saved.state, { onProgress });
-          run = () => task.resumeAsync();
+          start = () => task.resumeAsync();
         } else {
           const target = modelFile(id);
           if (target.exists) target.delete();
           task = File.createDownloadTask(MODEL_FILES[id].url, target, { onProgress, sessionType: 'foreground' });
-          run = () => task.downloadAsync();
+          start = () => task.downloadAsync();
         }
         active = { id, task };
-        const result = await run();
+        const result = await start();
+        // Deleted meanwhile (and maybe a newer download started): leave everything to it
+        if (!current()) return;
         active = null;
-        // Paused (state saved by pause()) or cancelled by deleteModel
+        // Paused (state saved by pause())
         if (result === null) return;
         if (!isModelPresent(id)) {
           const f = modelFile(id);
@@ -121,6 +128,8 @@ export const useWhisperModelStore = create<WhisperModelState & WhisperModelActio
       // Both files present: the lifecycle loads them next
       set({ status: 'missing', progress: 1 });
     } catch (e) {
+      // A cancel by deleteModel rejects the download: not a failure
+      if (!current()) return;
       active = null;
       if (get().status === 'downloading') get().markFailed(e instanceof Error ? e.message : String(e));
     }
@@ -129,7 +138,15 @@ export const useWhisperModelStore = create<WhisperModelState & WhisperModelActio
   pause: async () => {
     const current = active;
     if (!current) return;
-    await current.task.pauseAsync();
+    const myRun = run;
+    try {
+      await current.task.pauseAsync();
+    } catch {
+      // The download finished (or failed) just now: nothing to pause, the download run goes on
+      return;
+    }
+    // Deleted while pausing: the deletion wins, nothing is saved
+    if (myRun !== run) return;
     try {
       storage.set(KEY_PAUSE, JSON.stringify({ id: current.id, state: current.task.savable() }));
     } catch {
@@ -146,6 +163,7 @@ export const useWhisperModelStore = create<WhisperModelState & WhisperModelActio
   deleteModel: async () => {
     const current = active;
     active = null;
+    run++;
     storage.set(KEY_USER_DELETED, '1');
     storage.remove(KEY_PAUSE);
     // Whisper stops being usable right away (the policy never loads files the user deletes)

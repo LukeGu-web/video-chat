@@ -9,7 +9,7 @@ import { NetworkStateType, addNetworkStateListener, getNetworkStateAsync } from 
 import { debugLog } from '../../../utils/debug';
 import { allModelsPresent } from './models';
 import { loadWhisper } from './engine';
-import { nextModelAction } from './modelPolicy';
+import { appActiveAfter, nextModelAction } from './modelPolicy';
 import { useWhisperModelStore } from './whisperModelStore';
 
 export function useWhisperModelLifecycle(start: boolean): void {
@@ -73,7 +73,7 @@ export function useWhisperModelLifecycle(start: boolean): void {
       evaluate();
     });
     const appSub = AppState.addEventListener('change', (state) => {
-      const next = state === 'active';
+      const next = appActiveAfter(appActive, state);
       if (next === appActive) return;
       appActive = next;
       evaluate();
