@@ -9,7 +9,7 @@ The **Video Chat** repository contains a multi-project ecosystem for VRM charact
 ### Current Status: multi-modal AI companion, moving toward a personal-assistant agent (see `EmoMate/docs/superpowers/specs/2026-12-01-assistant-v1-goals.md`)
 
 - **Multi-Project Architecture**: ✅ Complete with EmoMate + Character integration
-- **Voice Conversation System**: ✅ Claude AI + Fish Audio TTS + Speech Recognition (on-device Whisper small with iOS recognition as fallback; Whisper on branch feat/whisper-listening, device test open)
+- **Voice Conversation System**: ✅ Claude AI + Fish Audio TTS + Speech Recognition (on-device Whisper small with iOS recognition as fallback)
 - **Emotion Detection System**: ✅ On-device expression model on MLKit face crops (user's own face drives the avatar) + text analysis
 - **VRM Character System**: ✅ VRM avatar (兰兰) with motion + lip sync support
 - **React Native WebView Bridge**: ✅ Bi-directional communication

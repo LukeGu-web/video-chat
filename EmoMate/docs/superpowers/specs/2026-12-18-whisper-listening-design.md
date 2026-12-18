@@ -59,7 +59,7 @@ The iOS on-device recognizer (expo-speech-recognition, `zh-CN`, on-device only) 
 2. Chunks go into a buffer. Before speech starts, keep only a pre-roll of the last ~500 ms.
 3. Every ~300 ms, run Silero VAD (`whisper.rn` `detectSpeechData`) on the last 1 s of audio. A pure reducer (`vadEndpointer.ts`, unit-tested) turns these window verdicts into events:
    - speech start: speech in the window for at least ~250 ms;
-   - end: after speech started, no speech in the last 800 ms (`WHISPER_END_SILENCE_MS`, same value as the spike; 500 ms is a tuning candidate);
+   - end: after speech started, no speech in the last 500 ms (`WHISPER_END_SILENCE_MS`; started at the spike's 800 ms, lowered after the device test, see Device results);
    - max length: force end at 30 s, Whisper's window (60 s was considered and dropped: a second window doubles recognition time and the prompt only steers the first window).
    Other voices in the room (TV, people talking) count as speech, like today with the iOS recognizer: a session forced to end at 30 s is still transcribed and sent (user's decision 2026-12-18; revisit only when a concrete need comes up, e.g. accepting speech only while a face is in view).
    A session without speech keeps running until `stopListening` (gates closed, AI busy); it does not end by itself, so there is no restart churn while the user is quiet.
@@ -129,3 +129,13 @@ New menu item "语音识别" (all builds) → page showing: the engine in use no
 - Whether the energy level is still computed (meter / fallback when VAD cannot load).
 - File layout inside `capabilities/listen/whisper/` and the selector's exact home.
 - The hallucination guard's exact rule (§6).
+
+## Device results (2026-12-18, dev build on iPhone, Metro debug mode)
+
+- **Audio session (stop point 1):** PCM capture ↔ TTS playback, 10 cycles through the home screen: volume, speaker route and lip sync normal, no `!pri` errors. The toast seen during the check was the old iOS recognizer's 561017449 when listening was muted mid-session (pre-existing, logged in `docs/TODO.md`).
+- **Model:** downloaded on Wi-Fi in about 12 s and switched to Whisper without a restart; loads in 300–330 ms (Metal cache warm from the spike).
+- **Latency, first try (beam 5, 800 ms wait):** end→text 1.1–3.6 s over 6 turns, perceived (wait + end→text) 1.9 / 2.8 / 2.5 / 2.6 / 4.4 / 3.2 s: over the 2.5 s line, stopped and brought back to the user.
+- **Latency, final (beam 1, 500 ms wait, user's choice):** end→text 1.10 / 1.38 / 1.46 / 1.49 s, perceived about 1.6–2.0 s. No sentence cut off by the shorter wait (user's report).
+- **Recognition:** "我等一下想去David Jones 买点礼物" and "对!清淡一点的香味儿" right (beam 5 had heard 清淡 as 表淡). Known issue: 柑橘 comes out as 干局 with both settings; the prompt stays brands and names only (user's decision).
+- **Stability:** no 561017449 / 560557684 during Whisper turns, no memory kill with the camera and 兰兰 on.
+- **Not tested on the device (user's decision to skip):** cellular does not download, pause/resume and force-quit mid-download, fan / air conditioner, silence and room noise, delete the model → iOS, many turns in a row.

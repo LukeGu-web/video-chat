@@ -123,16 +123,16 @@
 设计和真机结果:`docs/superpowers/specs/2026-12-18-whisper-listening-design.md`
 
 - [x] 音频会话(2026-12-18):PCM 录音 ↔ 播放 10 轮，音量、扬声器、口型正常，没有播放报错
-- [ ] Wi-Fi 下第一次打开：自动下载，不重启就换成 Whisper(测试面板"识别: whisper")
-- [ ] 蜂窝网络下不下载
+- [x] Wi-Fi 下第一次打开：自动下载，不重启就换成 Whisper(测试面板"识别: whisper")(约 12 秒下完，加载 300ms)
+- [ ] 蜂窝网络下不下载(2026-12-18 用户决定合并前不测，下面几项未勾的同样)
 - [ ] 下载中进后台或断 Wi-Fi:暂停，回来后接着下;下载中强退：下次从头下
-- [ ] spike 里的句子(品牌、人名)在正常聊天里识别对
-- [ ] 说完到出字的感觉(约 1.7 秒;明显超过 2.5 秒要停下来看)
+- [x] spike 里的句子(品牌、人名)在正常聊天里识别对(David Jones 对;已知问题："柑橘"识别成"干局",不往提示词里加普通词)
+- [x] 说完到出字的感觉:beam 5 + 800ms 体感 1.9–4.4 秒超标，改成 beam 1 + 500ms 后约 1.6–2.0 秒，不会提前切断
 - [ ] 开着风扇 / 空调：回合照样能结束
 - [ ] 安静和环境噪音：不会编出字发给兰兰
 - [ ] 连续多轮:TTS 音量、扬声器、口型正常，没有 561017449
 - [ ] 设置里删除模型：下一轮就用 iOS 识别
-- [ ] 内存：首页开着相机和兰兰时 Whisper 不被系统杀掉
+- [x] 内存：首页开着相机和兰兰时 Whisper 不被系统杀掉
 
 ### 9. 其他
 
@@ -175,7 +175,7 @@
 - [ ] 动作自然度：手写关键帧机械，改用 VRMA clips
 - [ ] Fish Audio 带时间戳合成，让嘴型和声音对齐(替换 `textToViseme` 估算):见 `docs/TTS_FEATURES.md`"以后可以用的 Fish Audio 功能"
 - [ ] Fish Audio 发音词典：名字多音字读错时再做，同上
-- [x] 语音识别离线高精度方案(已接进监听，待真机测试)：追求完全离线且高精度时，用 whisper.rn(whisper.cpp 的 RN 绑定)搭配 ggml-base 或 ggml-small 量化模型(中文推荐 small 级别,要用多语言模型，不用 `.en`)
+- [x] 语音识别离线高精度方案(已接进监听,2026-12-18 真机通过:Whisper small,beam 1,说完等 500ms)：追求完全离线且高精度时，用 whisper.rn(whisper.cpp 的 RN 绑定)搭配 ggml-base 或 ggml-small 量化模型(中文推荐 small 级别,要用多语言模型，不用 `.en`)
   - 起因(2026-12-14 Gmail 真机测试):本地识别(`zh-CN` + 仅本地)听错中英混说的名字和品牌:David Jones → `DV Jones`,GitHub → `g哈` / `get hop`;试过苹果服务器识别，只好一点(`get up`、`Dave jeans`),已退回本地识别
   - 要点:`prompt` / `initialPrompt` 可放人名和常用英文词;`RealtimeTranscriber` 自带 VAD 自动切段;没有边说边出的中间结果，监听状态机和语音过滤要改;模型几百 MB 要在 App 内下载;需要重新 build;要协调音频会话(`audioModeManager`、播放 WebView);注意静音时 Whisper 编句子
   - 做法：单开分支先做 spike,真机比准确率和延迟再决定
