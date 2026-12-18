@@ -13,6 +13,7 @@ import {
   ObservationTimelineScreen,
   AssistantLogScreen,
   GmailScreen,
+  SpeechRecognitionScreen,
   PeopleScreen,
   PersonDetailScreen,
   ApiKeysScreen,
@@ -177,6 +178,7 @@ export default function App() {
           <Stack.Screen name='ObservationTimeline' component={ObservationTimelineScreen} />
           <Stack.Screen name='AssistantLog' component={AssistantLogScreen} />
           <Stack.Screen name='Gmail' component={GmailScreen} />
+          <Stack.Screen name='SpeechRecognition' component={SpeechRecognitionScreen} />
           <Stack.Screen name='People' component={PeopleScreen} />
           <Stack.Screen name='PersonDetail' component={PersonDetailScreen} />
           <Stack.Screen

@@ -22,6 +22,7 @@ export type RootStackParamList = {
   ObservationTimeline: undefined;
   AssistantLog: undefined;
   Gmail: undefined;
+  SpeechRecognition: undefined;
   People: undefined;
   PersonDetail: { personId: string };
   ApiKeys: { mode: 'setup' | 'edit' };
@@ -53,6 +54,11 @@ export type ObservationTimelineScreenNavigationProp = NativeStackNavigationProp<
 export type AssistantLogScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'AssistantLog'>;
 
 export type GmailScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Gmail'>;
+
+export type SpeechRecognitionScreenNavigationProp = NativeStackNavigationProp<
+  RootStackParamList,
+  'SpeechRecognition'
+>;
 
 export type PeopleScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'People'>;
 

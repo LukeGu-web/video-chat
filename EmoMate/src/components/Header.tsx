@@ -100,6 +100,15 @@ const Header: React.FC<HeaderProps> = ({ onMenuOpenChange }) => {
       },
     },
     {
+      id: 'speechRecognition',
+      label: '语音识别',
+      icon: '🎙️',
+      onPress: () => {
+        setIsModalVisible(false);
+        navigation.navigate('SpeechRecognition');
+      },
+    },
+    {
       id: 'apiKeys',
       label: 'API Key',
       icon: '🔑',
