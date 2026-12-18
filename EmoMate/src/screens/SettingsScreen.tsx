@@ -121,9 +121,9 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
                 <TouchableOpacity
                   key={row.id}
                   className='flex-row items-center px-4 py-3 active:bg-gray-50'
+                  // The whole switch row toggles too (as in the old menu); a tap on the
+                  // native Switch is taken by the Switch, so it does not fire twice
                   onPress={row.onPress}
-                  // The switch row toggles through the switch itself
-                  disabled={row.value !== undefined}
                   style={{ borderTopWidth: index > 0 ? 1 : 0, borderTopColor: '#f3f4f6' }}
                 >
                   <View className='items-center justify-center w-10 h-10 mr-3 bg-gray-100 rounded-xl'>

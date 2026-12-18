@@ -69,6 +69,13 @@ describe('SettingsScreen', () => {
     expect(nav.navigate).not.toHaveBeenCalled();
   });
 
+  it('tapping the mute row label toggles mute, like the old menu row', async () => {
+    const { getByText } = await renderScreen();
+    await fireEvent.press(getByText('麦克风静音'));
+    expect(mockToggle).toHaveBeenCalledTimes(1);
+    expect(nav.navigate).not.toHaveBeenCalled();
+  });
+
   it('back goes back', async () => {
     const { getByText } = await renderScreen();
     await fireEvent.press(getByText('← 返回'));
