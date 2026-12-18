@@ -18,6 +18,7 @@ import {
 export type RootStackParamList = {
   Welcome: undefined;
   Home: undefined;
+  Settings: undefined;
   ChatHistory: undefined;
   ObservationTimeline: undefined;
   AssistantLog: undefined;
@@ -73,3 +74,5 @@ export type ApiKeysScreenProps = NativeStackScreenProps<
   RootStackParamList,
   'ApiKeys'
 >;
+
+export type SettingsScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'Settings'>;
