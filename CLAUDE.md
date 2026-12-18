@@ -9,7 +9,7 @@ The **Video Chat** repository contains a multi-project ecosystem for VRM charact
 ### Current Status: multi-modal AI companion, moving toward a personal-assistant agent (see `EmoMate/docs/superpowers/specs/2026-12-01-assistant-v1-goals.md`)
 
 - **Multi-Project Architecture**: ✅ Complete with EmoMate + Character integration
-- **Voice Conversation System**: ✅ Claude AI + Fish Audio TTS + Speech Recognition
+- **Voice Conversation System**: ✅ Claude AI + Fish Audio TTS + Speech Recognition (on-device Whisper small with iOS recognition as fallback; Whisper on branch feat/whisper-listening, device test open)
 - **Emotion Detection System**: ✅ On-device expression model on MLKit face crops (user's own face drives the avatar) + text analysis
 - **VRM Character System**: ✅ VRM avatar (兰兰) with motion + lip sync support
 - **React Native WebView Bridge**: ✅ Bi-directional communication
@@ -174,7 +174,8 @@ video-chat/
 
 - Normal mode: hands-free, half-duplex listening with a meaningful-speech filter; mic mute switch in settings
 - Debug mode (`SHOW_TEST_COMPONENTS=true`): same continuous listening; adds the test panel (listening phase, faces/objects, last turn, VRMA buttons)
-- **Key files**: `listeningMachine.ts`, `speechFilter.ts`, `useContinuousListening.ts`
+- Recognizer: Whisper small on device (whisper.rn, Silero VAD end of speech, prompt from people names + brand list, model downloaded in the app on Wi-Fi; settings page "语音识别"), iOS recognizer until the model is loaded or after repeated failures; switched only between sessions (`useRecognizer`)
+- **Key files**: `listeningMachine.ts`, `speechFilter.ts`, `useContinuousListening.ts`, `whisper/`
 
 #### Proactive Conversation System
 

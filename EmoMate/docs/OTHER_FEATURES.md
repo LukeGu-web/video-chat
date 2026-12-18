@@ -88,7 +88,15 @@ EmoMate 支持中英文双语对话。系统自动检测用户输入语言，AI 
 
 **debug 模式**(`SHOW_TEST_COMPONENTS=true`,即 `npm run debug`):和正常模式一样不间断监听，只多了观察工具：首页右上可拖动的测试面板(监听阶段、画面里的人脸和物体、上一轮有没有带照片 / 调用 look / 耗时 / 缓存 token,折叠的 VRMA 动作按钮)、相机叠加层和终端日志。`DEBUG_TAGS=FaceDiag,VisionTiming npm run debug` 只输出列出标签的日志;不设时输出全部，但每秒一条的 `FrameRec` 要写进 `DEBUG_TAGS` 才输出。
 
-**代码结构**:`listeningMachine.ts` 是纯 reducer(可单测),`useContinuousListening.ts` 负责执行副作用,`useSpeechToText` 通过 `lastSession` 暴露每次会话结束。
+**两个识别器**(设计见 `docs/superpowers/specs/2026-12-18-whisper-listening-design.md`):Whisper 离线识别(whisper.rn,Whisper small q5_1,Metal)是首选，中英混说的人名和品牌更准;模型还没下载好、正在加载、被用户删掉，或者这次运行连续 3 次识别失败时，用 iOS 自带识别(`zh-CN`,仅本地)。`useRecognizer` 两个都挂着，只在两次会话之间切换，一次会话不会中途换引擎;测试面板的"识别"一行显示当前用哪个。
+
+- **Whisper 一次会话**(`capabilities/listen/whisper/whisperSession.ts`):开麦(`@fugood/react-native-audio-pcm-stream`,16 kHz 单声道 PCM16,100ms 一段;开麦前切录音模式，关麦后切回播放模式);每 300ms 用 Silero VAD 看最近 1 秒，有 250ms 以上的人声算开始说话，开始后 800ms 没人声算说完(`vadEndpointer.ts`),说满 30 秒强制结束，照样识别发送。没开口时会话一直开着，不会反复重开。说完后关麦，用 VAD 把语音段裁出来(前后各留 200ms;没有人声就是空结果),Whisper 识别(beam 5),再过一道幻觉过滤(`hallucinations.ts`:"字幕by""感谢观看""明镜"这类片尾词，或两个以上"订阅/点赞/转发/打赏"一起出现就丢掉)。这些数值在 `whisperConfig.ts`。没有边说边出的字，说完一次性给出结果。
+- **提示词**(`prompt.ts`):每次会话开始时生成一句自然的话，如 `我和 Luke、Tracy 聊天时常说到 GitHub、Claude 和 Slack。`。人名来自"人物"记忆(用户本人在前，其他人按最近提到排，最多 10 个),品牌来自 `constants/asrVocabulary.ts`(按重要性排，用前 10 个;改这个文件就是改词表)。用户上一句是英文时用英文句子、`language: en`,否则 `zh`,从不用 `auto`。
+- **模型下载**(`whisperModelStore.ts`、`useWhisperModelLifecycle.ts`):`ggml-small-q5_1.bin`(约 190 MB)和 `ggml-silero-v5.1.2.bin` 下载到 `Documents/asr-models/`,大小不对算没下载。启动预热完成后，连着 Wi-Fi 才下载，蜂窝网络从不下载;进后台或断开 Wi-Fi 时暂停并把续传状态存进 MMKV,回到前台、连上 Wi-Fi 后续传;被强退或闪退的下载下次从头开始。两个文件都在就在前台加载(第一次 Metal 加载约 15 秒，不阻塞任何东西),加载好之后下一次会话起改用 Whisper。下载失败要等下次启动或在设置页点"下载模型"。重置账户不删模型。
+- **设置 → 语音识别**(`screens/SpeechRecognitionScreen.tsx`):当前用哪个识别器和原因(下载中百分比 / 已暂停 / 加载中 / 出错 / 已删除)、模型大小、"删除模型"(删除后不再自动下载，下一次会话起用 iOS 识别)或"下载模型"。
+- **debug 日志**:标签 `Whisper`,每次识别打印音频长度、语音段、裁剪和识别耗时、说完到出字的时间、语言、提示词长度、被过滤的文字;还有模型下载和加载。测试面板"监听"一栏的"录音↔播放 ×10"按钮做音频会话检查(录 1.5 秒 + 说一句，10 轮)。
+
+**代码结构**:`listeningMachine.ts` 是纯 reducer(可单测),`useContinuousListening.ts` 负责执行副作用,识别器(`useSpeechToText` 或 `useWhisperSpeechToText`,经 `useRecognizer` 选择)通过 `lastSession` 暴露每次会话结束。
 
 ## Gmail(自己和测试用户)
 
