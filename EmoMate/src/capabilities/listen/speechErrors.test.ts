@@ -17,6 +17,12 @@ describe('isFatalSpeechError', () => {
 });
 
 describe('isHealthyEmptySession', () => {
+  it('classifies Whisper session codes', () => {
+    expect(isHealthyEmptySession(5000, null)).toBe(true);
+    expect(isHealthyEmptySession(5000, 'whisper-failed')).toBe(false);
+    expect(isHealthyEmptySession(5000, 'mic-failed')).toBe(false);
+  });
+
   it('treats a long session without an error as healthy', () => {
     expect(isHealthyEmptySession(5000, null)).toBe(true);
   });

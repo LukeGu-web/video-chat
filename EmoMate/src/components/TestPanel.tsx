@@ -13,6 +13,7 @@ import { faceBoxLabel, objectBoxLabel } from '../capabilities/perception/overlay
 import { motionCoordinator } from '../capabilities/motion';
 import { useSimpleDraggable } from '../hooks/useSimpleDraggable';
 import type { ListeningPhase } from '../capabilities/listen/listeningMachine';
+import type { RecognizerKind } from '../capabilities/listen/recognizerSelection';
 import type { VRMAMotionName } from '../types/vrm';
 
 const VRMA_MOTION_LABELS: Record<VRMAMotionName, string> = {
@@ -54,7 +55,10 @@ const Line: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 const dash = (n: number | null) => (n === null ? '—' : String(n));
 const yesNo = (b: boolean) => (b ? '是' : '否');
 
-export const TestPanel: React.FC<{ listeningPhase: ListeningPhase }> = ({ listeningPhase }) => {
+export const TestPanel: React.FC<{
+  listeningPhase: ListeningPhase;
+  recognizerKind?: RecognizerKind;
+}> = ({ listeningPhase, recognizerKind }) => {
   const isMicMuted = useListeningStore((s) => s.isMicMuted);
   const snapshot = usePerceptionDebugStore((s) => s.snapshot);
   const lastTurn = useDebugPanelStore((s) => s.lastTurn);
@@ -86,6 +90,7 @@ export const TestPanel: React.FC<{ listeningPhase: ListeningPhase }> = ({ listen
     >
       <Section title='监听' open={open.listen} onToggle={() => toggle('listen')}>
         <Line>阶段: {listeningPhase}</Line>
+        {recognizerKind && <Line>识别: {recognizerKind}</Line>}
         <Line>麦克风: {isMicMuted ? '已静音' : '开'}</Line>
       </Section>
 

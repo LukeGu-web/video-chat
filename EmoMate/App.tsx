@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useWhisperModelLifecycle } from './src/capabilities/listen/whisper/useWhisperModelLifecycle';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
 import { NavigationContainer } from '@react-navigation/native';
@@ -12,6 +13,7 @@ import {
   ObservationTimelineScreen,
   AssistantLogScreen,
   GmailScreen,
+  SpeechRecognitionScreen,
   PeopleScreen,
   PersonDetailScreen,
   ApiKeysScreen,
@@ -127,6 +129,10 @@ export default function App() {
     usePeopleStore.getState().load();
   }, [loadFromStorage]);
 
+  // Whisper model download/load starts after the startup warmups below
+  const [warmupDone, setWarmupDone] = useState(false);
+  useWhisperModelLifecycle(warmupDone);
+
   // Phase 1: 应用启动时预加载过渡语音
   useEffect(() => {
     const initializeApp = async () => {
@@ -148,6 +154,8 @@ export default function App() {
         console.log('[App] ✅ 应用初始化完成');
       } catch (error) {
         console.error('[App] 初始化失败:', error);
+      } finally {
+        setWarmupDone(true);
       }
     };
 
@@ -170,6 +178,7 @@ export default function App() {
           <Stack.Screen name='ObservationTimeline' component={ObservationTimelineScreen} />
           <Stack.Screen name='AssistantLog' component={AssistantLogScreen} />
           <Stack.Screen name='Gmail' component={GmailScreen} />
+          <Stack.Screen name='SpeechRecognition' component={SpeechRecognitionScreen} />
           <Stack.Screen name='People' component={PeopleScreen} />
           <Stack.Screen name='PersonDetail' component={PersonDetailScreen} />
           <Stack.Screen

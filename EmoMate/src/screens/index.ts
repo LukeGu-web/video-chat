@@ -7,3 +7,4 @@ export { default as PeopleScreen } from './PeopleScreen';
 export { default as PersonDetailScreen } from './PersonDetailScreen';
 export { default as AssistantLogScreen } from './AssistantLogScreen';
 export { default as GmailScreen } from './GmailScreen';
+export { default as SpeechRecognitionScreen } from './SpeechRecognitionScreen';

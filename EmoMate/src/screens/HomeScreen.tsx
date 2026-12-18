@@ -13,7 +13,7 @@ import { useMemoryTriggers } from '../hooks/useMemoryTriggers';
 import { usePeopleStore } from '../store/peopleStore';
 import { namesNeedingPhoto } from '../capabilities/people';
 import { useFaceRecognition } from '../capabilities/people/recognition';
-import { useSpeechToText, useContinuousListening } from '../capabilities/listen';
+import { useRecognizer, useContinuousListening } from '../capabilities/listen';
 import { useTTS } from '../capabilities/speak';
 import { subscribeKeyRejected } from '../capabilities/apiKeys';
 import { useVisualMoments } from '../capabilities/vision/moments';
@@ -77,7 +77,8 @@ const HomeScreen: React.FC = () => {
     clearTranscript,
     isSupported,
     lastSession,
-  } = useSpeechToText();
+    kind: recognizerKind,
+  } = useRecognizer();
 
   const {
     messages,
@@ -343,7 +344,7 @@ const HomeScreen: React.FC = () => {
         />
 
         {/* Debug mode: test panel for on-device testing */}
-        {debug && <TestPanel listeningPhase={listeningPhase} />}
+        {debug && <TestPanel listeningPhase={listeningPhase} recognizerKind={recognizerKind} />}
       </SafeAreaView>
     </ImageBackground>
   );

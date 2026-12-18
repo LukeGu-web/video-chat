@@ -118,7 +118,23 @@
   - [ ] 画面里有生人时，聊天记录回放不带日程标题 / 邮件收件人 / 草稿正文(debug log `Prompt` 里看 tool_use 的 input 是 `…`)
 - [ ] Fish Audio 卡住时自动换通道(3188397):等真遇到一次卡顿看 `[FishDiag]` 日志;顺便看长句(四五十字)的 `headers=` 是不是 1 秒左右，如果要合成完才返回响应头，3 秒的卡住判定会误伤长句，要调高 `FISH_HEADERS_TIMEOUT_MS`;确认后删掉 `fishAudioAPI.ts` 里的 TEMP 日志
 
-### 8. 其他
+### 8. Whisper 离线识别(分支 feat/whisper-listening,需要 `npm run build:dev`)
+
+设计和真机结果:`docs/superpowers/specs/2026-12-18-whisper-listening-design.md`
+
+- [x] 音频会话(2026-12-18):PCM 录音 ↔ 播放 10 轮，音量、扬声器、口型正常，没有播放报错
+- [x] Wi-Fi 下第一次打开：自动下载，不重启就换成 Whisper(测试面板"识别: whisper")(约 12 秒下完，加载 300ms)
+- [ ] 蜂窝网络下不下载(2026-12-18 用户决定合并前不测，下面几项未勾的同样)
+- [ ] 下载中进后台或断 Wi-Fi:暂停，回来后接着下;下载中强退：下次从头下
+- [x] spike 里的句子(品牌、人名)在正常聊天里识别对(David Jones 对;已知问题："柑橘"识别成"干局",不往提示词里加普通词)
+- [x] 说完到出字的感觉:beam 5 + 800ms 体感 1.9–4.4 秒超标，改成 beam 1 + 500ms 后约 1.6–2.0 秒，不会提前切断
+- [ ] 开着风扇 / 空调：回合照样能结束
+- [ ] 安静和环境噪音：不会编出字发给兰兰
+- [ ] 连续多轮:TTS 音量、扬声器、口型正常，没有 561017449
+- [ ] 设置里删除模型：下一轮就用 iOS 识别
+- [x] 内存：首页开着相机和兰兰时 Whisper 不被系统杀掉
+
+### 9. 其他
 
 - [ ] API Key:发 TestFlight 时再测
 
@@ -148,6 +164,7 @@
   - 2026-12-10:App 在前台时也出现过 561017449,发生在 JS 刷新后的第一次打招呼播放("Tracy来啦!"没声音)
   - 2026-12-11 前台的 561017449 根因:主动开口(沉默提醒、打招呼)在监听录音时就切播放模式;日志顺序是 setPlaybackMode 失败在前、"after stopping recording"在后。播放失败后 isSpeaking 一直为 true,监听不再恢复。修复:f795b1d(合成前就报说话中,结束一定复位)、19b3cba(播放前等录音停下,最多 2 秒)。待复测;后台那次(切后台瞬间)没动
   - 线索(2026-12-09):切到后台的那一刻，停止录音后切回播放模式失败，先报 561017449(`'!pri'`,优先级不够)再报 560557684(`'!int'`,后台不能打断其他音频);来自 `AudioModeManager.setPlaybackMode`,由 `useSpeechToText.stopListening` 调用
+  - 2026-12-18(Whisper 音频会话检查时的日志):iOS 识别会话中途被停掉(监听关闭)时,`useSpeechToText.stopListening` 切播放模式报 561017449,`audioModeManager` 还以为在录音，之后 `whenNotRecording` 要等满超时;切后台时监听开关在 0.9 秒内关 → 开 → 关，中间那次开在后台切录音模式，报 560557684。Whisper 识别器在后台开麦失败只算 `mic-failed` 退避一次
 - [ ] 认人模型的训练数据授权未核实(上架前要换)
 
 ## 三、大方向和杂项
@@ -158,9 +175,11 @@
 - [ ] 动作自然度：手写关键帧机械，改用 VRMA clips
 - [ ] Fish Audio 带时间戳合成，让嘴型和声音对齐(替换 `textToViseme` 估算):见 `docs/TTS_FEATURES.md`"以后可以用的 Fish Audio 功能"
 - [ ] Fish Audio 发音词典：名字多音字读错时再做，同上
-- [ ] 语音识别离线高精度方案：追求完全离线且高精度时，用 whisper.rn(whisper.cpp 的 RN 绑定)搭配 ggml-base 或 ggml-small 量化模型(中文推荐 small 级别,要用多语言模型，不用 `.en`)
+- [x] 语音识别离线高精度方案(已接进监听,2026-12-18 真机通过:Whisper small,beam 1,说完等 500ms)：追求完全离线且高精度时，用 whisper.rn(whisper.cpp 的 RN 绑定)搭配 ggml-base 或 ggml-small 量化模型(中文推荐 small 级别,要用多语言模型，不用 `.en`)
   - 起因(2026-12-14 Gmail 真机测试):本地识别(`zh-CN` + 仅本地)听错中英混说的名字和品牌:David Jones → `DV Jones`,GitHub → `g哈` / `get hop`;试过苹果服务器识别，只好一点(`get up`、`Dave jeans`),已退回本地识别
   - 要点:`prompt` / `initialPrompt` 可放人名和常用英文词;`RealtimeTranscriber` 自带 VAD 自动切段;没有边说边出的中间结果，监听状态机和语音过滤要改;模型几百 MB 要在 App 内下载;需要重新 build;要协调音频会话(`audioModeManager`、播放 WebView);注意静音时 Whisper 编句子
   - 做法：单开分支先做 spike,真机比准确率和延迟再决定
   - 2026-12-17 Mac 对比已做(分支 `spike/offline-asr`,工具 `tools/asr-bench/`):Whisper small + 词表提示词品牌人名 27/27 全对，字错率 0.05;SenseVoice 不带词表 81.5%;zipformer 淘汰。下一步：真机测 Whisper small + 提示词的延迟，太慢就用 SenseVoice。详见 `docs/superpowers/specs/2026-12-16-offline-asr-benchmark-design.md` Results
+  - 2026-12-18 已接进不间断监听(分支 `feat/whisper-listening`),真机测试清单见上面第一节 8
+  - 2026-12-18 真机 spike 已做(分支 `spike/device-asr`,测试页 `src/spike/asr/`):Whisper small(GPU)+ 提示词 + beam 5 说完→出字约 1.7 秒，品牌全对;SenseVoice 约 0.9 秒但 11 个品牌错 6 个，不再作备选;短的自然句子提示词不乱插词;不开 VAD 时静音会编字，必须开 VAD。下一步：接进监听(VAD 判断说完、启动时预加载、App 内下载 + 下载前沿用 iOS 识别、提示词从记忆里的人名和常用品牌生成)
 - [ ] Fish Audio WebSocket 实时合成 + Transcribe Stream 2 实时识别：和全双工 / 助手方向一起设计，见 `docs/OTHER_FEATURES.md` 第三节
