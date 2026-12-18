@@ -44,15 +44,10 @@ import { useListeningStore } from '../store';
 // HomeScreen内容组件
 const HomeScreen: React.FC = () => {
   const isFocused = useIsFocused(); // Monitor screen focus state
-  // Settings menu open (pages opened from it make the screen lose focus instead)
-  const [menuOpen, setMenuOpen] = useState(false);
-  // Back on the home screen after a page opened from the menu: the menu is closed
-  useEffect(() => {
-    if (isFocused) setMenuOpen(false);
-  }, [isFocused]);
-  // While the user is in settings everything pauses: listening, camera, proactive lines
+  // While the user is in settings (the Settings page or a page opened from it, so Home
+  // is not focused) everything pauses: listening, camera, proactive lines
   // (a reply already under way finishes)
-  const isActive = isFocused && !menuOpen;
+  const isActive = isFocused;
   const isMicMuted = useListeningStore((state) => state.isMicMuted);
   // Debug mode only adds observation tools (test panel, overlay, logs)
   const debug = isDebugMode();
@@ -297,7 +292,7 @@ const HomeScreen: React.FC = () => {
           type={toastState.type}
         />
 
-        <Header onMenuOpenChange={setMenuOpen} />
+        <Header />
 
         {/* Main Content Area - Full screen with character at bottom */}
         <View className='justify-end flex-1'>
