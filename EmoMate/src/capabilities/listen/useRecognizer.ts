@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSpeechToText, type SpeechSession, type UseSpeechToTextReturn } from './useSpeechToText';
 import { useWhisperSpeechToText } from './whisper/useWhisperSpeechToText';
 import { pickRecognizer, type RecognizerKind } from './recognizerSelection';
+import { useActiveRecognizerStore } from './activeRecognizerStore';
 
 export function useRecognizer(): UseSpeechToTextReturn & { kind: RecognizerKind } {
   const ios = useSpeechToText();
@@ -48,6 +49,12 @@ export function useRecognizer(): UseSpeechToTextReturn & { kind: RecognizerKind 
   useEffect(() => {
     if (!busy) switchTo(pickRecognizer(kindRef.current, whisper.isSupported, false));
   }, [busy, whisper.isSupported, lastSession, switchTo]);
+
+  // Shown on the settings page
+  useEffect(() => {
+    useActiveRecognizerStore.getState().setKind(kind);
+  }, [kind]);
+  useEffect(() => () => useActiveRecognizerStore.getState().setKind(null), []);
 
   const startListening = useCallback(() => {
     const current = recognizers.current[kindRef.current];

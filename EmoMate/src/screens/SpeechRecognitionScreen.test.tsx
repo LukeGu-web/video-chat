@@ -12,6 +12,10 @@ let mockState: {
   disabledForRun: boolean;
 };
 let mockPresent = false;
+let mockKind: 'ios' | 'whisper' | null = null;
+jest.mock('../capabilities/listen/activeRecognizerStore', () => ({
+  useActiveRecognizerStore: (sel: (s: object) => unknown) => sel({ kind: mockKind }),
+}));
 jest.mock('../capabilities/listen/whisper/whisperModelStore', () => ({
   useWhisperModelStore: (sel: (s: object) => unknown) =>
     sel({ ...mockState, deleteModel: mockDelete, requestDownload: mockRequest }),
@@ -31,11 +35,13 @@ describe('SpeechRecognitionScreen', () => {
     mockDelete.mockReset();
     mockRequest.mockReset();
     mockPresent = false;
+    mockKind = null;
   });
 
   it('ready: shows Whisper and the delete button', async () => {
     mockState = { ...base, status: 'ready', progress: 1 };
     mockPresent = true;
+    mockKind = 'whisper';
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const { getByText } = await render(<SpeechRecognitionScreen navigation={nav} />);
     expect(getByText('当前使用：Whisper 离线识别')).toBeTruthy();
@@ -64,5 +70,22 @@ describe('SpeechRecognitionScreen', () => {
     mockState = { ...base, status: 'failed', error: 'size 1 != 2' };
     const { getByText } = await render(<SpeechRecognitionScreen navigation={nav} />);
     expect(getByText('出错：size 1 != 2')).toBeTruthy();
+  });
+
+  it('shows the recognizer actually in use: iOS until the open session ends', async () => {
+    mockState = { ...base, status: 'ready', progress: 1 };
+    mockPresent = true;
+    mockKind = 'ios';
+    const { getByText } = await render(<SpeechRecognitionScreen navigation={nav} />);
+    expect(getByText('当前使用：iOS 识别')).toBeTruthy();
+    expect(getByText('下一句起换成 Whisper')).toBeTruthy();
+  });
+
+  it('shows Whisper while its session still runs after a delete', async () => {
+    mockState = { ...base, userDeleted: true };
+    mockKind = 'whisper';
+    const { getByText } = await render(<SpeechRecognitionScreen navigation={nav} />);
+    expect(getByText('当前使用：Whisper 离线识别')).toBeTruthy();
+    expect(getByText('已删除，下一句起换成 iOS 识别')).toBeTruthy();
   });
 });

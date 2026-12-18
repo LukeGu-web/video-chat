@@ -8,6 +8,7 @@ import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useWhisperModelStore } from '../capabilities/listen/whisper/whisperModelStore';
 import { TOTAL_MODEL_BYTES, allModelsPresent } from '../capabilities/listen/whisper/models';
+import { useActiveRecognizerStore } from '../capabilities/listen/activeRecognizerStore';
 import { SpeechRecognitionScreenNavigationProp } from '../types/navigation';
 
 interface Props {
@@ -23,10 +24,20 @@ const SpeechRecognitionScreen: React.FC<Props> = ({ navigation }) => {
   const deleteModel = useWhisperModelStore((s) => s.deleteModel);
   const requestDownload = useWhisperModelStore((s) => s.requestDownload);
 
-  const usingWhisper = status === 'ready' && !disabledForRun && !userDeleted;
+  const activeKind = useActiveRecognizerStore((s) => s.kind);
+
+  const whisperUsable = status === 'ready' && !disabledForRun && !userDeleted;
+  // The recognizer in use switches only between sessions, so it can lag behind the model state
+  const usingWhisper = activeKind ? activeKind === 'whisper' : whisperUsable;
 
   let reason: string | null = null;
-  if (!usingWhisper) {
+  if (usingWhisper) {
+    if (userDeleted) reason = '已删除，下一句起换成 iOS 识别';
+    else if (disabledForRun) reason = '这次出错太多，下一句起换成 iOS 识别';
+    else if (!whisperUsable) reason = '下一句起换成 iOS 识别';
+  } else if (whisperUsable) {
+    reason = '下一句起换成 Whisper';
+  } else {
     if (userDeleted) reason = '已删除';
     else if (status === 'ready') reason = '这次出错太多，重新打开 App 后再用 Whisper';
     else if (status === 'downloading') reason = `下载中 ${Math.round(progress * 100)}%`;

@@ -63,8 +63,8 @@ The iOS on-device recognizer (expo-speech-recognition, `zh-CN`, on-device only) 
    - max length: force end at 30 s, Whisper's window (60 s was considered and dropped: a second window doubles recognition time and the prompt only steers the first window).
    Other voices in the room (TV, people talking) count as speech, like today with the iOS recognizer: a session forced to end at 30 s is still transcribed and sent (user's decision 2026-12-18; revisit only when a concrete need comes up, e.g. accepting speech only while a face is in view).
    A session without speech keeps running until `stopListening` (gates closed, AI busy); it does not end by itself, so there is no restart churn while the user is quiet.
-4. On end: stop the PCM stream, `audioModeManager.setPlaybackMode()`, trim the utterance with VAD (200 ms padding; no speech → empty transcript), transcribe with Whisper (`language` from §5, `prompt` from §4, `beamSize: 5`), run the hallucination guard (§6), then publish `transcript` + `lastSession` together.
-5. `stopListening` while capturing: stop the stream, drop the audio, publish an empty healthy session (the machine ignores it unless it is in `listening`). While transcribing: let the transcription finish and publish; the machine drops it if it moved on.
+4. On end: stop the PCM stream, `audioModeManager.setPlaybackMode()`, trim the utterance with VAD (200 ms padding; no speech → empty transcript), transcribe with Whisper (`language` from §5, `prompt` from §4, `beamSize: 1` after the device test; at most 30 s of audio), run the hallucination guard (§6), then publish `transcript` + `lastSession` together.
+5. `stopListening` while capturing: stop the stream, drop the audio, publish an empty healthy session (the machine ignores it unless it is in `listening`). While transcribing: let the transcription finish (one Whisper call at a time) and publish it empty: the user muted, opened the menu or 兰兰 started talking, so the sentence is not sent (changed 2026-12-18 from publishing the text, which a quick mute → unmute let through). A `startListening` during the transcription starts the next session right after the publish.
 6. Errors: a transcription or stream error ends the session with a non-fatal `errorCode` (`whisper-failed` / `mic-failed`), so the machine's backoff applies. Three failed Whisper sessions in a row disable Whisper for this app run and the selector falls back to the iOS recognizer. Microphone permission denied stays fatal, as today.
 
 `isHealthyEmptySession` and `speechErrors.ts` must classify the new codes: a VAD-empty session is healthy, `whisper-failed` / `mic-failed` are failures.
@@ -100,7 +100,7 @@ VAD trimming is the main guard (device: both silent clips dropped). As a second 
 
 ### 8. Settings page
 
-New menu item "语音识别" (all builds) → page showing: the engine in use now (Whisper / iOS 识别) and why (downloading 63% / loading / failed / deleted), the model size, and "删除模型" or "下载模型". Same look as the Gmail page.
+New menu item "语音识别" (all builds) → page showing: the engine in use now (Whisper / iOS 识别, the one the home screen actually runs, which switches only between sessions) and why (downloading 63% / loading / failed / deleted), the model size, and "删除模型" or "下载模型". Same look as the Gmail page.
 
 ### 9. Debug
 

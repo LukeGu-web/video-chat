@@ -27,6 +27,7 @@ jest.mock('./useSpeechToText', () => ({ useSpeechToText: () => ({ ...mockIos }) 
 jest.mock('./whisper/useWhisperSpeechToText', () => ({ useWhisperSpeechToText: () => ({ ...mockWhisper }) }));
 
 import { useRecognizer } from './useRecognizer';
+import { useActiveRecognizerStore } from './activeRecognizerStore';
 
 const session = (id: number, transcript: string): SpeechSession => ({
   id,
@@ -52,6 +53,16 @@ describe('useRecognizer', () => {
     await act(async () => staleStart());
     expect(mockWhisper.starts).toBe(1);
     expect(mockIos.starts).toBe(0);
+  });
+
+  it('publishes the recognizer in use for the settings page, and clears it on unmount', async () => {
+    const { rerender, unmount } = await renderHook(() => useRecognizer());
+    expect(useActiveRecognizerStore.getState().kind).toBe('ios');
+    mockWhisper.isSupported = true;
+    await rerender({});
+    expect(useActiveRecognizerStore.getState().kind).toBe('whisper');
+    await unmount();
+    expect(useActiveRecognizerStore.getState().kind).toBeNull();
   });
 
   it('sends stop to the recognizer that was started', async () => {
