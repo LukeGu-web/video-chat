@@ -182,7 +182,7 @@ video-chat/
 - 3-stage silence detection: 1min / 2min / 3min
 - Memory-based topic seeds as fallback (via `useTopicSeeds`)
 - Context-aware topic selection from conversation history
-- Paused while the user is in settings (menu open or a page opened from it), together with listening and the camera; a reply under way finishes
+- Paused while the user is on the settings page or a page opened from it, together with listening and the camera; a reply under way finishes
 
 #### VRM / Motion System
 

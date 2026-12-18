@@ -14,6 +14,7 @@ import {
   AssistantLogScreen,
   GmailScreen,
   SpeechRecognitionScreen,
+  SettingsScreen,
   PeopleScreen,
   PersonDetailScreen,
   ApiKeysScreen,
@@ -174,6 +175,7 @@ export default function App() {
         >
           <Stack.Screen name='Welcome' component={WelcomeScreen} />
           <Stack.Screen name='Home' component={HomeScreen} />
+          <Stack.Screen name='Settings' component={SettingsScreen} />
           <Stack.Screen name='ChatHistory' component={ChatHistoryScreen} />
           <Stack.Screen name='ObservationTimeline' component={ObservationTimelineScreen} />
           <Stack.Screen name='AssistantLog' component={AssistantLogScreen} />
