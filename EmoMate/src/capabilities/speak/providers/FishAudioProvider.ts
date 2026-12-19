@@ -1,6 +1,5 @@
 // src/capabilities/speak/providers/FishAudioProvider.ts
 
-import { File } from 'expo-file-system';
 import {
   TTSProvider,
   TTSSynthesisOptions,
@@ -9,13 +8,14 @@ import {
 import { synthesizeWithFishAudio } from '../fishAudioAPI';
 import { getFishAudioApiKey } from '../../../constants/ai';
 import { audioModeManager } from '../../../utils/audioModeManager';
-import { amplifiedAudioBridge, AUDIO_GAIN } from './amplifiedAudioBridge';
+import { playAudioFile, stopAudioPlayback } from './nativeAudioPlayer';
 
 /**
  * Fish Audio TTS Provider
  * Implements TTSProvider interface using the Fish Audio model in ai-model-config.json.
- * Audio playback is routed through a hidden WebView with Web Audio API GainNode
- * to achieve volume amplification beyond the system maximum (AUDIO_GAIN = 3.0 = 300%).
+ * Audio is played natively with expo-audio (one app-wide player, see nativeAudioPlayer).
+ * Fish Audio s3-pro output is loud enough at normal system volume without extra gain;
+ * offlineGain.ts can amplify a WAV before playback if that ever changes.
  */
 export class FishAudioProvider implements TTSProvider {
   readonly name = 'fishaudio';
@@ -42,6 +42,7 @@ export class FishAudioProvider implements TTSProvider {
     }
   ): Promise<void> {
     this.isCancelled = false;
+    let playbackFailed = false;
 
     try {
       // Ensure audio routes through speaker, not earpiece
@@ -49,37 +50,26 @@ export class FishAudioProvider implements TTSProvider {
 
       if (this.isCancelled) return;
 
-      // Read the local audio file as base64
-      const base64 = await new File(audioUri).base64();
-
-      if (this.isCancelled) return;
-
-      console.log('[FishAudioProvider] 🔊 Sending to WebView audio player (gain:', AUDIO_GAIN, ')');
-
-      // Play via WebView GainNode — resolves when playback ends
-      await new Promise<void>((resolve, reject) => {
-        amplifiedAudioBridge.play(base64, AUDIO_GAIN, {
-          onStart: () => {
-            console.log('[FishAudioProvider] ▶️ Playback started');
-            callbacks?.onStart?.();
-          },
-          onEnd: () => {
-            console.log('[FishAudioProvider] ✅ Playback finished');
-            callbacks?.onEnd?.();
-            resolve();
-          },
-          onError: (error) => {
-            console.error('[FishAudioProvider] ❌ Playback error:', error);
-            callbacks?.onError?.(error);
-            reject(error);
-          },
-        });
+      await playAudioFile(audioUri, {
+        onStart: () => {
+          console.log('[FishAudioProvider] ▶️ Playback started');
+          callbacks?.onStart?.();
+        },
+        onEnd: () => {
+          console.log('[FishAudioProvider] ✅ Playback finished');
+          callbacks?.onEnd?.();
+        },
+        onError: (error) => {
+          console.error('[FishAudioProvider] ❌ Playback error:', error);
+          playbackFailed = true;
+          callbacks?.onError?.(error);
+        },
       });
     } catch (error) {
       if (this.isCancelled) return;
-      console.error('[FishAudioProvider] ❌ Play error:', error);
       const err = error instanceof Error ? error : new Error(String(error));
-      callbacks?.onError?.(err);
+      // Playback errors already went to callbacks.onError; only report setup errors here
+      if (!playbackFailed) callbacks?.onError?.(err);
       throw err;
     }
   }
@@ -87,12 +77,12 @@ export class FishAudioProvider implements TTSProvider {
   async stop(): Promise<void> {
     console.log('[FishAudioProvider] 🛑 Stopping playback');
     this.isCancelled = true;
-    amplifiedAudioBridge.stop();
+    stopAudioPlayback();
   }
 
   async cleanup(): Promise<void> {
     console.log('[FishAudioProvider] 🧹 Cleanup');
     this.isCancelled = true;
-    amplifiedAudioBridge.stop();
+    stopAudioPlayback();
   }
 }

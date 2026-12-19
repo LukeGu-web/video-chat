@@ -46,8 +46,6 @@ export interface TTSSynthesisOptions {
   rate?: number;
   animationHint?: string; // "laugh" | "speaking" | EmotionType — attached by useChatAI
   displayText?: string; // `text` without voice tags, shown to the user — attached by useChatAI
-  /** SPIKE (offline gain): overrides the Fish Audio output format */
-  format?: 'mp3' | 'wav';
 }
 
 /**

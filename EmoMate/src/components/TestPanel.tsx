@@ -15,7 +15,6 @@ import { useSimpleDraggable } from '../hooks/useSimpleDraggable';
 import type { ListeningPhase } from '../capabilities/listen/listeningMachine';
 import type { RecognizerKind } from '../capabilities/listen/recognizerSelection';
 import type { VRMAMotionName } from '../types/vrm';
-import { GainSpikeSection } from '../spike/GainSpikeSection';
 
 const VRMA_MOTION_LABELS: Record<VRMAMotionName, string> = {
   full_pose: '全身照',
@@ -28,7 +27,7 @@ const VRMA_MOTION_LABELS: Record<VRMAMotionName, string> = {
   angry: '愤怒',
 };
 
-type SectionKey = 'listen' | 'scene' | 'turn' | 'motion' | 'spike';
+type SectionKey = 'listen' | 'scene' | 'turn' | 'motion';
 
 const Section: React.FC<{
   title: string;
@@ -68,7 +67,6 @@ export const TestPanel: React.FC<{
     scene: true,
     turn: true,
     motion: false,
-    spike: true,
   });
   const toggle = (k: SectionKey) => setOpen((o) => ({ ...o, [k]: !o[k] }));
   const { panHandlers, isDragging, animatedStyle } = useSimpleDraggable({ initialX: 0, initialY: 0 });
@@ -127,10 +125,6 @@ export const TestPanel: React.FC<{
         ) : (
           <Line>还没有对话</Line>
         )}
-      </Section>
-
-      <Section title='音量试验 (spike)' open={open.spike} onToggle={() => toggle('spike')}>
-        <GainSpikeSection />
       </Section>
 
       <Section title='动作' open={open.motion} onToggle={() => toggle('motion')}>
