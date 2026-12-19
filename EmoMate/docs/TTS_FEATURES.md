@@ -88,6 +88,12 @@ EmoMate 的 TTS 系统实现了**并行合成 + 顺序播放**的流水线：AI 
 - `interruptionMode: 'duckOthers'` — 播放时压低其他音频
 - `shouldRouteThroughEarpiece: false` — Android 使用扬声器而非听筒
 
+## 播放
+
+`FishAudioProvider.play` 每句播放前切到播放模式，然后用 expo-audio 原生播放(`providers/nativeAudioPlayer.ts`)。全 App 只有一个播放器：新的一句会打断正在播的(旧的那句报错),停止时静默结束。5 秒内没开始播算失败;结束事件没来时按时长 + 5 秒自动结束。
+
+2026-04 到 2026-12 曾用隐藏 WebView + Web Audio GainNode 放大 3 倍。2026-12-19 真机对比(系统音量 50%):s3-pro 的原生播放不放大也够响,WebView 反而略小，于是去掉了 WebView(它和录音不能共存，还会因为 AudioContext `interrupted` 导致第一次回复无声)。以后如果需要放大,`offlineGain.ts` 能在播放前把 16-bit WAV 放大(硬削顶或限幅;Fish 的 wav 乘 3 只有约 0.3% 样本会削顶),需要请求 wav 格式(体积比 mp3 大很多，建议 24kHz)。
+
 ---
 
 ## SmartSentenceBuffer（已禁用）
