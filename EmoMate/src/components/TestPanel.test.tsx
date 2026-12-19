@@ -6,6 +6,8 @@ import { usePerceptionDebugStore } from '../store/perceptionDebugStore';
 import { faceBoxLabel } from '../capabilities/perception/overlayMath';
 import { motionCoordinator } from '../capabilities/motion';
 
+// Spike section pulls in expo-audio, which has no jest mock
+jest.mock('../spike/GainSpikeSection', () => ({ GainSpikeSection: () => null }));
 jest.mock('../capabilities/motion', () => ({ motionCoordinator: { onAIMotion: jest.fn() } }));
 jest.mock('../store/listeningStore', () => ({
   useListeningStore: (sel: (s: { isMicMuted: boolean }) => unknown) => sel({ isMicMuted: false }),

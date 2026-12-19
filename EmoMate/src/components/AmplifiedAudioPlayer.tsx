@@ -79,7 +79,7 @@ window.handleNativeMessage = function(jsonStr) {
     if (gainNode) gainNode.gain.value = gain;
 
     var audio = new Audio();
-    audio.src = 'data:audio/mpeg;base64,' + msg.data;
+    audio.src = 'data:' + (msg.mime || 'audio/mpeg') + ';base64,' + msg.data;
     currentAudio = audio;
 
     // connectGain: attach MediaElementAudioSourceNode → GainNode and fire 'started'.

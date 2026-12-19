@@ -30,7 +30,7 @@ class AmplifiedAudioBridge {
     this.send({ type: 'warmup' });
   }
 
-  play(base64: string, gain: number, callbacks: PlayCallbacks): void {
+  play(base64: string, gain: number, callbacks: PlayCallbacks, mime?: string): void {
     // Fail fast if WebView not mounted yet — avoids hanging Promise in FishAudioProvider
     if (!this.webviewRef) {
       callbacks.onError?.(new Error('AmplifiedAudioBridge: WebView not ready'));
@@ -39,7 +39,7 @@ class AmplifiedAudioBridge {
     const id = `play_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     this.currentPlayId = id;
     this.pendingCallbacks.set(id, callbacks);
-    this.send({ type: 'play', id, data: base64, gain });
+    this.send({ type: 'play', id, data: base64, gain, mime });
   }
 
   stop(): void {

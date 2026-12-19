@@ -47,15 +47,16 @@ export async function synthesizeWithFishAudio(
   const url = `${FISH_AUDIO_CONFIG.baseURL}/tts`;
 
   // Create temp file
+  const format = options?.format ?? FISH_AUDIO_CONFIG.settings.format;
   const fileName = `fishaudio_${Date.now()}_${Math.random()
     .toString(36)
-    .substring(7)}.mp3`;
+    .substring(7)}.${format}`;
   const file = new File(Paths.document, fileName);
 
   const requestBody = {
     text: processedText,
     reference_id: referenceId,
-    format: FISH_AUDIO_CONFIG.settings.format,
+    format,
     latency: FISH_AUDIO_CONFIG.settings.latency,
     temperature: emotionSettings.temperature,
     top_p: emotionSettings.top_p,
