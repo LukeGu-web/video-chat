@@ -42,6 +42,7 @@
 | 文档 | 内容 |
 |------|------|
 | [VRMA_ANIMATION_GUIDE.md](./VRMA_ANIMATION_GUIDE.md) | 用 Mixamo + Blender 制作自定义 VRMA 动画并集成 |
+| [MIXAMO_MOTION_LIST.md](./MIXAMO_MOTION_LIST.md) | 兰兰需要的动作清单(按优先级，可打勾) |
 | `../../character/CLAUDE.md` | VRM 网页应用、Bridge 协议、预设与 VRMA 列表 |
 | [superpowers/specs/](./superpowers/specs/) | 动作协调器、VRMA 动画等设计文档 |
 
