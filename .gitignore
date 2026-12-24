@@ -27,6 +27,7 @@
 **/.cache/
 **/build/
 **/.vercel/
+**/.react-router/
 
 # ----------------------------
 # Environment Files
