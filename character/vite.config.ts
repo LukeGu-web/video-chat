@@ -1,26 +1,10 @@
-import { vitePlugin as remix } from "@remix-run/dev";
+import { reactRouter } from "@react-router/dev/vite";
 import { defineConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
-import { vercelPreset } from "@vercel/remix/vite";
-
-declare module "@remix-run/node" {
-  interface Future {
-    v3_singleFetch: true;
-  }
-}
 
 export default defineConfig({
   plugins: [
-    remix({
-      presets: [vercelPreset()],
-      future: {
-        v3_fetcherPersist: true,
-        v3_relativeSplatPath: true,
-        v3_throwAbortReason: true,
-        v3_singleFetch: true,
-        v3_lazyRouteDiscovery: true,
-      },
-    }),
+    reactRouter(),
     tsconfigPaths(),
   ],
   ssr: {
@@ -29,6 +13,11 @@ export default defineConfig({
     // SSR output so nothing resolves three.cjs at runtime.
     // zustand is bundled too so @react-three/fiber (v8) resolves its own nested copy.
     noExternal: [/^three($|\/)/, /^@react-three\//, /^@pixiv\/three-vrm/, /^zustand($|\/)/],
+  },
+  optimizeDeps: {
+    // Scan the app up front. Otherwise Vite finds dependencies during the first page load,
+    // re-optimizes mid-load, and the page briefly runs two copies of React (invalid hook call).
+    entries: ["app/entry.client.tsx", "app/root.tsx", "app/routes/**/*.tsx"],
   },
   server: {
     host: '0.0.0.0',
