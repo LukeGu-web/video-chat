@@ -109,7 +109,7 @@ video-chat/
 
 **Technology Stack**:
 
-- Remix 2.16 with React 18
+- React Router 7 (framework mode) with React 18
 - three.js + @react-three/fiber for WebGL rendering
 - @pixiv/three-vrm (+ three-vrm-animation for VRMA clips)
 - Vite 6

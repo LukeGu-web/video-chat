@@ -4,24 +4,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working in the 
 
 ## Overview
 
-`character` is a Remix web app that renders the VRM avatar of 兰兰 (LanLan). It is loaded inside a WebView by the EmoMate React Native app (`../EmoMate`) and is controlled entirely through a message bridge. It has a single route (`app/routes/_index.tsx`) that mounts `VRMAvatar`.
+`character` is a React Router 7 (framework mode, migrated from Remix 2) web app that renders the VRM avatar of 兰兰 (LanLan). It is loaded inside a WebView by the EmoMate React Native app (`../EmoMate`) and is controlled entirely through a message bridge. It has a single route (`app/routes/_index.tsx`, registered in `app/routes.ts`) that mounts `VRMAvatar`.
 
 The renderer is **three.js + @pixiv/three-vrm via @react-three/fiber**. (Earlier versions used PIXI.js + Live2D; that is gone.)
 
 ## Stack (verify against `package.json`)
 
-- Remix 2.16 + Vite 6, React 18, TypeScript
+- React Router 7 + Vite 6, React 18, TypeScript
 - three 0.187, @react-three/fiber 8, @react-three/drei 9
 - @pixiv/three-vrm and @pixiv/three-vrm-animation (VRMA clips)
 - Tailwind CSS
-- Vercel preset (`vercel.json`, `@vercel/remix`)
+- Vercel preset (`vercel.json`, `react-router.config.ts`, `@vercel/react-router`)
 
 ## Commands
 
 ```bash
 npm run dev          # Vite dev server on 0.0.0.0:5174 (reachable from the phone)
 npm run build
-npm start            # remix-serve ./build/server/index.js
+npm start            # react-router-serve on the built server bundle (run build first)
 npm run typecheck
 npm run lint
 ```
